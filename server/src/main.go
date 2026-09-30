@@ -11,15 +11,13 @@ import (
 
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
+	"scrumlr.io/server/auth"
 	"scrumlr.io/server/cache"
-	"scrumlr.io/server/common"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/info"
 	"scrumlr.io/server/initialize"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/serviceinitialize"
-
-	"scrumlr.io/server/auth"
 
 	altsrc "github.com/urfave/cli-altsrc/v3"
 	"github.com/urfave/cli-altsrc/v3/toml"
