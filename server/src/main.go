@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
-	"scrumlr.io/server/auth"
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/info"
@@ -221,15 +221,14 @@ func main() {
 				Required: false,
 				Value:    false,
 			},
-			&cli.BoolFlag{
-				Name: "auth-enable-experimental-file-system-store",
+			&cli.StringFlag{
+				Name: "frontend-url",
 				Sources: cli.NewValueSourceChain(
-					cli.EnvVar("SCRUMLR_ENABLE_EXPERIMENTAL_AUTH_FILE_SYSTEM_STORE"),
-					toml.TOML("auth-enable-experimental-file-system-store", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+					cli.EnvVar("SCRUMLR_FRONTEND_URL"),
+					toml.TOML("frontend-url", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "enables/disables experimental file system store, in order to allow larger session cookie sizes",
+				Usage:    "set the frontend url for the auth redirects if the frontend is not on the same url",
 				Required: false,
-				Value:    false,
 			},
 			&cli.StringFlag{
 				Name:    "auth-callback-host",
@@ -332,12 +331,30 @@ func main() {
 				Required: false,
 			},
 			&cli.StringFlag{
-				Name: "auth-apple-client-secret",
+				Name: "auth-apple-key-id",
 				Sources: cli.NewValueSourceChain(
-					cli.EnvVar("SCRUMLR_AUTH_APPLE_CLIENT_SECRET"),
-					toml.TOML("auth-apple-client-secret", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+					cli.EnvVar("SCRUMLR_AUTH_APPLE_KEY_ID"),
+					toml.TOML("auth-apple-key-id", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "the client `secret` for Apple",
+				Usage:    "the `key id` for Apple",
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "auth-apple-team-id",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_AUTH_APPLE_TEAM_ID"),
+					toml.TOML("auth-apple-team-id", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "the `team id` for Apple",
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "auth-apple-private-key",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_AUTH_APPLE_PRIVATE_KEY"),
+					toml.TOML("auth-apple-private-key", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "the private key for Apple",
 				Required: false,
 			},
 			&cli.StringFlag{
@@ -384,15 +401,6 @@ func main() {
 				),
 				Usage: "JWT claim to request for the user name",
 				Value: "profile",
-			},
-			&cli.StringFlag{
-				Name: "session-secret",
-				Sources: cli.NewValueSourceChain(
-					cli.EnvVar("SESSION_SECRET"),
-					toml.TOML("session-secret", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
-				),
-				Usage:    "Session secret for the authentication provider. Must be provided if an authentication provider is used.",
-				Required: false,
 			},
 			&cli.StringFlag{
 				Name: "password-encoder",
@@ -539,12 +547,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 		}
 	}
 
-	providersMap, err := configureAuthProvider(ctx, cli, basePath)
-	if err != nil {
-		log.Fatalf("failed to configure auth provider: %v", err)
-		return err
-	}
-
 	passwordEncoder, err := encoder.InitializePasswordEncoder(cli.String("password-encoder"))
 	if err != nil {
 		log.Fatalf("failed to configure password encoder: %v", err)
@@ -576,9 +578,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
 	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
 
-	keyWithNewlines := strings.ReplaceAll(cli.String("key"), "\\n", "\n")
-	unsafeKeyWithNewlines := strings.ReplaceAll(cli.String("unsafe-key"), "\\n", "\n")
-	authConfig, err := auth.NewAuthConfiguration(providersMap, unsafeKeyWithNewlines, keyWithNewlines, db, userService)
+	authService, err := initializer.InitializeAuthService(ctx, cli, userService, cli.String("key"), cli.String("unsafe-key"), basePath)
 	if err != nil {
 		return fmt.Errorf("unable to setup authentication: %w", err)
 	}
@@ -590,9 +590,25 @@ func run(ctx context.Context, cli *cli.Command) error {
 		AllowAnonymousHistory:         cli.Bool("allow-anonymous-history"),
 	}
 
-	infoService := initializer.InitializeInfoService(authConfig, feedbackService, serverconfig)
+	infoService := initializer.InitializeInfoService(authService, feedbackService, serverconfig)
+
+	frontendUrl := cli.String("frontend-url")
+	if frontendUrl != "" {
+		u, err := url.Parse(frontendUrl)
+		if err != nil {
+			return fmt.Errorf("failed to parse frontend url: %w", err)
+		}
+
+		if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("no valid schema or host found for frontend url")
+		}
+
+		log.Infof("Configured frontend url: %s", frontendUrl)
+	}
 
 	apiInitializer := serviceinitialize.NewApiInitializer(basePath)
+
+	authApi := apiInitializer.InitializeAuthApi(authService, frontendUrl, serverconfig.AnonymousLoginDisabled)
 	healthApi := apiInitializer.InitializeHealthApi(healthService)
 	feedbackApi := apiInitializer.InitializeFeedbackApi(feedbackService)
 	infoApi := apiInitializer.InitializeInfoApi(infoService)
@@ -602,6 +618,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 	columnTemplateApi := apiInitializer.InitializeColumnTemplateApi(columnTemplateService)
 
 	routesInitializer := serviceinitialize.NewRoutesInitializer()
+	authRoutes := routesInitializer.InitializeAuthRoutes(authApi)
 	infoRoutes := routesInitializer.InitializeInfoRoutes(infoApi)
 	healthRoutes := routesInitializer.InitializeHealthRoutes(healthApi)
 	feedbackRoutes := routesInitializer.InitializeFeedbackRoutes(feedbackApi)
@@ -614,8 +631,9 @@ func run(ctx context.Context, cli *cli.Command) error {
 	s := api.New(
 		basePath,
 		rt,
-		authConfig,
 
+		authApi,
+		authRoutes,
 		healthRoutes,
 		feedbackRoutes,
 		infoRoutes,
@@ -641,7 +659,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 		serverconfig.AllowAnonymousCustomTemplates,
 		serverconfig.AllowAnonymousBoardCreation,
 		serverconfig.AllowAnonymousHistory,
-		cli.Bool("auth-enable-experimental-file-system-store"),
 		cli.Bool("enable-swagger"),
 		cli.Int("join-rate-limit"),
 		cli.Int("template-rate-limit"),
@@ -650,85 +667,4 @@ func run(ctx context.Context, cli *cli.Command) error {
 	listen := fmt.Sprintf("%s:%d", cli.String("address"), cli.Int("port"))
 	logger.Get().Infow("starting server", "base-path", basePath, "listen", listen)
 	return http.ListenAndServe(listen, s)
-}
-
-func configureAuthProvider(ctx context.Context, cli *cli.Command, basePath string) (map[string]auth.AuthProviderConfiguration, error) {
-	log := logger.FromContext(ctx)
-	providersMap := make(map[string]auth.AuthProviderConfiguration)
-
-	log.Debug("configuring auth provider")
-
-	callbackHost := cli.String("auth-callback-host")
-	if callbackHost == "" {
-		log.Info("No auth callback host configured. Can not configure any auth provider")
-		return providersMap, nil
-	}
-
-	if cli.String("auth-google-client-id") != "" && cli.String("auth-google-client-secret") != "" {
-		log.Info("Using google authentication")
-		providersMap[(string)(common.Google)] = auth.AuthProviderConfiguration{
-			ClientId:     cli.String("auth-google-client-id"),
-			ClientSecret: cli.String("auth-google-client-secret"),
-			RedirectUri:  fmt.Sprintf("%s%s/login/google/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-		}
-	}
-
-	if cli.String("auth-github-client-id") != "" && cli.String("auth-github-client-secret") != "" {
-		log.Info("Using github authentication")
-		providersMap[(string)(common.GitHub)] = auth.AuthProviderConfiguration{
-			ClientId:     cli.String("auth-github-client-id"),
-			ClientSecret: cli.String("auth-github-client-secret"),
-			RedirectUri:  fmt.Sprintf("%s%s/login/github/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-		}
-	}
-
-	if cli.String("auth-microsoft-client-id") != "" && cli.String("auth-microsoft-client-secret") != "" {
-		log.Info("Using microsoft authentication")
-		providersMap[(string)(common.Microsoft)] = auth.AuthProviderConfiguration{
-			ClientId:     cli.String("auth-microsoft-client-id"),
-			ClientSecret: cli.String("auth-microsoft-client-secret"),
-			RedirectUri:  fmt.Sprintf("%s%s/login/microsoft/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-		}
-	}
-
-	if cli.String("auth-azure-ad-tenant-id") != "" && cli.String("auth-azure-ad-client-id") != "" && cli.String("auth-azure-ad-client-secret") != "" {
-		log.Info("Using azure authentication")
-		providersMap[(string)(common.AzureAd)] = auth.AuthProviderConfiguration{
-			TenantId:     cli.String("auth-azure-ad-tenant-id"),
-			ClientId:     cli.String("auth-azure-ad-client-id"),
-			ClientSecret: cli.String("auth-azure-ad-client-secret"),
-			RedirectUri:  fmt.Sprintf("%s%s/login/azure_ad/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-		}
-	}
-
-	if cli.String("auth-apple-client-id") != "" && cli.String("auth-apple-client-secret") != "" {
-		log.Info("Using apple authentication.")
-		providersMap[(string)(common.Apple)] = auth.AuthProviderConfiguration{
-			ClientId:     cli.String("auth-apple-client-id"),
-			ClientSecret: cli.String("auth-apple-client-secret"),
-			RedirectUri:  fmt.Sprintf("%s%s/login/apple/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-		}
-	}
-
-	if cli.String("auth-oidc-discovery-url") != "" && cli.String("auth-oidc-client-id") != "" && cli.String("auth-oidc-client-secret") != "" {
-		log.Info("Using oidc authentication.")
-		providersMap[(string)(common.TypeOIDC)] = auth.AuthProviderConfiguration{
-			ClientId:       cli.String("auth-oidc-client-id"),
-			ClientSecret:   cli.String("auth-oidc-client-secret"),
-			RedirectUri:    fmt.Sprintf("%s%s/login/oidc/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")),
-			DiscoveryUri:   cli.String("auth-oidc-discovery-url"),
-			UserIdentScope: cli.String("auth-oidc-user-ident-scope"),
-			UserNameScope:  cli.String("auth-oidc-user-name-scope"),
-		}
-	}
-
-	// session secret is used by the auth lib github.com/markbates/goth
-	// the lib takes the session secret from the env var
-	if cli.String("session-secret") == "" && len(providersMap) != 0 {
-		return nil, errors.New("you may not start the application without a session secret if an authentication provider is configured")
-	}
-
-	log.Debugf("Configured %d auth provider", len(providersMap))
-
-	return providersMap, nil
 }
