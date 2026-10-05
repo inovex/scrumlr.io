@@ -12,7 +12,9 @@ packages:
     config:
       dir: auth
     interfaces:
-      Auth:
+      AuthApi:
+      AuthService:
+      AuthProvider:
 
   scrumlr.io/server/boards:
     config:

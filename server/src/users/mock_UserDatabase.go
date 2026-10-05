@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	mock "github.com/stretchr/testify/mock"
+	"scrumlr.io/server/account"
 )
 
 // NewMockUserDatabase creates a new instance of MockUserDatabase. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -634,6 +635,84 @@ func (_c *MockUserDatabase_DeleteUser_Call) Return(err error) *MockUserDatabase_
 }
 
 func (_c *MockUserDatabase_DeleteUser_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockUserDatabase_DeleteUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ExternalUserExists provides a mock function for the type MockUserDatabase
+func (_mock *MockUserDatabase) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error) {
+	ret := _mock.Called(ctx, id, accountType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ExternalUserExists")
+	}
+
+	var r0 DatabaseUser
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, account.Type) (DatabaseUser, bool, error)); ok {
+		return returnFunc(ctx, id, accountType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, account.Type) DatabaseUser); ok {
+		r0 = returnFunc(ctx, id, accountType)
+	} else {
+		r0 = ret.Get(0).(DatabaseUser)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, account.Type) bool); ok {
+		r1 = returnFunc(ctx, id, accountType)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, account.Type) error); ok {
+		r2 = returnFunc(ctx, id, accountType)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockUserDatabase_ExternalUserExists_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExternalUserExists'
+type MockUserDatabase_ExternalUserExists_Call struct {
+	*mock.Call
+}
+
+// ExternalUserExists is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - accountType account.Type
+func (_e *MockUserDatabase_Expecter) ExternalUserExists(ctx any, id any, accountType any) *MockUserDatabase_ExternalUserExists_Call {
+	return &MockUserDatabase_ExternalUserExists_Call{Call: _e.mock.On("ExternalUserExists", ctx, id, accountType)}
+}
+
+func (_c *MockUserDatabase_ExternalUserExists_Call) Run(run func(ctx context.Context, id string, accountType account.Type)) *MockUserDatabase_ExternalUserExists_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 account.Type
+		if args[2] != nil {
+			arg2 = args[2].(account.Type)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserDatabase_ExternalUserExists_Call) Return(databaseUser DatabaseUser, b bool, err error) *MockUserDatabase_ExternalUserExists_Call {
+	_c.Call.Return(databaseUser, b, err)
+	return _c
+}
+
+func (_c *MockUserDatabase_ExternalUserExists_Call) RunAndReturn(run func(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error)) *MockUserDatabase_ExternalUserExists_Call {
 	_c.Call.Return(run)
 	return _c
 }

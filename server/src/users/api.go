@@ -25,6 +25,7 @@ type UserService interface {
 	Get(ctx context.Context, id uuid.UUID) (*User, error)
 	GetBoardUsers(ctx context.Context, boardID uuid.UUID) ([]*User, error)
 	GetExistingUserIDs(ctx context.Context, userIDs []uuid.UUID) ([]uuid.UUID, error)
+	ExternalUserExists(ctx context.Context, id string, accountType account.Type) (*User, bool, error)
 	Update(ctx context.Context, body UserUpdateRequest) (*User, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
