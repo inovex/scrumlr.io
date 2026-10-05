@@ -37,6 +37,7 @@ type UserDatabase interface {
 	GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
 	GetUsersByBoardID(ctx context.Context, boardID uuid.UUID) ([]DatabaseUser, error)
 	GetExistingUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	ExternalUserExists(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error)
 
 	IsUserAnonymous(ctx context.Context, id uuid.UUID) (bool, error)
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
@@ -166,6 +167,21 @@ func (service *Service) GetBoardUsers(ctx context.Context, boardID uuid.UUID) ([
 	}
 
 	return UserSlice(users), nil
+}
+
+func (service *Service) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (*User, bool, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.external_user_exists")
+	defer span.End()
+
+	user, exists, err := service.database.ExternalUserExists(ctx, id, accountType)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to check if external user exist"))
+		log.Errorw("unable to check if external user exists", "id", id, "err", err)
+		return nil, false, CreateUserError(Internal, "failed to check if external user exist", err)
+	}
+
+	return new(User).From(user), exists, nil
 }
 
 func (service *Service) Update(ctx context.Context, body UserUpdateRequest) (*User, error) {

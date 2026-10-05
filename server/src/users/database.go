@@ -38,27 +38,27 @@ func (db *DB) CreateAnonymousUser(ctx context.Context, name string) (DatabaseUse
 }
 
 func (db *DB) CreateAppleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.Apple, "apple_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.Apple)
 }
 
 func (db *DB) CreateAzureAdUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.AzureAd, "azure_ad_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.AzureAd)
 }
 
 func (db *DB) CreateGitHubUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.GitHub, "github_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.GitHub)
 }
 
 func (db *DB) CreateGoogleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.Google, "google_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.Google)
 }
 
 func (db *DB) CreateMicrosoftUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.Microsoft, "microsoft_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.Microsoft)
 }
 
 func (db *DB) CreateOIDCUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, account.OIDC, "oidc_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, account.OIDC)
 }
 
 func (db *DB) UpdateUser(ctx context.Context, update DatabaseUserUpdate) (DatabaseUser, error) {
@@ -116,6 +116,32 @@ func (db *DB) GetExistingUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.U
 	return existingIDs, err
 }
 
+func (db *DB) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error) {
+	table := mapAccountTypeToTable(accountType)
+	if table == "" {
+		return DatabaseUser{}, false, errors.New("")
+	}
+
+	var user DatabaseUser
+	err := db.db.NewSelect().
+		Model((*DatabaseUser)(nil)).
+		Where("id= (?)", db.db.NewSelect().
+			Table(table).
+			Column("user").
+			Where("id=?", id),
+		).Scan(ctx, &user)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return DatabaseUser{}, false, nil
+	}
+
+	if err != nil {
+		return DatabaseUser{}, false, err
+	}
+
+	return user, true, nil
+}
+
 func (db *DB) IsUserAnonymous(ctx context.Context, id uuid.UUID) (bool, error) {
 	count, err := db.db.NewSelect().
 		Table("users").
@@ -159,8 +185,11 @@ func (db *DB) SetKeyMigration(ctx context.Context, id uuid.UUID) (DatabaseUser, 
 	return user, err
 }
 
-func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string, accountType account.Type, table string) (DatabaseUser, error) {
+func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string, accountType account.Type) (DatabaseUser, error) {
+	table := mapAccountTypeToTable(accountType)
+
 	name = strings.TrimSpace(name)
+
 	var user DatabaseUser
 	err := db.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var extUser struct {
@@ -239,4 +268,24 @@ func (db *DB) DeleteUser(ctx context.Context, id uuid.UUID) error {
 		Exec(ctx)
 
 	return err
+}
+
+func mapAccountTypeToTable(accountType account.Type) string {
+	var table string
+	switch accountType {
+	case account.Apple:
+		table = "apple_users"
+	case account.AzureAd:
+		table = "azure_ad_users"
+	case account.GitHub:
+		table = "github_users"
+	case account.Google:
+		table = "google_users"
+	case account.Microsoft:
+		table = "microsoft_users"
+	case account.OIDC:
+		table = "oidc_users"
+	}
+
+	return table
 }

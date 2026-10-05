@@ -1,302 +1,292 @@
 package auth
 
 import (
+	"context"
 	"crypto/ecdsa"
-	"crypto/rand"
-	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"math"
 	"net/http"
+	"slices"
 	"strings"
-
-	"scrumlr.io/server/users"
-
-	"github.com/uptrace/bun"
-
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/jwtauth/v5"
 	"uuid"
+
+	"github.com/go-chi/jwtauth/v5"
 	"github.com/lestrrat-go/jwx/v3/jwt"
-	"github.com/markbates/goth"
-	"github.com/markbates/goth/gothic"
-	"github.com/markbates/goth/providers/apple"
-	"github.com/markbates/goth/providers/azureadv2"
-	"github.com/markbates/goth/providers/github"
-	"github.com/markbates/goth/providers/google"
-	"github.com/markbates/goth/providers/microsoftonline"
-	oidc "github.com/markbates/goth/providers/openidConnect"
 	"golang.org/x/crypto/ssh"
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/auth/devkeys"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/logger"
+	"scrumlr.io/server/otel"
+	"scrumlr.io/server/users"
 )
 
-type Auth interface {
-	Sign(map[string]any) (string, error)
-	Verifier() func(http.Handler) http.Handler
-	Authenticator() func(http.Handler) http.Handler
-	Exists(accountType common.AccountType) bool
-	ExtractUserInformation(common.AccountType, *goth.User) (*UserInformation, error)
-}
-
-type AuthProviderConfiguration struct {
-	TenantId       string
-	ClientId       string
-	ClientSecret   string
-	RedirectUri    string
-	DiscoveryUri   string
-	UserIdentScope string
-	UserNameScope  string
-}
-
-type AuthConfiguration struct {
-	providers        map[string]AuthProviderConfiguration
-	unsafePrivateKey string
-	privateKey       string
-	unsafeAuth       *jwtauth.JWTAuth
-	auth             *jwtauth.JWTAuth
-	database         *bun.DB
-	userService      users.UserService
-}
-
 type UserInformation struct {
-	Provider               common.AccountType
-	Ident, Name, AvatarURL string
+	Provider  account.Type
+	Ident     string
+	Name      string
+	AvatarURL string
 }
 
-func NewAuthConfiguration(providers map[string]AuthProviderConfiguration, unsafePrivateKey, privateKey string, database *bun.DB, userService users.UserService) (Auth, error) {
-	a := new(AuthConfiguration)
-	a.providers = providers
-	a.unsafePrivateKey = unsafePrivateKey
-	a.database = database
-	a.userService = userService
-	a.privateKey = privateKey
-	if err := a.initializeProviders(); err != nil {
+type AuthProvider interface {
+	AuthUrl(state string) string
+	Authenticate(ctx context.Context, code string) (*UserInformation, error)
+}
+
+type Service struct {
+	userService users.UserService
+	providers   map[account.Type]AuthProvider
+
+	unsafeAuth *jwtauth.JWTAuth
+	auth       *jwtauth.JWTAuth
+}
+
+func NewAuthService(ctx context.Context, userService users.UserService, privateKey string, unsafePrivateKey string, opts ...AuthOptions) (AuthService, error) {
+	var options options
+	for _, opt := range opts {
+		err := opt(&options)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	service := new(Service)
+	service.providers = options.provider
+	service.userService = userService
+
+	err := service.initializeJWTAuth(ctx, privateKey, unsafePrivateKey)
+	if err != nil {
 		return nil, err
 	}
-	if err := a.initializeJWTAuth(); err != nil {
-		return nil, err
-	}
 
-	return a, nil
+	logger.FromContext(ctx).Infof("Configured auth providers: %v", service.ConfiguredProvider())
+
+	return service, nil
 }
 
-func (a *AuthConfiguration) initializeProviders() error {
-	providers := []goth.Provider{}
-	if provider, ok := a.providers[(string)(common.Google)]; ok {
-		p := google.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			"openid",
-			"profile",
-		)
-		p.SetName(strings.ToLower((string)(common.Google)))
-		providers = append(providers, p)
-	}
-	if provider, ok := a.providers[(string)(common.GitHub)]; ok {
-		p := github.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			"user",
-		)
-		p.SetName(strings.ToLower((string)(common.GitHub)))
-		providers = append(providers, p)
-	}
-	if provider, ok := a.providers[(string)(common.Microsoft)]; ok {
-		p := microsoftonline.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			"User.Read",
-		)
-		p.SetName(strings.ToLower((string)(common.Microsoft)))
-		providers = append(providers, p)
-	}
-	if provider, ok := a.providers[(string)(common.AzureAd)]; ok {
-		p := azureadv2.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			azureadv2.ProviderOptions{
-				Tenant: azureadv2.TenantType(provider.TenantId),
-				Scopes: []azureadv2.ScopeType{"User.Read"},
-			},
-		)
-		p.SetName(strings.ToLower((string)(common.AzureAd)))
-		providers = append(providers, p)
-	}
-	if provider, ok := a.providers[(string)(common.Apple)]; ok {
-		providers = append(providers, apple.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			nil,
-			apple.ScopeName,
-			apple.ScopeEmail,
-		))
-	}
-	if provider, ok := a.providers[(string)(common.TypeOIDC)]; ok {
-		p, err := oidc.New(
-			provider.ClientId,
-			provider.ClientSecret,
-			provider.RedirectUri,
-			provider.DiscoveryUri,
-			provider.UserIdentScope,
-			provider.UserNameScope,
-		)
-		if err != nil {
-			logger.Get().Errorw("OIDC provider setup failed", "error", err)
-		}
+func (service *Service) LoginAnonymous(ctx context.Context, userName string) (*users.User, string, error) {
+	ctx, span := tracer.Start(ctx, "scrumlr.auth.service.login_anonymous")
+	defer span.End()
+	log := logger.FromContext(ctx)
 
-		p.SetName(strings.ToLower((string)(common.TypeOIDC)))
-		providers = append(providers, p)
-	}
-	goth.UseProviders(providers...)
-	gothic.GetProviderName = func(r *http.Request) (string, error) {
-		return chi.URLParam(r, "provider"), nil
-	}
-	gothic.SetState = func(r *http.Request) string {
-		nonceBytes := make([]byte, 64)
-		_, err := io.ReadFull(rand.Reader, nonceBytes)
-		if err != nil {
-			panic("gothic: source of randomness unavailable: " + err.Error())
-		}
-		nonce := base64.URLEncoding.EncodeToString(nonceBytes)
-
-		state := r.URL.Query().Get("state")
-		if len(state) > 0 {
-			return fmt.Sprintf("%s__%s", nonce, state)
-		}
-
-		return nonce
+	user, err := service.userService.Create(ctx, "", userName, "", account.Anonymous)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to create anonyoums user"))
+		return nil, "", err
 	}
 
-	return nil
+	token, err := service.signTokenClaims(map[string]any{"id": user.ID})
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to generate token string"))
+		log.Errorw("unable to generate token string", "err", err)
+		return nil, "", common.InternalServerError
+	}
+
+	return user, token, err
 }
 
-func (a *AuthConfiguration) Sign(claims map[string]any) (string, error) {
-	_, token, err := a.auth.Encode(claims)
+func (service *Service) Login(ctx context.Context, code string, accountType account.Type, postUserInfo string) (string, error) {
+	ctx, span := tracer.Start(ctx, "scrumlr.auth.service.login")
+	defer span.End()
+	log := logger.FromContext(ctx)
+
+	provider, err := service.GetProvider(accountType)
+	if err != nil {
+		log.Infow("auth provider not configured", "type", accountType)
+		return "", err
+	}
+
+	userInfo, err := provider.Authenticate(ctx, code)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to complete user auth"))
+		return "", err
+	}
+
+	var user *users.User
+	if postUserInfo != "" && accountType == account.Apple {
+		appleUser, err := extractAppleUser(postUserInfo)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to extract user data"))
+			log.Debugw("failed to extract user data", "err", err)
+			return "", err
+		}
+
+		if appleUser != nil {
+			userInfo.Name = strings.TrimSpace(fmt.Sprintf("%s %s", appleUser.Name.FirstName, appleUser.Name.LastName))
+		}
+
+		// apple omits the user name on the second login or if the user decides to not share their name
+		// check if the user already exist
+		if userInfo.Name == "" {
+			var exists bool
+			user, exists, err = service.userService.ExternalUserExists(ctx, userInfo.Ident, accountType)
+			if err != nil {
+				otel.RecordErrorSpan(span, err, new("failed check if user exists"))
+				return "", err
+			}
+
+			if !exists {
+				// if the user does not exists and the user didn't send a user name set a user name
+				userInfo.Name = "Anonymous Apple User"
+			}
+		}
+	}
+
+	if user == nil {
+		user, err = service.userService.Create(ctx, userInfo.Ident, userInfo.Name, userInfo.AvatarURL, userInfo.Provider)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to create user"))
+			return "", err
+		}
+	}
+
+	token, err := service.signTokenClaims(map[string]any{"id": user.ID})
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to generate token string"))
+		log.Errorw("unable to generate token string", "err", err)
+		return "", err
+	}
+
+	return token, nil
+}
+
+func (service *Service) HasUnsafeKey() bool {
+	return service.unsafeAuth != nil
+}
+
+func (service *Service) VerifyToken(ctx context.Context, token string) (jwt.Token, error) {
+	return jwtauth.VerifyToken(service.auth, token)
+}
+
+func (service *Service) Authenticator() func(http.Handler) http.Handler {
+	return jwtauth.Authenticator(service.auth)
+}
+
+func (service *Service) MigrateUnsafeKey(ctx context.Context, tokenString string) (jwt.Token, string, error) {
+	ctx, span := tracer.Start(ctx, "scrumlr.auth.service.migrate_unsafe_key")
+	defer span.End()
+	log := logger.FromContext(ctx)
+
+	if service.unsafeAuth == nil {
+		return nil, "", errors.New("unsafe key not configured")
+	}
+
+	token, err := jwtauth.VerifyToken(service.unsafeAuth, tokenString)
+	if err != nil {
+		return nil, "", err
+	}
+
+	var id string
+	err = token.Get("id", &id)
+	if err != nil {
+		return nil, "", err
+	}
+
+	userId, err := uuid.Parse(id)
+	if err != nil {
+		return nil, "", err
+	}
+
+	canMigrate, err := service.userService.IsUserAvailableForKeyMigration(ctx, userId)
+	if err != nil {
+		log.Errorw("failed to check for key migration", "err", err)
+		return nil, "", err
+	}
+
+	if !canMigrate {
+		err := errors.New("not permitted to access key rotation")
+		log.Errorw("not permitted to access key rotation", "err", err)
+		return nil, "", err
+	}
+
+	newToken, err := service.signTokenClaims(map[string]any{"id": userId})
+	if err != nil {
+		log.Errorw("failed to sign claims", "err", err)
+		return nil, "", err
+	}
+
+	_, err = service.userService.SetKeyMigration(ctx, userId)
+	if err != nil {
+		log.Errorw("failed to set key migration", "err", err)
+	}
+
+	return token, newToken, nil
+}
+
+func (service *Service) ConfiguredProvider() []account.Type {
+	configured := make([]account.Type, 0, len(service.providers))
+
+	for key := range service.providers {
+		configured = append(configured, key)
+	}
+
+	slices.Sort(configured)
+
+	return configured
+}
+
+func (service *Service) GetProvider(accountType account.Type) (AuthProvider, error) {
+	provider, ok := service.providers[accountType]
+	if !ok {
+		return nil, fmt.Errorf("provider for %s not configured", strings.ToLower(string(accountType)))
+	}
+
+	return provider, nil
+}
+
+func (service *Service) signTokenClaims(claims map[string]any) (string, error) {
+	_, token, err := service.auth.Encode(claims)
 	return token, err
 }
 
-func (a *AuthConfiguration) Verifier() func(http.Handler) http.Handler {
-	if a.unsafeAuth != nil {
-		return func(next http.Handler) http.Handler {
-			hfn := func(w http.ResponseWriter, r *http.Request) {
-				ctx := r.Context()
-				log := logger.FromContext(ctx)
-				var token jwt.Token
-				var err error
+func (service *Service) initializeJWTAuth(ctx context.Context, privateKeyString string, unsafePrivateKeyString string) error {
+	log := logger.FromContext(ctx)
 
-				if token, err = jwtauth.VerifyRequest(a.unsafeAuth, r, jwtauth.TokenFromCookie); err == nil {
-					// check if user tries to authenticate by a prior authentication key
-					// attempt to migrate JWT to new key
-					var userID string
-					err = token.Get("id", &userID)
-					if err != nil {
-						log.Errorw("Error getting user ID", "error", err)
-					}
-					var user uuid.UUID
-					user, err = uuid.Parse(userID)
-
-					if err == nil {
-						var ok bool
-						if ok, err = a.userService.IsUserAvailableForKeyMigration(ctx, user); ok {
-							// prepare new JWT
-							tokenString, _ := a.Sign(map[string]any{"id": user})
-							cookie := http.Cookie{Name: "jwt", Value: tokenString, Path: "/", HttpOnly: true, MaxAge: math.MaxInt32}
-							common.SealCookie(r, &cookie)
-							http.SetCookie(w, &cookie)
-
-							// update rotation flag in database for user, ignore errors
-							_, _ = a.userService.SetKeyMigration(ctx, user)
-						} else {
-							err = errors.New("not permitted to access key rotation")
-						}
-					}
-				} else {
-					// attempt to verify request by new key
-					token, err = jwtauth.VerifyRequest(a.auth, r, jwtauth.TokenFromCookie)
-				}
-
-				ctx = jwtauth.NewContext(ctx, token, err)
-				next.ServeHTTP(w, r.WithContext(ctx))
-			}
-			return http.HandlerFunc(hfn)
-		}
-	}
-	return jwtauth.Verifier(a.auth)
-}
-
-func (a *AuthConfiguration) Authenticator() func(http.Handler) http.Handler {
-	return jwtauth.Authenticator(a.auth)
-}
-
-func (a *AuthConfiguration) Exists(accountType common.AccountType) bool {
-	if _, ok := a.providers[string(accountType)]; ok {
-		return true
-	}
-	return false
-}
-
-func (a *AuthConfiguration) ExtractUserInformation(accountType common.AccountType, user *goth.User) (*UserInformation, error) {
-	ident := user.UserID
-	name := user.NickName
-	avatar := user.AvatarURL
-
-	if ident == "" {
-		return nil, fmt.Errorf("unable to extract identifier information for user")
+	if privateKeyString == "" {
+		log.Warnw("invalid keypair config, falling back to dev keys!")
+		privateKeyString = devkeys.PrivateKey
 	}
 
-	if name == "" {
-		name = user.Name
-	}
-
-	if name == "" {
-		return nil, fmt.Errorf("unable to extract name information for user %q", ident)
-	}
-
-	result := &UserInformation{
-		Provider:  accountType,
-		Ident:     ident,
-		Name:      name,
-		AvatarURL: avatar,
-	}
-
-	return result, nil
-}
-
-func (a *AuthConfiguration) initializeJWTAuth() error {
-	if a.privateKey == "" {
-		logger.Get().Warnw("invalid keypair config, falling back to dev keys!")
-		a.privateKey = devkeys.PrivateKey
-	}
-
-	if a.unsafePrivateKey != "" {
-		unsafeKey, err := ssh.ParseRawPrivateKey([]byte(a.unsafePrivateKey))
+	if unsafePrivateKeyString != "" {
+		unsafeKey, err := ssh.ParseRawPrivateKey([]byte(unsafePrivateKeyString))
 		if err != nil {
-			return fmt.Errorf("unable parse unsafe auth keys: %w", err)
+			return fmt.Errorf("unable to parse unsafe auth keys: %w", err)
 		}
+
 		unsafePrivateKey, ok := unsafeKey.(*ecdsa.PrivateKey)
 		if !ok {
 			return errors.New("the provided unsafe keys are no ecdsa keys")
 		}
-		a.unsafeAuth = jwtauth.New("ES512", unsafePrivateKey, unsafePrivateKey.PublicKey)
+
+		service.unsafeAuth = jwtauth.New("ES512", unsafePrivateKey, unsafePrivateKey.PublicKey)
 	}
 
-	key, err := ssh.ParseRawPrivateKey([]byte(a.privateKey))
+	key, err := ssh.ParseRawPrivateKey([]byte(privateKeyString))
 	if err != nil {
 		return fmt.Errorf("unable to parse auth keys: %w", err)
 	}
+
 	privateKey, ok := key.(*ecdsa.PrivateKey)
 	if !ok {
 		return errors.New("the provided keys are no ecdsa keys")
 	}
 
-	a.auth = jwtauth.New("ES512", privateKey, privateKey.PublicKey)
+	service.auth = jwtauth.New("ES512", privateKey, privateKey.PublicKey)
+
 	return nil
+}
+
+func extractAppleUser(userInfo string) (*appleUserInfo, error) {
+	if userInfo == "" {
+		return nil, nil
+	}
+
+	var user appleUserInfo
+	err := json.Unmarshal([]byte(userInfo), &user)
+	if err != nil {
+		return nil, fmt.Errorf("failed to extract user: %v", err)
+	}
+
+	return &user, nil
 }
