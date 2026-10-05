@@ -1,7 +1,10 @@
 package serviceinitialize
 
 import (
+	"context"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
@@ -23,6 +26,7 @@ import (
 	"scrumlr.io/server/notes"
 
 	"github.com/uptrace/bun"
+	"github.com/urfave/cli/v3"
 	"scrumlr.io/server/boardreactions"
 	"scrumlr.io/server/feedback"
 	"scrumlr.io/server/health"
@@ -52,6 +56,23 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 	initializer.client = &http.Client{}
 
 	return *initializer
+}
+
+func (init *ServiceInitializer) InitializeAuthService(ctx context.Context, cli *cli.Command, userService users.UserService, key string, unsafeKey string, basePath string) (auth.AuthService, error) {
+	callbackHost := cli.String("auth-callback-host")
+	auth, err := auth.NewAuthService(ctx,
+		userService,
+		strings.ReplaceAll(key, "\\n", "\n"),
+		strings.ReplaceAll(unsafeKey, "\\n", "\n"),
+		auth.WithAppleAuthProvider(ctx, timeprovider.NewClock(), cli.String("auth-apple-client-id"), cli.String("auth-apple-key-id"), cli.String("auth-apple-team-id"), cli.String("auth-apple-private-key"), fmt.Sprintf("%s%s/login/apple/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))),
+		auth.WithAzureAuthProvider(ctx, cli.String("auth-azure-ad-client-id"), cli.String("auth-azure-ad-client-secret"), cli.String("auth-azure-ad-tenant-id"), fmt.Sprintf("%s%s/login/azure_ad/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))),
+		auth.WithGithubAuthProvider(cli.String("auth-github-client-id"), cli.String("auth-github-client-secret"), fmt.Sprintf("%s%s/login/github/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))),
+		auth.WithGoogleAuthProvider(ctx, cli.String("auth-google-client-id"), cli.String("auth-google-client-secret"), fmt.Sprintf("%s%s/login/google/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))),
+		auth.WithMicrosoftAuthProvider(ctx, cli.String("auth-microsoft-client-id"), cli.String("auth-microsoft-client-secret"), fmt.Sprintf("%s%s/login/microsoft/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))),
+		auth.WithOidcAuthProvider(ctx, cli.String("auth-oidc-discovery-url"), cli.String("auth-oidc-client-id"), cli.String("auth-oidc-client-secret"), fmt.Sprintf("%s%s/login/oidc/callback", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/")), cli.String("auth-oidc-user-ident-scope"), cli.String("auth-oidc-user-name-scope")),
+	)
+
+	return auth, err
 }
 
 func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService) boards.BoardService {
@@ -103,7 +124,7 @@ func (init *ServiceInitializer) InitializeHealthService() health.HealthService {
 	return healthService
 }
 
-func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, serverConfig info.ServerConfig) info.InfoService {
+func (init *ServiceInitializer) InitializeInfoService(authService auth.AuthService, feedbackService feedback.FeedbackService, serverConfig info.ServerConfig) info.InfoService {
 	infoService := info.NewInfoService(authService, feedbackService, init.clock, serverConfig)
 	return infoService
 }

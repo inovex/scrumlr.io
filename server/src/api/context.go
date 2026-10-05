@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"time"
 
+	"uuid"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/httprate"
-	"uuid"
 
 	"scrumlr.io/server/account"
 	"scrumlr.io/server/common"
@@ -205,20 +206,6 @@ func (s *Server) BoardAuthenticatedContext(next http.Handler) http.Handler {
 
 		boardContext := context.WithValue(r.Context(), identifiers.BoardIdentifier, board)
 		next.ServeHTTP(w, r.WithContext(boardContext))
-	})
-}
-
-func (s *Server) AnonymousLoginDisabledContext(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log := logger.FromRequest(r)
-
-		if s.anonymousLoginDisabled {
-			log.Errorw("not allowed to login anonymously")
-			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to login anonymously")))
-			return
-		}
-
-		next.ServeHTTP(w, r)
 	})
 }
 
