@@ -12,6 +12,7 @@ type ButtonProps = {
   children?: ReactNode;
   testId?: string;
   id?: string;
+  ariaLabel?: string;
 
   variant?: ButtonVariant;
   color?: Color;
