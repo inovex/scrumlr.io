@@ -4226,10 +4226,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next-fs-backend@npm:^2.6.12":
-  version: 2.6.12
-  resolution: "i18next-fs-backend@npm:2.6.12"
-  checksum: 10c0/be8e4b39cb480b2e5817a12d4b7954b83425bfea2c2d1752c9a815249f382cf42ae8124a238116894bd855fb1ae0eefa146542d2a44ed71dca689f03b94b3714
+"i18next-fs-backend@npm:^2.7.0":
+  version: 2.7.0
+  resolution: "i18next-fs-backend@npm:2.7.0"
+  checksum: 10c0/0850bf8eba9d6e94f7fe19bc413133f6cb516ea167b563a7a1954f71ee36b0cd8656cf68d076905fb07785a14f5a71b1918482198c9f7f04260f39a221dbe3f6
   languageName: node
   linkType: hard
 
@@ -6434,7 +6434,7 @@ __metadata:
     husky: "npm:^9.1.7"
     i18next: "npm:^27.1.3"
     i18next-browser-languagedetector: "npm:^8.3.0"
-    i18next-fs-backend: "npm:^2.6.12"
+    i18next-fs-backend: "npm:^2.7.0"
     js-cookie: "npm:^3.0.8"
     linkify-react: "npm:^4.4.0"
     linkifyjs: "npm:^4.4.0"
