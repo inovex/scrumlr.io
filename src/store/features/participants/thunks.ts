@@ -1,8 +1,6 @@
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {API} from "api";
 import {ApplicationState, retryable} from "store";
-import {Toast} from "utils/Toast";
-import i18n from "i18next";
 import {Auth, editUserOptimistically} from "store/features";
 
 export const editSelf = createAsyncThunk<
