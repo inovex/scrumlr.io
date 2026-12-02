@@ -72,7 +72,7 @@ export const NoteDialogNoteContent: FC<NoteDialogNoteContentProps> = ({noteId, a
 
   const isImage = useImageChecker(noteValue);
 
-  const showFooter = note?.edited || isCharacterCountVisible(noteValue, MAX_NOTE_LENGTH);
+  const showFooter = note?.edited || isCharacterCountVisible(noteValue.length, MAX_NOTE_LENGTH);
 
   const {...emoji} = useEmojiAutocomplete<HTMLTextAreaElement, HTMLDivElement>({
     inputRef: ref,
