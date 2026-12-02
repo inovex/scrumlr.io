@@ -16,6 +16,12 @@
   animation: slide-in 0.3s ease-in-out;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .note-reaction-popup__root {
+    animation: none;
+  }
+}
+
 .note-reaction-popup__notch-container {
   display: flex;
   justify-content: center;

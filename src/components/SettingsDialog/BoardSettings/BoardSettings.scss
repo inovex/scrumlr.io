@@ -77,16 +77,6 @@
   color: styles.$navy--800;
 }
 
-[data-theme="dark"] {
-  .board-settings__board-name-button_input {
-    color: styles.$gray--000;
-  }
-
-  .board-settings__board-name-button_input::placeholder {
-    color: styles.$gray--000;
-  }
-}
-
 .board-settings__access-policy-selector {
   display: flex;
   flex-direction: column;
@@ -136,24 +126,10 @@
   }
 }
 
-[data-theme="dark"] {
-  .board-settings__access-option-icon {
-    svg {
-      color: styles.$gray--000;
-    }
-  }
-}
-
 .board-settings__access-option-text {
   font-size: styles.$text--base;
   font-weight: 500;
   color: styles.$navy--800;
-}
-
-[data-theme="dark"] {
-  .board-settings__access-option-text {
-    color: styles.$gray--000;
-  }
 }
 
 .board-settings__access-option-indicator {
@@ -175,14 +151,6 @@
   }
 }
 
-[data-theme="dark"] {
-  .board-settings__access-option--selected {
-    .board-settings__access-option-indicator {
-      border-color: styles.$blue--400;
-    }
-  }
-}
-
 .board-settings__password-section {
   padding: styles.$spacing--xs styles.$spacing--base styles.$spacing--sm;
 
@@ -191,23 +159,9 @@
   }
 }
 
-[data-theme="dark"] {
-  .board-settings__password-section {
-    .settings-input__container {
-      background-color: styles.$navy--600;
-    }
-  }
-}
-
 .board-settings__delete-button span {
   color: styles.$critical-carmine--light;
   font-weight: bold;
-}
-
-[data-theme="dark"] {
-  .board-settings__delete-button span {
-    color: styles.$critical-carmine--light;
-  }
 }
 
 .board-settings__delete-button svg {
@@ -263,6 +217,40 @@
 }
 
 [data-theme="dark"] {
+  .board-settings__board-name-button_input {
+    color: styles.$gray--000;
+  }
+
+  .board-settings__board-name-button_input::placeholder {
+    color: styles.$gray--000;
+  }
+
+  .board-settings__access-option-icon {
+    svg {
+      color: styles.$gray--000;
+    }
+  }
+
+  .board-settings__access-option-text {
+    color: styles.$gray--000;
+  }
+
+  .board-settings__access-option--selected {
+    .board-settings__access-option-indicator {
+      border-color: styles.$blue--400;
+    }
+  }
+
+  .board-settings__password-section {
+    .settings-input__container {
+      background-color: styles.$navy--600;
+    }
+  }
+
+  .board-settings__delete-button span {
+    color: styles.$critical-carmine--light;
+  }
+
   .board-settings__open-cheat-sheet-button {
     color: styles.$gray--700;
 

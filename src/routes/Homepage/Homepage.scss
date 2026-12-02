@@ -55,17 +55,6 @@
   height: styles.$icon--large;
 }
 
-[data-theme="dark"] {
-  .homepage__language {
-    background: styles.$navy--500;
-    box-shadow: none;
-
-    &:hover {
-      background-color: styles.$navy--300;
-    }
-  }
-}
-
 .homepage__logout-container {
   all: unset;
 
@@ -92,12 +81,6 @@
 .homepage__logout-button-text {
   font-size: styles.$text--lg;
   font-weight: bold;
-}
-
-[data-theme="dark"] {
-  .homepage__logout-container {
-    color: styles.$gray--000;
-  }
 }
 
 .homepage__hero-content-wrapper {
@@ -228,6 +211,19 @@
 }
 
 [data-theme="dark"] {
+  .homepage__language {
+    background: styles.$navy--500;
+    box-shadow: none;
+
+    &:hover {
+      background-color: styles.$navy--300;
+    }
+  }
+
+  .homepage__logout-container {
+    color: styles.$gray--000;
+  }
+
   .homepage {
     background: styles.$navy--600;
   }
