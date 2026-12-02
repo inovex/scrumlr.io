@@ -32,7 +32,7 @@ import (
 )
 
 // @title			Scrumlr backend
-// @version		5.5.2
+// @version		5.6.0
 // @description	This is the scrumlr backend server.
 // @termsOfService	https://scrumlr.io/terms
 // @contact.email	info@scrumlr.io
