@@ -3,13 +3,15 @@ package websocket
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )
 
 type webSocketConnection struct {
-	conn *websocket.Conn
+	conn    *websocket.Conn
+	aborted atomic.Bool
 }
 
 func (c *webSocketConnection) WriteJSON(ctx context.Context, data any) error {
@@ -22,7 +24,17 @@ func (c *webSocketConnection) Read(ctx context.Context) (MessageType, []byte, er
 }
 
 func (c *webSocketConnection) Close(reason string) error {
+	if c.aborted.Load() {
+		return nil
+	}
 	return c.conn.Close(websocket.StatusNormalClosure, reason)
+}
+
+func (c *webSocketConnection) Abort(reason string) error {
+	if c.aborted.Swap(true) {
+		return nil
+	}
+	return c.conn.Close(websocket.StatusTryAgainLater, reason)
 }
 
 type webSocketUpgrader struct{}
