@@ -1,6 +1,6 @@
 import classNames from "classnames";
-import {useId, MouseEvent} from "react";
-import {LongPressReactEvents, useLongPress} from "use-long-press";
+import {useId, MouseEvent, PointerEvent} from "react";
+import {LongPressEventType, LongPressReactEvents, useLongPress} from "use-long-press";
 import {TooltipPortal} from "components/TooltipPortal/TooltipPortal";
 import {ReactionModeled} from "../NoteReactionList";
 import "./NoteReactionChip.scss";
@@ -20,11 +20,14 @@ export const NoteReactionChip = (props: NoteReactionChipProps) => {
   const baseId = useId();
   const anchorId = `reaction-${props.reaction.noteId}-${props.reaction.reactionType}-${baseId}`;
 
-  const bindLongPress = useLongPress((e) => {
-    if (props.handleLongPressReaction) {
-      props.handleLongPressReaction(e);
-    }
-  });
+  const bindLongPress = useLongPress<HTMLButtonElement>(
+    (e) => {
+      if (props.handleLongPressReaction) {
+        props.handleLongPressReaction(e);
+      }
+    },
+    {detect: LongPressEventType.Pointer, filterEvents: (e) => (e as PointerEvent<HTMLButtonElement>).button === 0}
+  );
 
   return (
     <>
