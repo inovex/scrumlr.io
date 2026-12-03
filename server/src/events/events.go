@@ -28,7 +28,7 @@ type EventListener interface {
 
 type BoardConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
-	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	Unregister(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) bool
 }
 
 type SessionRequestConnectionManager interface {
@@ -87,8 +87,9 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 	}
 
 	defer func() {
-		listener.boardConnection.Unregister(ctx, boardId, userId)
-		listener.closeSocket(ctx, connection, "normal close", &boardId, &userId, true)
+		// the session stays connected as long as the user has another connection to the board
+		stillConnected := listener.boardConnection.Unregister(ctx, connection, boardId, userId)
+		listener.closeSocket(ctx, connection, "normal close", &boardId, &userId, !stillConnected)
 	}()
 
 	err = listener.sessionService.Connect(ctx, boardId, userId)
