@@ -102,6 +102,11 @@ export const permittedBoardAccess = createAsyncThunk<
 >("board/permittedBoardAccess", async (boardId: string, {dispatch, getState}) => {
   const {serverTimeOffset} = getState().view;
   const self = getState().auth.user!;
+  // board access can be permitted more than once, e.g. by a repeated join. Without closing the
+  // previous socket both would stay open and every server event would be applied twice.
+  if (socket) {
+    socket.close();
+  }
   socket = new Socket(`${SERVER_WEBSOCKET_URL}/boards/${boardId}`, {
     timeout: 5000,
     maxAttempts: 0,
