@@ -55,13 +55,13 @@ export const createBoardFromTemplate = createAsyncThunk<
   const translateRecommendedTemplate = (toBeTranslated: TemplateWithColumns): TemplateWithColumns => ({
     template: {
       ...toBeTranslated.template,
-      name: i18n.t(dynamicTemplatesKey(toBeTranslated.template.name), {ns: "templates"}),
-      description: i18n.t(dynamicTemplatesKey(toBeTranslated.template.description), {ns: "templates"}),
+      name: i18n.t(dynamicTemplatesKey(toBeTranslated.template.name), {ns: "templates", defaultValue: ""}),
+      description: i18n.t(dynamicTemplatesKey(toBeTranslated.template.description), {ns: "templates", defaultValue: ""}),
     },
     columns: toBeTranslated.columns.map((toBeTranslatedColumn) => ({
       ...toBeTranslatedColumn,
-      name: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.name), {ns: "templates"}),
-      description: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.description), {ns: "templates"}),
+      name: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.name), {ns: "templates", defaultValue: ""}),
+      description: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.description), {ns: "templates", defaultValue: ""}),
     })),
   });
 
