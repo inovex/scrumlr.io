@@ -601,3 +601,49 @@ func TestBoardConnectionManagerWritesWithTimeout(t *testing.T) {
 
 	manager.Unregister(ctx, connection, boardId, userId)
 }
+
+func TestBoardConnectionManagerAbortsClientOnFilterError(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	failingUserId := uuid.New()
+	healthyUserId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventNotesUpdated,
+		Data: boardId,
+	}
+
+	aborted := make(chan struct{})
+	delivered := make(chan struct{}, 1)
+
+	// the client never receives a null message
+	failingConnection := websocket.NewMockConnection(t)
+	failingConnection.EXPECT().Abort("filter failed").
+		Run(func(reason string) { close(aborted) }).
+		Return(nil).
+		Once()
+	healthyConnection := websocket.NewMockConnection(t)
+	healthyConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
+		Return(nil).
+		Once()
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, failingUserId).
+		Return(nil)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, healthyUserId).
+		Return(&event)
+
+	manager, boardChannel := newTestBoardSubscription(t, filter)
+
+	assert.NoError(t, manager.Register(ctx, failingConnection, boardId, failingUserId))
+	assert.NoError(t, manager.Register(ctx, healthyConnection, boardId, healthyUserId))
+
+	boardChannel <- &event
+	<-aborted
+	<-delivered
+
+	manager.Unregister(ctx, failingConnection, boardId, failingUserId)
+	manager.Unregister(ctx, healthyConnection, boardId, healthyUserId)
+}

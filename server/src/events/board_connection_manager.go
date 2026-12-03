@@ -27,6 +27,7 @@ const ClientWriteTimeout = time.Second * 10
 var (
 	errClientQueueFull = errors.New("client event queue is full")
 	errClientWrite     = errors.New("failed to write event to client")
+	errClientFilter    = errors.New("failed to filter event for client")
 )
 
 type boardConnectionManager struct {
@@ -186,6 +187,12 @@ func (manager *boardConnectionManager) broadcast(ctx context.Context, subscripti
 		}
 
 		filteredEvent := manager.filter.Filter(ctx, event, subscription.boardId, client.userId)
+		if filteredEvent == nil {
+			// the event could not be filtered for this client. It must neither receive the
+			// unfiltered event nor silently miss it, so it has to load the board again.
+			client.cancel(errClientFilter)
+			continue
+		}
 
 		client.enqueue(filteredEvent)
 	}
@@ -232,8 +239,11 @@ func (client *boardClient) abort(cause error) {
 	log := logger.Get()
 
 	reason := "write failed"
-	if errors.Is(cause, errClientQueueFull) {
+	switch {
+	case errors.Is(cause, errClientQueueFull):
 		reason = "queue full"
+	case errors.Is(cause, errClientFilter):
+		reason = "filter failed"
 	}
 
 	log.Warnw("aborting board websocket, client has to resync", "board", client.boardId, "user", client.userId, "reason", reason, "err", cause)
