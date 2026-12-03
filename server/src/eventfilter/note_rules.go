@@ -3,6 +3,7 @@ package eventfilter
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"uuid"
 
@@ -38,56 +39,65 @@ func (noteRules *noteEventRules) Supports(ctx context.Context, eventType realtim
 	}
 }
 
-func (noteRules *noteEventRules) Handle(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
-	switch event.Type {
-	case realtime.BoardEventNotesUpdated, realtime.BoardEventNotesSync:
-		return noteRules.noteUpdated(ctx, event, boardId, userId)
-	default:
-		return nil, errors.New("event not supported")
-	}
-}
-
-func (noteRules *noteEventRules) noteUpdated(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
+func (noteRules *noteEventRules) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter {
 	log := logger.FromContext(ctx)
 
-	session, err := noteRules.sessionService.Get(ctx, boardId, userId)
-	if err != nil {
-		return nil, err
-	}
-
-	if session.Role.CanSeeHiddenColumns() {
-		return event, nil
-	}
-
-	eventNotes, err := notes.UnmarshallNoteData(event.Data)
-	if err != nil {
-		log.Errorw("unable to parse notesUpdated or eventNotesSync in event filter", "err", err)
-		return nil, err
-	}
-
-	columns, err := noteRules.columnService.GetAll(ctx, boardId)
-	if err != nil {
-		log.Errorw("unable to get columns to filter notes in event filter", "err", err)
-		return nil, err
-	}
-
-	visibleColumnIds := make([]uuid.UUID, 0)
-	for _, column := range columns {
-		if column.Visible {
-			visibleColumnIds = append(visibleColumnIds, column.ID)
+	switch event.Type {
+	case realtime.BoardEventNotesUpdated, realtime.BoardEventNotesSync:
+	default:
+		return func(uuid.UUID) (*realtime.BoardEvent, error) {
+			return nil, errors.New("event not supported")
 		}
 	}
 
-	board, err := noteRules.boardService.Get(ctx, boardId)
-	if err != nil {
-		log.Errorw("unable to get board", "err", err)
-		return nil, err
+	session := boardSessions(ctx, noteRules.sessionService, boardId)
+	visibleColumnIds := visibleColumns(ctx, noteRules.columnService, boardId)
+	board := board(ctx, noteRules.boardService, boardId)
+
+	eventNotes := sync.OnceValues(func() (notes.NoteSlice, error) {
+		return notes.UnmarshallNoteData(event.Data)
+	})
+
+	return func(userId uuid.UUID) (*realtime.BoardEvent, error) {
+		session, err := session(userId)
+		if err != nil {
+			return nil, err
+		}
+
+		if session.Role.CanSeeHiddenColumns() {
+			return event, nil
+		}
+
+		eventNotes, err := eventNotes()
+		if err != nil {
+			log.Errorw("unable to parse notesUpdated or eventNotesSync in event filter", "err", err)
+			return nil, err
+		}
+
+		visibleColumnIds, err := visibleColumnIds()
+		if err != nil {
+			log.Errorw("unable to get columns to filter notes in event filter", "err", err)
+			return nil, err
+		}
+
+		board, err := board()
+		if err != nil {
+			log.Errorw("unable to get board", "err", err)
+			return nil, err
+		}
+
+		// filtering hides the authors in place, so every user gets its own copy of the notes
+		userNotes := make(notes.NoteSlice, 0, len(eventNotes))
+		for _, note := range eventNotes {
+			userNote := *note
+			userNotes = append(userNotes, &userNote)
+		}
+
+		filteredNotes := userNotes.FilterNotesByBoardSettingsOrAuthorInformation(userId, board.ShowNotesOfOtherUsers, board.ShowAuthors, visibleColumnIds)
+
+		return &realtime.BoardEvent{
+			Type: event.Type,
+			Data: filteredNotes,
+		}, nil
 	}
-
-	filteredNotes := eventNotes.FilterNotesByBoardSettingsOrAuthorInformation(userId, board.ShowNotesOfOtherUsers, board.ShowAuthors, visibleColumnIds)
-
-	return &realtime.BoardEvent{
-		Type: event.Type,
-		Data: filteredNotes,
-	}, nil
 }

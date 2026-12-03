@@ -33,7 +33,7 @@ func TestFilterNoFilter(t *testing.T) {
 
 	filter := NewEventFilter(filterRules...)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.Equal(t, event, filteredEvent)
 }
@@ -54,8 +54,8 @@ func TestFilterColumnUpdatedEventOwnerSession(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
@@ -66,7 +66,7 @@ func TestFilterColumnUpdatedEventOwnerSession(t *testing.T) {
 
 	filter := NewEventFilter(columnFilter, noteFilter, votingFilter, voteFilter)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NotNil(t, filteredEvent)
 
@@ -92,8 +92,8 @@ func TestFilterNotesUpdatedEventOwnerSession(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
@@ -104,7 +104,7 @@ func TestFilterNotesUpdatedEventOwnerSession(t *testing.T) {
 
 	filter := NewEventFilter(columnFilter, noteFilter, votingFilter, voteFilter)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NotNil(t, filteredEvent)
 
@@ -143,8 +143,8 @@ func TestFilterVotingUpdatedEventOwnerSession(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
@@ -155,7 +155,7 @@ func TestFilterVotingUpdatedEventOwnerSession(t *testing.T) {
 
 	filter := NewEventFilter(columnFilter, noteFilter, votingFilter, voteFilter)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NotNil(t, filteredEvent)
 
@@ -193,7 +193,7 @@ func TestFilterVotesDeletedEvent(t *testing.T) {
 
 	filter := NewEventFilter(columnFilter, noteFilter, votingFilter, voteFilter)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NotNil(t, filteredEvent)
 
@@ -215,12 +215,84 @@ func TestFilterRuleError(t *testing.T) {
 	mockFilterRule := NewMockFilterRule(t)
 	mockFilterRule.EXPECT().Supports(mock.Anything, realtime.BoardEventBoardDeleted).
 		Return(true)
-	mockFilterRule.EXPECT().Handle(mock.Anything, event, boardId, userId).
-		Return(nil, errors.New("service error"))
+	mockFilterRule.EXPECT().Prepare(mock.Anything, event, boardId).
+		Return(func(uuid.UUID) (*realtime.BoardEvent, error) {
+			return nil, errors.New("service error")
+		})
 
 	filter := NewEventFilter(mockFilterRule)
 
-	filteredEvent := filter.Filter(ctx, event, boardId, userId)
+	filteredEvent := filter.Prepare(ctx, event, boardId)(userId)
 
 	assert.Nil(t, filteredEvent)
+}
+
+func TestFilterLoadsDataOncePerEvent(t *testing.T) {
+	ctx := t.Context()
+	boardId := uuid.New()
+	ownerId := uuid.New()
+	firstParticipantId := uuid.New()
+	secondParticipantId := uuid.New()
+
+	visibleColumnId := uuid.New()
+	hiddenColumnId := uuid.New()
+
+	event := &realtime.BoardEvent{
+		Type: realtime.BoardEventNotesUpdated,
+		Data: []notes.Note{
+			{ID: uuid.New(), Author: firstParticipantId, Text: "first", Position: notes.NotePosition{Column: visibleColumnId}},
+			{ID: uuid.New(), Author: secondParticipantId, Text: "second", Position: notes.NotePosition{Column: visibleColumnId}},
+			{ID: uuid.New(), Author: ownerId, Text: "hidden", Position: notes.NotePosition{Column: hiddenColumnId}},
+		},
+	}
+
+	// every service is only called once, independent of the number of users
+	mockSessionService := sessions.NewMockSessionService(t)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{
+			{UserID: ownerId, Board: boardId, Role: role.OwnerRole},
+			{UserID: firstParticipantId, Board: boardId, Role: role.ParticipantRole},
+			{UserID: secondParticipantId, Board: boardId, Role: role.ParticipantRole},
+		}, nil).
+		Once()
+
+	mockColumnService := columns.NewMockColumnService(t)
+	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
+		Return([]*columns.Column{
+			{ID: visibleColumnId, Visible: true},
+			{ID: hiddenColumnId, Visible: false},
+		}, nil).
+		Once()
+
+	mockBoardService := boards.NewMockBoardService(t)
+	mockBoardService.EXPECT().Get(mock.Anything, boardId).
+		Return(&boards.Board{ID: boardId, ShowNotesOfOtherUsers: true, ShowAuthors: false}, nil).
+		Once()
+
+	filter := NewEventFilter(NewNoteRuleFilter(mockBoardService, mockColumnService, mockSessionService))
+
+	userFilter := filter.Prepare(ctx, event, boardId)
+
+	ownerEvent := userFilter(ownerId)
+	assert.Equal(t, event, ownerEvent)
+
+	// the notes filtered for one user must not affect the notes of another user
+	for _, userId := range []uuid.UUID{firstParticipantId, secondParticipantId, firstParticipantId} {
+		filteredEvent := userFilter(userId)
+		assert.NotNil(t, filteredEvent)
+
+		filteredNotes, err := notes.UnmarshallNoteData(filteredEvent.Data)
+		assert.NoError(t, err)
+		assert.Len(t, filteredNotes, 2)
+
+		for _, note := range filteredNotes {
+			if note.Text == map[uuid.UUID]string{firstParticipantId: "first", secondParticipantId: "second"}[userId] {
+				assert.Equal(t, userId, note.Author)
+			} else {
+				assert.Equal(t, uuid.Nil(), note.Author)
+			}
+		}
+	}
+
+	assert.Nil(t, userFilter(uuid.New()))
 }

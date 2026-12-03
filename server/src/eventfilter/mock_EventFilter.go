@@ -48,40 +48,39 @@ func (_m *MockEventFilter) EXPECT() *MockEventFilter_Expecter {
 	return &MockEventFilter_Expecter{mock: &_m.Mock}
 }
 
-// Filter provides a mock function for the type MockEventFilter
-func (_mock *MockEventFilter) Filter(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID) *realtime.BoardEvent {
-	ret := _mock.Called(ctx, event, boardId, userId)
+// Prepare provides a mock function for the type MockEventFilter
+func (_mock *MockEventFilter) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) func(userId uuid.UUID) *realtime.BoardEvent {
+	ret := _mock.Called(ctx, event, boardId)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Filter")
+		panic("no return value specified for Prepare")
 	}
 
-	var r0 *realtime.BoardEvent
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *realtime.BoardEvent, uuid.UUID, uuid.UUID) *realtime.BoardEvent); ok {
-		r0 = returnFunc(ctx, event, boardId, userId)
+	var r0 func(userId uuid.UUID) *realtime.BoardEvent
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *realtime.BoardEvent, uuid.UUID) func(userId uuid.UUID) *realtime.BoardEvent); ok {
+		r0 = returnFunc(ctx, event, boardId)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*realtime.BoardEvent)
+			r0 = ret.Get(0).(func(userId uuid.UUID) *realtime.BoardEvent)
 		}
 	}
 	return r0
 }
 
-// MockEventFilter_Filter_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Filter'
-type MockEventFilter_Filter_Call struct {
+// MockEventFilter_Prepare_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Prepare'
+type MockEventFilter_Prepare_Call struct {
 	*mock.Call
 }
 
-// Filter is a helper method to define mock.On call
+// Prepare is a helper method to define mock.On call
 //   - ctx context.Context
 //   - event *realtime.BoardEvent
 //   - boardId uuid.UUID
-//   - userId uuid.UUID
-func (_e *MockEventFilter_Expecter) Filter(ctx any, event any, boardId any, userId any) *MockEventFilter_Filter_Call {
-	return &MockEventFilter_Filter_Call{Call: _e.mock.On("Filter", ctx, event, boardId, userId)}
+func (_e *MockEventFilter_Expecter) Prepare(ctx any, event any, boardId any) *MockEventFilter_Prepare_Call {
+	return &MockEventFilter_Prepare_Call{Call: _e.mock.On("Prepare", ctx, event, boardId)}
 }
 
-func (_c *MockEventFilter_Filter_Call) Run(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID)) *MockEventFilter_Filter_Call {
+func (_c *MockEventFilter_Prepare_Call) Run(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID)) *MockEventFilter_Prepare_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -95,26 +94,21 @@ func (_c *MockEventFilter_Filter_Call) Run(run func(ctx context.Context, event *
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
-		var arg3 uuid.UUID
-		if args[3] != nil {
-			arg3 = args[3].(uuid.UUID)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockEventFilter_Filter_Call) Return(boardEvent *realtime.BoardEvent) *MockEventFilter_Filter_Call {
-	_c.Call.Return(boardEvent)
+func (_c *MockEventFilter_Prepare_Call) Return(fn func(userId uuid.UUID) *realtime.BoardEvent) *MockEventFilter_Prepare_Call {
+	_c.Call.Return(fn)
 	return _c
 }
 
-func (_c *MockEventFilter_Filter_Call) RunAndReturn(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID) *realtime.BoardEvent) *MockEventFilter_Filter_Call {
+func (_c *MockEventFilter_Prepare_Call) RunAndReturn(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) func(userId uuid.UUID) *realtime.BoardEvent) *MockEventFilter_Prepare_Call {
 	_c.Call.Return(run)
 	return _c
 }

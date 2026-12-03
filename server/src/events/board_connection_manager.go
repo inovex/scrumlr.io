@@ -181,12 +181,15 @@ func (manager *boardConnectionManager) broadcast(ctx context.Context, subscripti
 	}
 	subscription.mux.RUnlock()
 
+	// data required to filter the event is loaded once and not for every client
+	filter := manager.filter.Prepare(ctx, event, subscription.boardId)
+
 	for _, client := range clients {
 		if client.ctx.Err() != nil {
 			continue
 		}
 
-		filteredEvent := manager.filter.Filter(ctx, event, subscription.boardId, client.userId)
+		filteredEvent := filter(client.userId)
 		if filteredEvent == nil {
 			// the event could not be filtered for this client. It must neither receive the
 			// unfiltered event nor silently miss it, so it has to load the board again.

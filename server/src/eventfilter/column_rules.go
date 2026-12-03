@@ -3,6 +3,7 @@ package eventfilter
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"uuid"
 
@@ -32,35 +33,41 @@ func (columnRules *columnEventRules) Supports(ctx context.Context, eventType rea
 	}
 }
 
-func (columnRules *columnEventRules) Handle(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
-	switch event.Type {
-	case realtime.BoardEventColumnsUpdated:
-		return columnRules.columnUpdate(ctx, event, boardId, userId)
-	default:
-		return nil, errors.New("event not supported")
-	}
-}
-
-func (columnRules *columnEventRules) columnUpdate(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
+func (columnRules *columnEventRules) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter {
 	log := logger.FromContext(ctx)
 
-	session, err := columnRules.sessionService.Get(ctx, boardId, userId)
-	if err != nil {
-		return nil, err
+	if event.Type != realtime.BoardEventColumnsUpdated {
+		return func(uuid.UUID) (*realtime.BoardEvent, error) {
+			return nil, errors.New("event not supported")
+		}
 	}
 
-	if session.Role.CanSeeHiddenColumns() {
-		return event, nil
-	}
+	session := boardSessions(ctx, columnRules.sessionService, boardId)
 
-	eventColumns, err := columns.UnmarshallColumnData(event.Data)
-	if err != nil {
-		log.Errorw("unable to parse columnUpdated in event filter", "err", err)
-		return nil, err
-	}
+	visibleColumnsEvent := sync.OnceValues(func() (*realtime.BoardEvent, error) {
+		eventColumns, err := columns.UnmarshallColumnData(event.Data)
+		if err != nil {
+			log.Errorw("unable to parse columnUpdated in event filter", "err", err)
+			return nil, err
+		}
 
-	return &realtime.BoardEvent{
-		Type: event.Type,
-		Data: eventColumns.FilterVisibleColumns(),
-	}, nil
+		return &realtime.BoardEvent{
+			Type: event.Type,
+			Data: eventColumns.FilterVisibleColumns(),
+		}, nil
+	})
+
+	return func(userId uuid.UUID) (*realtime.BoardEvent, error) {
+		session, err := session(userId)
+		if err != nil {
+			return nil, err
+		}
+
+		if session.Role.CanSeeHiddenColumns() {
+			return event, nil
+		}
+
+		// the filtered event does not depend on the user, so it is shared
+		return visibleColumnsEvent()
+	}
 }

@@ -74,14 +74,14 @@ func TestVotingRuleHandleUpdatedEventAsOwner(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -121,14 +121,14 @@ func TestVotingRuleHandleUpdatedEventAsModerator(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ModeratorRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ModeratorRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -169,8 +169,8 @@ func TestVotingRuleHandleUpdatedEventAsParticipant(t *testing.T) {
 		Return(&boards.Board{ID: boardId, ShowAuthors: true, ShowNotesOfOtherUsers: true}, nil)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
@@ -181,7 +181,7 @@ func TestVotingRuleHandleUpdatedEventAsParticipant(t *testing.T) {
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -225,8 +225,8 @@ func TestVotingRuleHandleUpdatedEventAsParticipantWithDontShowAuthors(t *testing
 		Return(&boards.Board{ID: boardId, ShowAuthors: false, ShowNotesOfOtherUsers: true}, nil)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
@@ -237,7 +237,7 @@ func TestVotingRuleHandleUpdatedEventAsParticipantWithDontShowAuthors(t *testing
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -289,8 +289,8 @@ func TestVotingRuleHandleUpdatedEventAsParticipantWithDontShowNotesOfOtherUsers(
 		Return(&boards.Board{ID: boardId, ShowAuthors: true, ShowNotesOfOtherUsers: false}, nil)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
@@ -301,7 +301,7 @@ func TestVotingRuleHandleUpdatedEventAsParticipantWithDontShowNotesOfOtherUsers(
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -331,14 +331,14 @@ func TestVotingRuleHandleUpdatedEventAsParticipantWithStatusNotClosed(t *testing
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.Equal(t, event, filteredEvent)
@@ -360,7 +360,7 @@ func TestVotingRuleHandleCreatedEvent(t *testing.T) {
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("evnt not supported"), err)
@@ -380,14 +380,14 @@ func TestVotingRuleHandleUpdatedEventSessionServiceError(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{}, errors.New("failed to retrieve session"))
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return(nil, errors.New("failed to retrieve session"))
 
 	mockColumnService := columns.NewMockColumnService(t)
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("failed to retrieve session"), err)
@@ -412,8 +412,8 @@ func TestVotingRuleHandleUpdatedEventColumnServiceError(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
@@ -421,7 +421,7 @@ func TestVotingRuleHandleUpdatedEventColumnServiceError(t *testing.T) {
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("failed to retrieve columns"), err)
@@ -449,8 +449,8 @@ func TestVotingRuleHandleUpdatedEventBoardServiceError(t *testing.T) {
 		Return(&boards.Board{}, errors.New("failed to retrieve board"))
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 	mockColumnService.EXPECT().GetAll(mock.Anything, boardId).
@@ -460,7 +460,7 @@ func TestVotingRuleHandleUpdatedEventBoardServiceError(t *testing.T) {
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("failed to retrieve board"), err)
@@ -480,14 +480,14 @@ func TestVotingRuleHandleUpdatedEventUnmarshalError(t *testing.T) {
 	mockBoardService := boards.NewMockBoardService(t)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	mockColumnService := columns.NewMockColumnService(t)
 
 	filterRule := NewVotingRuleFilter(mockBoardService, mockColumnService, mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Nil(t, filteredEvent)

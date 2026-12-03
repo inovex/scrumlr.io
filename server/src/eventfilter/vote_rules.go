@@ -3,6 +3,7 @@ package eventfilter
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"uuid"
 
@@ -30,28 +31,31 @@ func (voteRules *voteEventRules) Supports(ctx context.Context, eventType realtim
 	}
 }
 
-func (voteRules *voteEventRules) Handle(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
-	switch event.Type {
-	case realtime.BoardEventVotesDeleted:
-		return voteRules.votesDeleted(ctx, event, userId)
-	default:
-		return nil, errors.New("event not supported")
-	}
-}
-
-func (voteRules *voteEventRules) votesDeleted(ctx context.Context, event *realtime.BoardEvent, userId uuid.UUID) (*realtime.BoardEvent, error) {
+func (voteRules *voteEventRules) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter {
 	log := logger.FromContext(ctx)
 
-	votes, err := technical_helper.UnmarshalSlice[votings.Vote](event.Data)
-	if err != nil {
-		log.Errorw("unable to parse deleteVotes in event filter", "err", err)
-		return nil, err
+	if event.Type != realtime.BoardEventVotesDeleted {
+		return func(uuid.UUID) (*realtime.BoardEvent, error) {
+			return nil, errors.New("event not supported")
+		}
 	}
 
-	return &realtime.BoardEvent{
-		Type: event.Type,
-		Data: technical_helper.Filter(votes, func(vote *votings.Vote) bool {
-			return vote.User == userId
-		}),
-	}, nil
+	votes := sync.OnceValues(func() ([]*votings.Vote, error) {
+		return technical_helper.UnmarshalSlice[votings.Vote](event.Data)
+	})
+
+	return func(userId uuid.UUID) (*realtime.BoardEvent, error) {
+		votes, err := votes()
+		if err != nil {
+			log.Errorw("unable to parse deleteVotes in event filter", "err", err)
+			return nil, err
+		}
+
+		return &realtime.BoardEvent{
+			Type: event.Type,
+			Data: technical_helper.Filter(votes, func(vote *votings.Vote) bool {
+				return vote.User == userId
+			}),
+		}, nil
+	}
 }

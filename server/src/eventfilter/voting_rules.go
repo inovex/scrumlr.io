@@ -39,76 +39,72 @@ func (votingRules *votingEventRules) Supports(ctx context.Context, eventType rea
 	}
 }
 
-func (votingRules *votingEventRules) Handle(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
-	switch event.Type {
-	case realtime.BoardEventVotingUpdated:
-		return votingRules.votingUpdate(ctx, event, boardId, userId)
-	default:
-		return nil, errors.New("evnt not supported")
-	}
-}
-
-func (votingRules *votingEventRules) votingUpdate(ctx context.Context, event *realtime.BoardEvent, boardId, userId uuid.UUID) (*realtime.BoardEvent, error) {
+func (votingRules *votingEventRules) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter {
 	log := logger.FromContext(ctx)
 
-	session, err := votingRules.sessionService.Get(ctx, boardId, userId)
-	if err != nil {
-		return nil, err
-	}
-
-	if session.Role.IsModerator() {
-		return event, nil
-	}
-
-	voting, err := votings.UnmarshallVoteData(event.Data)
-	if err != nil {
-		log.Errorw("unable to parse votingUpdated in event filter", "err", err)
-		return nil, err
-	}
-
-	if voting.Voting.Status != votings.Closed {
-		return event, nil
-	}
-
-	columns, err := votingRules.columnService.GetAll(ctx, boardId)
-	if err != nil {
-		log.Errorw("unable to get columns to filter notes in event filter")
-		return nil, err
-	}
-
-	visibleColumnIds := make([]uuid.UUID, 0)
-	for _, column := range columns {
-		if column.Visible {
-			visibleColumnIds = append(visibleColumnIds, column.ID)
+	if event.Type != realtime.BoardEventVotingUpdated {
+		return func(uuid.UUID) (*realtime.BoardEvent, error) {
+			return nil, errors.New("evnt not supported")
 		}
 	}
 
-	board, err := votingRules.boardService.Get(ctx, boardId)
-	if err != nil {
-		log.Errorw("unable to get board", "err", err)
-		return nil, err
-	}
+	session := boardSessions(ctx, votingRules.sessionService, boardId)
+	visibleColumnIds := visibleColumns(ctx, votingRules.columnService, boardId)
+	board := board(ctx, votingRules.boardService, boardId)
 
-	filteredNotes := make([]votings.Note, 0)
-	for _, note := range voting.Notes {
-		if slices.Contains(visibleColumnIds, note.Position.Column) {
-			if board.ShowNotesOfOtherUsers || userId == note.Author {
-				if !board.ShowAuthors && note.Author != userId {
-					note.Author = uuid.Nil()
+	return func(userId uuid.UUID) (*realtime.BoardEvent, error) {
+		session, err := session(userId)
+		if err != nil {
+			return nil, err
+		}
+
+		if session.Role.IsModerator() {
+			return event, nil
+		}
+
+		voting, err := votings.UnmarshallVoteData(event.Data)
+		if err != nil {
+			log.Errorw("unable to parse votingUpdated in event filter", "err", err)
+			return nil, err
+		}
+
+		if voting.Voting.Status != votings.Closed {
+			return event, nil
+		}
+
+		visibleColumnIds, err := visibleColumnIds()
+		if err != nil {
+			log.Errorw("unable to get columns to filter notes in event filter")
+			return nil, err
+		}
+
+		board, err := board()
+		if err != nil {
+			log.Errorw("unable to get board", "err", err)
+			return nil, err
+		}
+
+		filteredNotes := make([]votings.Note, 0)
+		for _, note := range voting.Notes {
+			if slices.Contains(visibleColumnIds, note.Position.Column) {
+				if board.ShowNotesOfOtherUsers || userId == note.Author {
+					if !board.ShowAuthors && note.Author != userId {
+						note.Author = uuid.Nil()
+					}
+
+					filteredNotes = append(filteredNotes, note)
 				}
-
-				filteredNotes = append(filteredNotes, note)
 			}
 		}
-	}
 
-	votingUpdate := &votings.VotingUpdated{
-		Notes:  filteredNotes,
-		Voting: voting.Voting.UpdateVoting(filteredNotes).Voting,
-	}
+		votingUpdate := &votings.VotingUpdated{
+			Notes:  filteredNotes,
+			Voting: voting.Voting.UpdateVoting(filteredNotes).Voting,
+		}
 
-	return &realtime.BoardEvent{
-		Type: event.Type,
-		Data: votingUpdate,
-	}, nil
+		return &realtime.BoardEvent{
+			Type: event.Type,
+			Data: votingUpdate,
+		}, nil
+	}
 }

@@ -44,8 +44,8 @@ func TestBoardConnectionManagerRegister(t *testing.T) {
 	clock := timeprovider.NewMockTimeProvider(t)
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager := NewBoardConnectionManager(broker, clock, filter)
 
@@ -92,10 +92,9 @@ func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
 	clock := timeprovider.NewMockTimeProvider(t)
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, firstUserId).
-		Return(&event)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, secondUserId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event }).
+		Once()
 
 	manager := NewBoardConnectionManager(broker, clock, filter)
 
@@ -400,8 +399,8 @@ func TestBoardConnectionManagerMultipleConnectionsOfSameUser(t *testing.T) {
 	clock := timeprovider.NewMockTimeProvider(t)
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager := NewBoardConnectionManager(broker, clock, filter)
 
@@ -462,8 +461,8 @@ func TestBoardConnectionManagerStalledClientDoesNotBlockOtherClients(t *testing.
 		Times(events)
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, mock.Anything).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager, boardChannel := newTestBoardSubscription(t, filter)
 
@@ -509,8 +508,8 @@ func TestBoardConnectionManagerAbortsClientWithFullQueue(t *testing.T) {
 		Once()
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager, boardChannel := newTestBoardSubscription(t, filter)
 
@@ -553,8 +552,8 @@ func TestBoardConnectionManagerAbortsClientOnWriteError(t *testing.T) {
 		Once()
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager, boardChannel := newTestBoardSubscription(t, filter)
 
@@ -589,8 +588,8 @@ func TestBoardConnectionManagerWritesWithTimeout(t *testing.T) {
 		Once()
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(uuid.UUID) *realtime.BoardEvent { return &event })
 
 	manager, boardChannel := newTestBoardSubscription(t, filter)
 
@@ -630,10 +629,13 @@ func TestBoardConnectionManagerAbortsClientOnFilterError(t *testing.T) {
 		Once()
 
 	filter := eventfilter.NewMockEventFilter(t)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, failingUserId).
-		Return(nil)
-	filter.EXPECT().Filter(mock.Anything, &event, boardId, healthyUserId).
-		Return(&event)
+	filter.EXPECT().Prepare(mock.Anything, &event, boardId).
+		Return(func(userId uuid.UUID) *realtime.BoardEvent {
+			if userId == failingUserId {
+				return nil
+			}
+			return &event
+		})
 
 	manager, boardChannel := newTestBoardSubscription(t, filter)
 

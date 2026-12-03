@@ -52,7 +52,7 @@ func TestVoteRuleHandleDeletedEvent(t *testing.T) {
 
 	voteFilter := NewVoteRuleFilter()
 
-	filteredEvent, err := voteFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := voteFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -74,7 +74,7 @@ func TestVoteRuleHandleCreatedEvent(t *testing.T) {
 
 	voteFilter := NewVoteRuleFilter()
 
-	filteredEvent, err := voteFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := voteFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("event not supported"), err)
@@ -93,7 +93,7 @@ func TestVoteRuleHandleDeletedEventUnmarshalError(t *testing.T) {
 
 	voteFilter := NewVoteRuleFilter()
 
-	filteredEvent, err := voteFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := voteFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Nil(t, filteredEvent)

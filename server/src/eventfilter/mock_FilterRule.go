@@ -48,49 +48,39 @@ func (_m *MockFilterRule) EXPECT() *MockFilterRule_Expecter {
 	return &MockFilterRule_Expecter{mock: &_m.Mock}
 }
 
-// Handle provides a mock function for the type MockFilterRule
-func (_mock *MockFilterRule) Handle(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID) (*realtime.BoardEvent, error) {
-	ret := _mock.Called(ctx, event, boardId, userId)
+// Prepare provides a mock function for the type MockFilterRule
+func (_mock *MockFilterRule) Prepare(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter {
+	ret := _mock.Called(ctx, event, boardId)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Handle")
+		panic("no return value specified for Prepare")
 	}
 
-	var r0 *realtime.BoardEvent
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *realtime.BoardEvent, uuid.UUID, uuid.UUID) (*realtime.BoardEvent, error)); ok {
-		return returnFunc(ctx, event, boardId, userId)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *realtime.BoardEvent, uuid.UUID, uuid.UUID) *realtime.BoardEvent); ok {
-		r0 = returnFunc(ctx, event, boardId, userId)
+	var r0 UserFilter
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *realtime.BoardEvent, uuid.UUID) UserFilter); ok {
+		r0 = returnFunc(ctx, event, boardId)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*realtime.BoardEvent)
+			r0 = ret.Get(0).(UserFilter)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, *realtime.BoardEvent, uuid.UUID, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, event, boardId, userId)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
+	return r0
 }
 
-// MockFilterRule_Handle_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Handle'
-type MockFilterRule_Handle_Call struct {
+// MockFilterRule_Prepare_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Prepare'
+type MockFilterRule_Prepare_Call struct {
 	*mock.Call
 }
 
-// Handle is a helper method to define mock.On call
+// Prepare is a helper method to define mock.On call
 //   - ctx context.Context
 //   - event *realtime.BoardEvent
 //   - boardId uuid.UUID
-//   - userId uuid.UUID
-func (_e *MockFilterRule_Expecter) Handle(ctx any, event any, boardId any, userId any) *MockFilterRule_Handle_Call {
-	return &MockFilterRule_Handle_Call{Call: _e.mock.On("Handle", ctx, event, boardId, userId)}
+func (_e *MockFilterRule_Expecter) Prepare(ctx any, event any, boardId any) *MockFilterRule_Prepare_Call {
+	return &MockFilterRule_Prepare_Call{Call: _e.mock.On("Prepare", ctx, event, boardId)}
 }
 
-func (_c *MockFilterRule_Handle_Call) Run(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID)) *MockFilterRule_Handle_Call {
+func (_c *MockFilterRule_Prepare_Call) Run(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID)) *MockFilterRule_Prepare_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -104,26 +94,21 @@ func (_c *MockFilterRule_Handle_Call) Run(run func(ctx context.Context, event *r
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
-		var arg3 uuid.UUID
-		if args[3] != nil {
-			arg3 = args[3].(uuid.UUID)
-		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockFilterRule_Handle_Call) Return(boardEvent *realtime.BoardEvent, err error) *MockFilterRule_Handle_Call {
-	_c.Call.Return(boardEvent, err)
+func (_c *MockFilterRule_Prepare_Call) Return(userFilter UserFilter) *MockFilterRule_Prepare_Call {
+	_c.Call.Return(userFilter)
 	return _c
 }
 
-func (_c *MockFilterRule_Handle_Call) RunAndReturn(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID, userId uuid.UUID) (*realtime.BoardEvent, error)) *MockFilterRule_Handle_Call {
+func (_c *MockFilterRule_Prepare_Call) RunAndReturn(run func(ctx context.Context, event *realtime.BoardEvent, boardId uuid.UUID) UserFilter) *MockFilterRule_Prepare_Call {
 	_c.Call.Return(run)
 	return _c
 }

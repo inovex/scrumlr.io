@@ -53,12 +53,12 @@ func TestColumnRuleHandleUpdatedEventAsOwner(t *testing.T) {
 	}
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.OwnerRole}}, nil)
 
 	columnFilter := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := columnFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := columnFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -82,12 +82,12 @@ func TestColumnRuleHandleUpdatedEventAsModerator(t *testing.T) {
 	}
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ModeratorRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ModeratorRole}}, nil)
 
 	columnFilter := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := columnFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := columnFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -111,12 +111,12 @@ func TestColumnRuleHandleUpdatedEventAsParticipant(t *testing.T) {
 	}
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	columnFilter := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := columnFilter.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := columnFilter.Prepare(ctx, event, boardId)(userId)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, filteredEvent)
@@ -141,7 +141,7 @@ func TestColumnRuleHandleDeletedEvent(t *testing.T) {
 
 	filterRule := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("event not supported"), err)
@@ -163,12 +163,12 @@ func TestColumnRuleHandleUpdatedEventSessionServiceError(t *testing.T) {
 	}
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{}, errors.New("failed to retrieve session"))
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return(nil, errors.New("failed to retrieve session"))
 
 	filterRule := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Equal(t, errors.New("failed to retrieve session"), err)
@@ -187,12 +187,12 @@ func TestColumnRuleHandleUpdatedEventUnmarshalError(t *testing.T) {
 	}
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Get(mock.Anything, boardId, userId).
-		Return(&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}, nil)
+	mockSessionService.EXPECT().GetAll(mock.Anything, boardId, sessions.BoardSessionFilter{}).
+		Return([]*sessions.BoardSession{&sessions.BoardSession{UserID: userId, Board: boardId, Role: role.ParticipantRole}}, nil)
 
 	filterRule := NewColumnRuleFilter(mockSessionService)
 
-	filteredEvent, err := filterRule.Handle(ctx, event, boardId, userId)
+	filteredEvent, err := filterRule.Prepare(ctx, event, boardId)(userId)
 
 	assert.Error(t, err)
 	assert.Nil(t, filteredEvent)
