@@ -205,12 +205,17 @@ export const StackView = () => {
 
   // show toast for respective redirect action
   useLayoutEffect(() => {
-    if (!column) {
-      Toast.info({title: t("Toast.columnHidden"), icon: HiddenIcon});
-    } else if (prevNote.current && !note) {
+    const previousNote = prevNote.current;
+    if (note || !previousNote) return;
+
+    const previousColumnStillExists = columns.some((column) => column.id === previousNote.position.column);
+
+    if (previousColumnStillExists) {
       Toast.info({title: t("Toast.noteDeleted"), icon: TrashIcon});
+    } else {
+      Toast.info({title: t("Toast.columnHidden"), icon: HiddenIcon});
     }
-  }, [note, t]);
+  }, [columns, note, t]);
 
   // redirect if missing crucial state
   if (!note || !column) {
