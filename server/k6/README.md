@@ -22,7 +22,7 @@ For more information how to setup k6 go tothe [k6 setup documentation](https://g
 The following test suits are available
 
 - [e2e](./src/e2e.ts)
--
+- [websocket-load](./src/websocket-load.ts)
 
 ### Run tests
 
@@ -52,3 +52,53 @@ If you want to run the tests a *test* deployment change the `BASEURL` through se
 ```bash
 BASEURL=http://localhost:8080/api yarn e2e
 ```
+
+### websocket load test
+
+The [websocket-load](./src/websocket-load.ts) test lets many virtual users join the same board.
+Every user keeps a websocket to the board open and creates notes and reactions.
+The test measures how long it takes until the events of these actions arrive on the websockets of the users and whether events got lost.
+It only uses the public api, so it can be used to compare different versions of the backend.
+
+To run the test run
+
+```bash
+yarn websocket-load
+```
+
+The backend has to allow anonymous users to create boards (`SCRUMLR_ALLOW_ANONYMOUS_BOARD_CREATION=true`).
+Joining a board is rate limited per client address.
+The test repeats rate limited joins, but all virtual users only get on the board in time if the limit is raised, e.g. `SCRUMLR_JOIN_RATE_LIMIT=10000`.
+
+The test is configured through environment variables
+
+| Variable          | Default | Description                                                    |
+| ----------------- | ------- | -------------------------------------------------------------- |
+| `VUS`             | `50`    | number of virtual users on the board                           |
+| `RAMP_UP`         | `30`    | seconds over which the users join the board                    |
+| `DURATION`        | `120`   | seconds the test continues after all users joined              |
+| `ACTION_INTERVAL` | `5`     | average seconds between two actions of a user                  |
+| `REACTION_RATIO`  | `0.5`   | share of the actions that add a reaction instead of a note     |
+| `RECONNECT_DELAY` | `5`     | seconds before a websocket closed by the server is reconnected |
+| `GRACE_PERIOD`    | `10`    | seconds a user waits for outstanding events after its last action |
+| `KEEP_BOARD`      |         | if set, the board is not deleted after the test                |
+
+```bash
+VUS=150 ACTION_INTERVAL=10 yarn websocket-load
+```
+
+The most important metrics of the test are
+
+| Metric                      | Description                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `ws_note_event_latency`     | time between the creation of a note and the arrival of its event at a user                   |
+| `ws_reaction_event_latency` | time between adding a reaction and the arrival of its event at the same user                 |
+| `ws_notes_missed`           | notes that did not arrive on the websocket of a connected user until the end of the test     |
+| `ws_reactions_unconfirmed`  | reactions for which the user did not receive the event until the end of the test             |
+| `ws_null_messages`          | `null` messages, sent when the server fails to filter an event                               |
+| `ws_server_closes`          | websockets closed by the server, tagged with the close code                                  |
+| `ws_client_lag`             | delay of the timers of the virtual users                                                     |
+
+Every event with the notes of a board contains all notes of the board, so the virtual users have to parse a lot of data.
+If `ws_client_lag` is high, the load generator is overloaded and the latencies are not caused by the backend alone.
+In this case reduce the load or run k6 on a different machine than the backend.
