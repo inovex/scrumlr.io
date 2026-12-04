@@ -728,23 +728,34 @@ const loginProviderReconcileInterval = 5 * time.Second
 func customLoginProviderSetup(ctx context.Context, cli *cli.Command, basePath string) (*crypto.Cipher, string) {
 	log := logger.FromContext(ctx)
 
-	cipher, err := serviceinitialize.NewSettingsCipher(cli.String("settings-encryption-key"))
-	if err != nil {
-		log.Errorw("the settings encryption key is invalid, custom login providers are not available", "env", crypto.EncryptionKeyEnv, "err", err)
-		cipher = nil
-	} else if cipher == nil {
-		log.Infow("no settings encryption key configured, custom login providers are not available", "env", crypto.EncryptionKeyEnv)
+	cipher, cipherErr := serviceinitialize.NewSettingsCipher(cli.String("settings-encryption-key"))
+	redirectURIBase := loginRedirectURIBase(cli.String("auth-callback-host"), basePath)
+	reasons := customLoginProviderUnavailability(cipher, cipherErr, redirectURIBase, cli.String("session-secret") != "")
+	if len(reasons) == 0 {
+		return cipher, redirectURIBase
 	}
 
-	redirectURIBase := loginRedirectURIBase(cli.String("auth-callback-host"), basePath)
+	// the key itself is never logged, only why it cannot be used
+	log.Warnw("custom login providers are not available, the server starts without them", "reasons", reasons)
+	return nil, ""
+}
+
+// customLoginProviderUnavailability lists why custom login providers are not available, empty if they are.
+func customLoginProviderUnavailability(cipher *crypto.Cipher, cipherErr error, redirectURIBase string, hasSessionSecret bool) []string {
+	var reasons []string
 	switch {
-	case redirectURIBase == "":
-		log.Infow("no auth callback host configured, custom login providers are not available")
-	case cli.String("session-secret") == "":
-		log.Warnw("no session secret configured, custom login providers are not available")
-		redirectURIBase = ""
+	case cipherErr != nil:
+		reasons = append(reasons, fmt.Sprintf("the settings encryption key (%s) is invalid: %v", crypto.EncryptionKeyEnv, cipherErr))
+	case cipher == nil:
+		reasons = append(reasons, fmt.Sprintf("no settings encryption key (%s) is configured", crypto.EncryptionKeyEnv))
 	}
-	return cipher, redirectURIBase
+	if redirectURIBase == "" {
+		reasons = append(reasons, "no auth callback host (SCRUMLR_AUTH_CALLBACK_HOST) is configured")
+	}
+	if !hasSessionSecret {
+		reasons = append(reasons, "no session secret (SESSION_SECRET) is configured")
+	}
+	return reasons
 }
 
 // loginRedirectURIBase is the start of the callback url of the login providers, followed by "<provider>/callback".
