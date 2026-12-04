@@ -78,6 +78,9 @@ type Server struct {
 	adminAdminsRoutes chi.Router
 	adminUsersRoutes  chi.Router
 
+	// userExistence rejects signed-in users that do not exist anymore, by default with an uncached lookup
+	userExistence auth.UserExistenceChecker
+
 	checkOrigin bool
 
 	// note: if more options come with time, it might be sensible to wrap them into a struct
@@ -195,6 +198,9 @@ func New(
 	for _, option := range options {
 		option(&s)
 	}
+	if s.userExistence == nil {
+		s.userExistence = defaultUserExistenceChecker(users)
+	}
 
 	// if enabled, this experimental feature allows for larger session cookies *during OAuth authentication* by storing them in a file store.
 	// this might be required when using some OIDC providers which exceed the 4KB limit.
@@ -238,6 +244,20 @@ func WithAdminAdminsRoutes(routes chi.Router) Option {
 	}
 }
 
+// WithUserExistenceChecker sets the check that rejects signed-in users who do not exist anymore on every protected
+// route with 401 USER_DELETED.
+func WithUserExistenceChecker(checker auth.UserExistenceChecker) Option {
+	return func(s *Server) {
+		s.userExistence = checker
+	}
+}
+
+// defaultUserExistenceChecker asks the user service on every request, so a router without a configured checker is
+// still safe.
+func defaultUserExistenceChecker(users users.UserService) auth.UserExistenceChecker {
+	return auth.NewUserExistenceChecker(users)
+}
+
 // WithAdminUsersRoutes sets the router mounted at /admin/users.
 func WithAdminUsersRoutes(routes chi.Router) Option {
 	return func(s *Server) {
@@ -272,7 +292,7 @@ func (s *Server) protectedRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(s.auth.Verifier())
 		r.Use(s.auth.Authenticator())
-		r.Use(auth.AuthContext)
+		r.Use(auth.NewAuthContext(s.userExistence))
 
 		r.With(
 			s.BoardTemplateRateLimiter,

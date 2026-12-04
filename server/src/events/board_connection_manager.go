@@ -21,6 +21,9 @@ type boardConnectionManager struct {
 	clock    timeprovider.TimeProvider
 	filter   eventfilter.EventFilter
 
+	// revoked rejects connections of users shortly after their connections were closed
+	revoked revokedUsers
+
 	subscriptions map[uuid.UUID]*BoardSubscription
 }
 
@@ -36,6 +39,7 @@ func NewBoardConnectionManager(rt *realtime.Broker, clock timeprovider.TimeProvi
 	manager := new(boardConnectionManager)
 	manager.realtime = rt
 	manager.clock = clock
+	manager.revoked = newRevokedUsers()
 	manager.filter = filter
 	manager.subscriptions = make(map[uuid.UUID]*BoardSubscription)
 
@@ -48,6 +52,11 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 	log := logger.FromContext(ctx)
 
 	manager.mux.Lock()
+	if manager.revoked.contains(manager.clock, userId) {
+		manager.mux.Unlock()
+		rejectRevokedConnection(ctx, connection, userId)
+		return nil
+	}
 	defer manager.mux.Unlock()
 
 	subscription, exists := manager.subscriptions[boardId]
@@ -162,4 +171,33 @@ func (manager *boardConnectionManager) getBoardChannel(reqCtx context.Context, s
 	}
 
 	return nil, errors.New("failed to subscribe to board channel")
+}
+
+// CloseUser closes the connections of the user on all boards with websocket.StatusAccountDeleted and rejects new
+// connections of the user for RevokedUserTTL. The connections are removed under the lock and closed afterwards in
+// parallel, so a slow close handshake does not block other users.
+func (manager *boardConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
+	ctx, span := tracer.Start(ctx, "scrumlr.events.board_connection_manager.close_user")
+	defer span.End()
+
+	var connections []websocket.Connection
+
+	manager.mux.Lock()
+	manager.revoked.revoke(manager.clock, userId)
+	for boardId, subscription := range manager.subscriptions {
+		subscription.mux.Lock()
+		connection, exists := subscription.clients[userId]
+		if exists {
+			connections = append(connections, connection)
+			delete(subscription.clients, userId)
+			if len(subscription.clients) == 0 {
+				subscription.cancel()
+				delete(manager.subscriptions, boardId)
+			}
+		}
+		subscription.mux.Unlock()
+	}
+	manager.mux.Unlock()
+
+	closeRevokedConnections(ctx, userId, connections)
 }

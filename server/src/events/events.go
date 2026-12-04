@@ -19,6 +19,13 @@ import (
 )
 
 const MaxRetries = 10
+
+// AccountDeletedCloseReason is the close reason sent with websocket.StatusAccountDeleted.
+const AccountDeletedCloseReason = "account deleted"
+
+// RevokedUserTTL is how long connection managers reject new connections of a user after closing the user's
+// connections, so an upgrade that passed the existence check right before the revocation does not stay open.
+const RevokedUserTTL = time.Minute
 const SleepBetweenRetries = time.Second * 2
 
 type EventListener interface {
@@ -29,11 +36,17 @@ type EventListener interface {
 type BoardConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
 	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	// CloseUser closes all connections of the user with websocket.StatusAccountDeleted and removes them,
+	// without disconnecting the user's board sessions.
+	CloseUser(ctx context.Context, userId uuid.UUID)
 }
 
 type SessionRequestConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
 	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	// CloseUser closes all connections of the user with websocket.StatusAccountDeleted and removes them,
+	// without disconnecting the user's board sessions.
+	CloseUser(ctx context.Context, userId uuid.UUID)
 }
 
 type eventListener struct {
@@ -197,16 +210,22 @@ func (listener *eventListener) closeSocket(ctx context.Context, connection webso
 	defer span.End()
 	log := logger.FromContext(ctx)
 
-	err := connection.Close(reason)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("failed to close websocket"))
-		log.Errorw("unable to close websocket connection", "err", err)
+	// a connection closed because the account was deleted is closed already and the user has no session anymore
+	status, closedWithStatus := connection.ClosedWithStatus()
+	accountDeleted := closedWithStatus && status == websocket.StatusAccountDeleted
+
+	if !closedWithStatus {
+		err := connection.Close(reason)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to close websocket"))
+			log.Errorw("unable to close websocket connection", "err", err)
+		}
 	}
 
 	websocketOpenedCounter.Add(ctx, -1)
 
-	if disconnect && boardId != nil && userId != nil {
-		err = listener.sessionService.Disconnect(ctx, *boardId, *userId)
+	if disconnect && !accountDeleted && boardId != nil && userId != nil {
+		err := listener.sessionService.Disconnect(ctx, *boardId, *userId)
 		if err != nil {
 			otel.RecordErrorSpan(span, err, new("failed to disconnect session"))
 			log.Warnw("failed to disconnected session", "board", boardId, "user", userId, "err", err)

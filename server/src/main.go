@@ -40,7 +40,7 @@ import (
 
 // @title			Scrumlr backend
 // @version		5.6.1
-// @description	This is the scrumlr backend server.
+// @description	This is the scrumlr backend server. Every route that needs a signed-in user answers 401 with code USER_DELETED when the user does not exist anymore.
 // @termsOfService	https://scrumlr.io/terms
 // @contact.email	info@scrumlr.io
 // @license.name	MIT
@@ -616,7 +616,13 @@ func run(ctx context.Context, cli *cli.Command) error {
 	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, settingsService)
 
 	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
-	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
+	// one existence check for the api and the revocations, so a revocation clears the cache used by the api
+	userExistence := initializer.InitializeUserExistenceChecker(userService)
+	eventListener, revocationSubscriber := initializer.InitializeEventListenerWithRevocation(websocket, eventFilter, sessionService, noteService, userExistence)
+	if err := revocationSubscriber.Start(ctx); err != nil {
+		log.Errorw("unable to subscribe to session revocations", "err", err)
+		return fmt.Errorf("unable to subscribe to session revocations: %w", err)
+	}
 
 	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService, info.WithLoginProviders(loginProviders))
 	loginProviderService := initializer.InitializeLoginProviderService(loginProviders, settingsCipher, customProvidersRedirectURIBase, settingsService, userService)
@@ -688,6 +694,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 		api.WithAdminProviderRoutes(adminProviderRoutes),
 		api.WithAdminAdminsRoutes(adminAdminsRoutes),
 		api.WithAdminUsersRoutes(adminUsersRoutes),
+		api.WithUserExistenceChecker(userExistence),
 	)
 
 	// other replicas change login providers too: deleted or disabled providers stop working here within this interval

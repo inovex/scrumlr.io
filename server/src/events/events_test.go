@@ -31,6 +31,7 @@ func TestOpenBoardSocket(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	connection.EXPECT().WriteJSON(mock.Anything, &realtime.BoardEvent{Type: realtime.BoardEventInit, Data: boardId}).
 		Return(nil)
 	connection.EXPECT().Read(mock.Anything).
@@ -81,6 +82,7 @@ func TestOpenBoardSocketFailedToOpenSocket(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 
 	ws := websocket.NewMockUpgrader(t)
 	ws.EXPECT().Accept(mock.Anything, mock.Anything, false).
@@ -110,6 +112,7 @@ func TestOpenBoardSocketFailedToRegister(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	connection.EXPECT().Close("normal close").
 		Return(nil)
 
@@ -150,6 +153,7 @@ func TestOpenBoardSocketFailedToSendInitEvent(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	connection.EXPECT().WriteJSON(mock.Anything, &realtime.BoardEvent{Type: realtime.BoardEventInit, Data: boardId}).
 		Return(errors.New("failed to send init event"))
 	connection.EXPECT().Close("failed to send init message").
@@ -194,6 +198,7 @@ func TestOpenSessionRequestSocket(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	connection.EXPECT().Close("").
 		Return(nil)
 
@@ -263,6 +268,7 @@ func TestOpenSessionRequestSocketFailedToRegister(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	connection.EXPECT().Close("").
 		Return(nil)
 
@@ -333,6 +339,7 @@ func TestCloseSocket(t *testing.T) {
 	reason := "normal close"
 
 	mockWebsocketConnection := websocket.NewMockConnection(t)
+	mockWebsocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	mockWebsocketConnection.EXPECT().Close(reason).
 		Return(nil)
 
@@ -353,6 +360,7 @@ func TestCloseSocketFailed(t *testing.T) {
 	reason := "failed to send init message"
 
 	mockWebsocketConnection := websocket.NewMockConnection(t)
+	mockWebsocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	mockWebsocketConnection.EXPECT().Close(reason).
 		Return(websocketError)
 
@@ -374,6 +382,7 @@ func TestCloseSocketDisconnect(t *testing.T) {
 	userId := uuid.New()
 
 	mockWebsocketConnection := websocket.NewMockConnection(t)
+	mockWebsocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	mockWebsocketConnection.EXPECT().Close(reason).
 		Return(nil)
 
@@ -395,6 +404,7 @@ func TestCloseSocketdisconnectFailed(t *testing.T) {
 	userId := uuid.New()
 
 	mockWebsocketConnection := websocket.NewMockConnection(t)
+	mockWebsocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 	mockWebsocketConnection.EXPECT().Close(reason).
 		Return(nil)
 
@@ -426,6 +436,7 @@ func TestHandleWebsocketMessage(t *testing.T) {
 	assert.NoError(t, err)
 
 	mockWebSocketConnection := websocket.NewMockConnection(t)
+	mockWebSocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 
 	mockNoteService := notes.NewMockNotesService(t)
 	mockNoteService.EXPECT().HandleWebSocketMessage(mock.Anything, boardId, userId, mockWebSocketConnection, mock.Anything).
@@ -448,6 +459,7 @@ func TestHandleWebsocketMessageFailedToUnmarshal(t *testing.T) {
 	message := []byte("invalid json")
 
 	mockWebSocketConnection := websocket.NewMockConnection(t)
+	mockWebSocketConnection.EXPECT().ClosedWithStatus().Return(websocket.StatusCode(0), false).Maybe()
 
 	eventListener := new(eventListener)
 

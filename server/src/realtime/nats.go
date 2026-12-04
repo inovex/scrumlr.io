@@ -18,7 +18,7 @@ type natsClient struct {
 // NewNats returns a new NATs backed Broker
 func NewNats(url string) (*Broker, error) {
 	// Connect to a server
-	nc, err := nats.Connect(url)
+	nc, err := nats.Connect(url, nats.ErrorHandler(logAsyncNatsError))
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect to nats server %s: %w", url, err)
 	}
@@ -26,6 +26,15 @@ func NewNats(url string) (*Broker, error) {
 	return &Broker{
 		Con: &natsClient{con: nc},
 	}, nil
+}
+
+// logAsyncNatsError logs errors NATS reports asynchronously, e.g. messages dropped for a slow consumer.
+func logAsyncNatsError(_ *nats.Conn, subscription *nats.Subscription, err error) {
+	if subscription != nil {
+		logger.Get().Errorw("nats subscription error", "subject", subscription.Subject, "err", err)
+		return
+	}
+	logger.Get().Errorw("nats error", "err", err)
 }
 
 // Publish the given event to the given subject
@@ -116,6 +125,63 @@ func (n *natsClient) SubscribeToBoardEvents(ctx context.Context, subject string)
 		<-ctx.Done()
 		_ = subscription.Unsubscribe()
 		close(receiverChan)
+	}()
+
+	return receiverChan, nil
+}
+
+// Pending limits of pattern subscriptions: NATS buffers this many messages (or bytes) for a slow consumer before it
+// drops messages and reports a slow consumer error.
+const (
+	patternPendingMessages = 65536
+	patternPendingBytes    = 64 * 1024 * 1024
+)
+
+// SubscribePattern subscribes to all subjects matching the pattern, using the NATS wildcard "*" for one token.
+func (n *natsClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
+	_, span := tracer.Start(ctx, "scrumlr.realtime.nats.subscribe.pattern")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("scrumlr.realtime.nats.subscribe.pattern.pattern", pattern),
+	)
+
+	// the handler hands the messages to the forwarding goroutine; it is never closed, so a late handler cannot panic
+	messages := make(chan []byte)
+	subscription, err := n.con.Subscribe(pattern, func(msg *nats.Msg) {
+		select {
+		case messages <- msg.Data:
+		case <-ctx.Done():
+		}
+	})
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to subcribe to pattern"))
+		return nil, fmt.Errorf("failed to subscribe to pattern %s: %w", pattern, err)
+	}
+	if err := subscription.SetPendingLimits(patternPendingMessages, patternPendingBytes); err != nil {
+		_ = subscription.Unsubscribe()
+		otel.RecordErrorSpan(span, err, new("failed to set pending limits"))
+		return nil, fmt.Errorf("failed to set pending limits of pattern %s: %w", pattern, err)
+	}
+
+	// only this goroutine sends to the channel, so it can close it safely
+	receiverChan := make(chan []byte)
+	go func() {
+		defer close(receiverChan)
+		defer func() { _ = subscription.Unsubscribe() }()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case data := <-messages:
+				select {
+				case receiverChan <- data:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
 	}()
 
 	return receiverChan, nil

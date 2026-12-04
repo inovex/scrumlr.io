@@ -26,6 +26,11 @@ type Client interface {
 	// SubscribeToBoardEvents subscribes to the given topic and return a channel
 	// with the received BoardEvent
 	SubscribeToBoardEvents(ctx context.Context, subject string) (chan *BoardEvent, error)
+
+	// SubscribePattern subscribes to all subjects matching the pattern, in which "*" stands for one subject token
+	// (e.g. "user.*.revoked"), and returns a channel with the raw JSON payloads. The channel is closed when the
+	// context is done.
+	SubscribePattern(ctx context.Context, pattern string) (chan []byte, error)
 }
 
 // The Broker enables a user to broadcast and receive events
