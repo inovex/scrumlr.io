@@ -11,9 +11,9 @@ import "./AdminTopBar.scss";
 type Crumb = {label: string; to?: string};
 
 // title of a page below a section, e.g. the template editor
-const SUB_PAGE_TITLES: Partial<Record<AdminSectionConfig["key"], (subPath: string) => TranslationKey>> = {
+const SUB_PAGE_TITLES: Partial<Record<AdminSectionConfig["key"], (subPath: string) => TranslationKey | undefined>> = {
   Templates: (subPath) => (subPath === "new" ? "Admin.Templates.createTitle" : "Admin.Templates.editTitle"),
-  Administrators: () => "Admin.Administrators.addTitle",
+  Administrators: (subPath) => (subPath === "new" ? "Admin.Administrators.addTitle" : undefined),
 };
 
 /**

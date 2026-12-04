@@ -1,7 +1,8 @@
-import {Route, Routes} from "react-router";
+import {Navigate, Route, Routes} from "react-router";
 import {AdminLiveRegionProvider} from "../../components/AdminLiveRegion";
 import {AdministratorList} from "./AdministratorList";
 import {AddAdministrator} from "./AddAdministrator";
+import {ADMINISTRATORS_PATH} from "./adminUsers";
 import "./Administrators.scss";
 
 /**
@@ -14,6 +15,7 @@ export const Administrators = () => (
     <Routes>
       <Route index element={<AdministratorList />} />
       <Route path="new" element={<AddAdministrator />} />
+      <Route path="*" element={<Navigate to={ADMINISTRATORS_PATH} replace />} />
     </Routes>
   </AdminLiveRegionProvider>
 );

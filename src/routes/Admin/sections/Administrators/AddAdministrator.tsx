@@ -1,4 +1,4 @@
-import {ChangeEvent, FormEvent, useRef, useState} from "react";
+import {ChangeEvent, FormEvent, useEffect, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Link, useNavigate} from "react-router";
 import classNames from "classnames";
@@ -43,6 +43,15 @@ export const AddAdministrator = () => {
   const lookupRequest = useRef(0);
   // guards against a second request before the state is updated, e.g. on a double click
   const addingRef = useRef(false);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  // the field is focused after a submit that it rejected, so the error is read and can be fixed right away
+  const [focusField, setFocusField] = useState(false);
+
+  useEffect(() => {
+    if (!focusField) return;
+    fieldRef.current?.focus();
+    setFocusField(false);
+  }, [focusField]);
 
   // a preview and its confirmation belong to exactly one user id
   const resetPreview = () => {
@@ -66,10 +75,12 @@ export const AddAdministrator = () => {
     const id = normalizeUserId(userId);
     if (!id) {
       setFieldError(t("Admin.Administrators.userIdRequired"));
+      setFocusField(true);
       return;
     }
     if (!isUserId(id)) {
       setFieldError(t("Admin.Administrators.invalidId"));
+      setFocusField(true);
       return;
     }
     setFieldError(undefined);
@@ -87,6 +98,7 @@ export const AddAdministrator = () => {
         if (apiError?.status === 400) {
           setLookup({state: "idle"});
           setFieldError(t("Admin.Administrators.invalidId"));
+          setFocusField(true);
         } else if (apiError?.code === "USER_NOT_FOUND") {
           setLookup({state: "failed", message: t("Admin.Administrators.notFound")});
         } else {
@@ -104,6 +116,8 @@ export const AddAdministrator = () => {
     addingRef.current = true;
     setAdding(true);
     setAddError(undefined);
+    // a failure is only shown while the preview it belongs to is still shown
+    const preview = lookupRequest.current;
 
     API.addInstanceAdmin(user.id)
       .then((admin) => {
@@ -112,6 +126,7 @@ export const AddAdministrator = () => {
         navigate(ADMINISTRATORS_PATH, {state});
       })
       .catch((error: unknown) => {
+        if (preview !== lookupRequest.current) return;
         const code = error instanceof ApiError ? error.code : undefined;
         if (code === "ANONYMOUS_USER") {
           setAddError(t("Admin.Administrators.anonymous"));
@@ -189,6 +204,7 @@ export const AddAdministrator = () => {
           <div className="admin-add-administrator__field-row">
             <input
               id={FIELD_ID}
+              ref={fieldRef}
               className="admin-add-administrator__input"
               type="text"
               autoComplete="off"
@@ -247,7 +263,7 @@ export const AddAdministrator = () => {
               aria-describedby={showConfirmHint ? CONFIRM_HINT_ID : undefined}
               onClick={() => add(user)}
             >
-              {t("Admin.Administrators.makeAdmin", {name: user.name})}
+              {adding ? t("Admin.Administrators.adding") : t("Admin.Administrators.makeAdmin", {name: user.name})}
             </button>
           )}
         </div>

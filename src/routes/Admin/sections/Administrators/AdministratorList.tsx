@@ -116,6 +116,7 @@ export const AdministratorList = () => {
           dropAdmin();
           setNotice(message);
           announce(message);
+          setPendingFocus(nextAdmin ? {rowId: nextAdmin.id} : "heading");
         } else {
           let message = t("Admin.Administrators.removeFailed", {name: admin.name});
           if (code === "LAST_ADMIN") message = t("Admin.Administrators.lastReason");
