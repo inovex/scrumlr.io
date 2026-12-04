@@ -1,71 +1,235 @@
 @use "constants/styles";
 
-// radio options in the look of the access policy selection of the board settings
-.board-defaults__access-option {
-  display: flex;
-  align-items: center;
-  gap: styles.$spacing--sm;
+// table of the access policies: policy, allowed (checkbox) and default (radio)
+.board-defaults__table {
   width: 100%;
-  padding: styles.$spacing--sm styles.$spacing--base;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
+  border-collapse: collapse;
+  color: var(--admin-text);
 
-  &[aria-disabled="true"] {
-    cursor: progress;
+  th {
+    padding: styles.$spacing--sm styles.$spacing--md;
+    font-size: styles.$text--xs;
+    font-weight: 700;
+    text-align: left;
+    color: var(--admin-text-muted);
+    background-color: var(--admin-surface-subtle);
   }
 
-  &:focus-visible {
-    border-radius: styles.$rounded--small;
+  tbody th,
+  td {
+    padding: styles.$spacing--sm styles.$spacing--md;
+    vertical-align: middle;
+    border-top: 1px solid var(--admin-border);
+  }
+
+  tbody th {
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
   }
 }
 
-.board-defaults__access-option-icon {
+.board-defaults__table .board-defaults__control-column {
+  width: 96px;
+  text-align: center;
+}
+
+.board-defaults__policy {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  width: styles.$icon--large;
-  height: styles.$icon--large;
+  align-items: flex-start;
+  gap: styles.$spacing--sm;
+}
+
+.board-defaults__policy-icon {
+  display: flex;
   flex-shrink: 0;
+  padding-top: 2px;
 
   svg {
     width: styles.$icon--medium;
     height: styles.$icon--medium;
-    color: styles.$navy--800;
+    color: var(--admin-text);
   }
 }
 
-.board-defaults__access-option-label {
-  flex: 1;
-  font-size: styles.$text--base;
-  font-weight: 500;
-  color: styles.$navy--800;
+.board-defaults__policy-text {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+  min-width: 0;
 }
 
-.board-defaults__access-option-indicator {
+.board-defaults__policy-label {
+  font-size: styles.$text--base;
+  font-weight: 600;
+}
+
+.board-defaults__reason {
+  display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xxs;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
+}
+
+.board-defaults__reason-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.board-defaults__checkbox,
+.board-defaults__radio {
   width: 20px;
   height: 20px;
-  border-radius: 50%;
-  border: 2px solid styles.$gray--400;
-  flex-shrink: 0;
-  transition:
-    border-color 0.1s ease,
-    border-width 0.1s ease;
-}
+  margin: 0;
+  accent-color: var(--admin-accent-text);
+  cursor: pointer;
 
-.board-defaults__access-option--selected .board-defaults__access-option-indicator {
-  border-color: styles.$blue--500;
-  border-width: 6px;
-}
-
-[data-theme="dark"] {
-  .board-defaults__access-option-icon svg,
-  .board-defaults__access-option-label {
-    color: styles.$gray--000;
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
   }
 
-  .board-defaults__access-option--selected .board-defaults__access-option-indicator {
-    border-color: styles.$blue--400;
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
+// own look of the checkbox: the app styles all checkboxes globally without a check mark.
+// Unchecked: border (contrast of at least 3:1 to the card); checked: accent area with a check mark.
+// A locked checked checkbox (the default must stay allowed) keeps the accent, like locked switches.
+.admin .board-defaults__table .board-defaults__checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  border: 2px solid var(--admin-text-muted);
+  border-radius: 4px;
+  background-color: var(--admin-surface);
+  color: var(--admin-surface);
+  vertical-align: middle;
+
+  &::before {
+    content: "";
+    box-sizing: border-box;
+    width: 6px;
+    height: 11px;
+    margin-top: -2px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    background: none;
+    transform: rotate(45deg) scale(0);
+    transition: transform 80ms ease-in-out;
+  }
+
+  &:checked {
+    border-color: var(--admin-accent-text);
+    background-color: var(--admin-accent-text);
+
+    // the global checkbox style fills the check mark area in dark mode
+    &::before {
+      background: none;
+      transform: rotate(45deg) scale(1);
+    }
+  }
+
+  &:hover {
+    box-shadow: none;
+  }
+
+  &:hover:not([aria-disabled="true"]) {
+    box-shadow: 0 0 0 3px var(--admin-surface-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin .board-defaults__table .board-defaults__checkbox::before {
+    transition: none;
+  }
+}
+
+.board-defaults__radio[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.board-defaults__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: styles.$spacing--sm;
+  padding: styles.$spacing--sm styles.$spacing--md;
+  background-color: var(--admin-surface-subtle);
+
+  .button[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .button[aria-busy="true"] {
+    cursor: progress;
+  }
+}
+
+.board-defaults__footer-status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.board-defaults__saving,
+.board-defaults__saved,
+.board-defaults__error {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  margin: 0;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+}
+
+.board-defaults__saving,
+.board-defaults__saved {
+  color: var(--admin-text-muted);
+}
+
+.board-defaults__error {
+  color: var(--admin-danger);
+}
+
+.board-defaults__status-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  flex-shrink: 0;
+}
+
+.board-defaults__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: board-defaults-spin 0.8s linear infinite;
+}
+
+@keyframes board-defaults-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-defaults__spinner {
+    animation-duration: 2.4s;
   }
 }

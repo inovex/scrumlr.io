@@ -37,7 +37,7 @@ export const InstanceTemplates = () => {
 
   return (
     <Routes>
-      <Route index element={<AdminSection section="Templates">{status === "loaded" ? <InstanceTemplateList /> : loadState}</AdminSection>} />
+      <Route index element={<InstanceTemplateList loadState={status === "loaded" ? undefined : loadState} />} />
       <Route path="new" element={editor} />
       <Route path=":id" element={editor} />
     </Routes>

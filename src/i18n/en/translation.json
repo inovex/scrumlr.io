@@ -976,12 +976,20 @@
     "BoardDefaults": {
       "title": "Board defaults",
       "description": "Used when someone creates a board. Existing and imported boards keep their settings.",
-      "defaultAccess": "Default access",
-      "allowedAccess": "Allowed access",
       "newBoards": "New boards",
-      "isDefault": "Default",
       "defaultMustStayAllowed": "The default access cannot be disallowed. Choose another default first.",
-      "allowedHint": "Options that are not allowed are hidden when creating or editing boards."
+      "allowedHint": "Options that are not allowed are hidden when creating or editing boards.",
+      "accessPolicies": "Access policies",
+      "policyColumn": "Policy",
+      "allowedColumn": "Allowed",
+      "defaultColumn": "Default",
+      "allowPolicy": "Allow {{policy}}",
+      "makeDefault": "{{policy}} as default",
+      "onlyAllowedAsDefault": "Only allowed access options can be the default.",
+      "save": "Save",
+      "discard": "Discard changes",
+      "policiesSaved": "Access policies saved.",
+      "policiesNotSaved": "Access policies: {{error}}"
     },
     "Templates": {
       "title": "Templates",
@@ -992,14 +1000,29 @@
       "columns_other": "{{count}} columns",
       "edit": "Edit {{name}}",
       "delete": "Delete {{name}}",
-      "confirmDelete": "Delete this template for everyone?",
       "translatedAutomatically": "Translated automatically",
       "notTranslatedAfterEditing": "After saving, all texts of this template (name, description and columns) are no longer translated.",
       "createTitle": "New template",
       "editTitle": "Edit template",
       "notFound": "This template does not exist (anymore).",
       "saveError": "Couldn't save the template.",
-      "deleteError": "Couldn't delete the template."
+      "deleteError": "Couldn't delete the template.",
+      "nameColumn": "Name",
+      "columnsColumn": "Columns",
+      "actionsColumn": "Actions",
+      "editAction": "Edit",
+      "deleteAction": "Delete",
+      "confirmDeleteTitle": "Delete “{{name}}”?",
+      "confirmDeleteText": "It is removed for everyone and can no longer be chosen for new boards. Existing boards created from it are not affected.",
+      "deleteAccept": "Delete template",
+      "deleted": "{{name}} deleted.",
+      "deleteFailed": "Couldn't delete “{{name}}”. Please try again."
+    },
+    "UnsavedChanges": {
+      "title": "Discard unsaved changes?",
+      "text": "Your changes on this page have not been saved yet and will be lost.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes"
     }
   }
 }
