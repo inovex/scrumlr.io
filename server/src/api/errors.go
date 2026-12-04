@@ -4,7 +4,15 @@ import (
 	"database/sql"
 	"errors"
 
+	"scrumlr.io/server/boards"
 	"scrumlr.io/server/common"
+)
+
+// Machine readable codes of rejected requests, sent to clients as "code".
+const (
+	codeAnonymousJoinDisabled    = "ANONYMOUS_JOIN_DISABLED"
+	codeAnonymousHistoryDisabled = "ANONYMOUS_HISTORY_DISABLED"
+	codeAccessPolicyNotAllowed   = "ACCESS_POLICY_NOT_ALLOWED"
 )
 
 const decodeFailureMessage = "failed to decode body"
@@ -18,6 +26,13 @@ func mapError(err error) error {
 	// DB "no rows" error is a common case for "not found"
 	if errors.Is(err, sql.ErrNoRows) {
 		return common.NotFoundError
+	}
+
+	if errors.Is(err, boards.ErrAnonymousJoinDisabled) {
+		return common.ForbiddenErrorWithCode(err, codeAnonymousJoinDisabled)
+	}
+	if errors.Is(err, boards.ErrAccessPolicyNotAllowed) {
+		return common.BadRequestErrorWithCode(err, codeAccessPolicyNotAllowed)
 	}
 
 	var s interface{ Status() string }
