@@ -62,6 +62,8 @@ type AuthConfiguration struct {
 	auth             *jwtauth.JWTAuth
 	database         *bun.DB
 	userService      users.UserService
+	// providerErrors holds why a configured provider could not be set up
+	providerErrors map[common.AccountType]error
 }
 
 type UserInformation struct {
@@ -87,6 +89,7 @@ func NewAuthConfiguration(providers map[string]AuthProviderConfiguration, unsafe
 }
 
 func (a *AuthConfiguration) initializeProviders() error {
+	a.providerErrors = map[common.AccountType]error{}
 	providers := []goth.Provider{}
 	if provider, ok := a.providers[(string)(common.Google)]; ok {
 		p := google.New(
@@ -152,11 +155,13 @@ func (a *AuthConfiguration) initializeProviders() error {
 			provider.UserNameScope,
 		)
 		if err != nil {
+			// the server starts anyway, the provider is shown with an error and cannot be used to sign in
 			logger.Get().Errorw("OIDC provider setup failed", "error", err)
+			a.providerErrors[common.TypeOIDC] = fmt.Errorf("OIDC discovery failed: %w", err)
+		} else {
+			p.SetName(strings.ToLower((string)(common.TypeOIDC)))
+			providers = append(providers, p)
 		}
-
-		p.SetName(strings.ToLower((string)(common.TypeOIDC)))
-		providers = append(providers, p)
 	}
 	goth.UseProviders(providers...)
 	gothic.GetProviderName = func(r *http.Request) (string, error) {
@@ -247,7 +252,7 @@ func (a *AuthConfiguration) Exists(accountType common.AccountType) bool {
 }
 
 func (a *AuthConfiguration) ProviderError(accountType common.AccountType) error {
-	panic("not implemented")
+	return a.providerErrors[accountType]
 }
 
 func (a *AuthConfiguration) ExtractUserInformation(accountType common.AccountType, user *goth.User) (*UserInformation, error) {
