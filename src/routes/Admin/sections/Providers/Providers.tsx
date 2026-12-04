@@ -11,6 +11,7 @@ import {AdminSection} from "../../components/AdminSection";
 import {AdminCard} from "../../components/AdminCard";
 import {AdminLoadError, AdminLoading} from "../../components/LoadState";
 import {useAdminAnnounce} from "../../components/AdminLiveRegion";
+import {focusOnceDialogClosed} from "../../components/focusOnceDialogClosed";
 import {ADMIN_ACCENT_COLOR, ADMIN_SECTIONS, adminSectionPath} from "../../sections";
 import {ADD_PROVIDER_PATH, ProvidersLocationState, providerErrorKey, providerName, providerSwitchId, UNESCAPED} from "./providerDisplay";
 import {ProviderRow} from "./ProviderRow";
@@ -67,14 +68,24 @@ const ProviderList = ({focusProviderId}: {focusProviderId?: string}) => {
     });
 
   const toggle = (provider: AdminProviderDto, enabled: boolean) => {
+    // the provider may be gone in a moment, so it is not changed while its removal is running
+    if (removals[provider.id] === "pending") return;
     // a new change replaces the result of a failed removal
     setRemoval(provider.id);
     dispatch(setAuthProviderEnabled({id: provider.id, enabled}));
   };
 
-  const closeRemoveDialog = (focusId?: string) => {
+  // the dialog returns the focus to where it was once it is gone, so the focus is moved after it was closed
+  const [focusAfterDialog, setFocusAfterDialog] = useState<string | null>(null);
+  useEffect(() => {
+    if (providerToRemove || !focusAfterDialog) return;
+    focusOnceDialogClosed(() => document.getElementById(focusAfterDialog));
+    setFocusAfterDialog(null);
+  }, [providerToRemove, focusAfterDialog]);
+
+  const closeRemoveDialog = (focusId: string) => {
     setProviderToRemove(null);
-    if (focusId) document.getElementById(focusId)?.focus();
+    setFocusAfterDialog(focusId);
   };
 
   const remove = (provider: AdminProviderDto) => {
@@ -87,7 +98,7 @@ const ProviderList = ({focusProviderId}: {focusProviderId?: string}) => {
         setRemoval(provider.id);
         announce(t("Admin.Providers.removed", {name, ...UNESCAPED}));
         // the row is gone, so the focus goes back to the top of the page
-        document.getElementById(TITLE_ID)?.focus();
+        focusOnceDialogClosed(() => document.getElementById(TITLE_ID));
       })
       .catch((code: string) => {
         setRemoval(provider.id, code);
@@ -128,6 +139,7 @@ const ProviderList = ({focusProviderId}: {focusProviderId?: string}) => {
         pending={!!pending[provider.id] && !removal}
         error={errorCode && !removal ? t(providerErrorKey(errorCode)) : undefined}
         removing={removal === "pending"}
+        removingReason={removal === "pending" ? t("Admin.Providers.removing") : undefined}
         removalError={removalError}
         onToggle={(enabled) => toggle(provider, enabled)}
         onRemove={() => setProviderToRemove(provider)}

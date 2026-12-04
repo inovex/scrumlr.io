@@ -952,6 +952,7 @@
       "cannotRemoveOwn": "No puedes eliminar el proveedor con el que has iniciado sesión.",
       "backToList": "Volver a los proveedores de inicio de sesión",
       "removed": "{{name}} eliminado.",
+      "removing": "Eliminando …",
       "Form": {
         "title": "Añadir proveedor OpenID Connect",
         "name": "Nombre mostrado en la página de inicio de sesión",
@@ -993,7 +994,8 @@
         "discardTitle": "¿Descartar tus datos?",
         "discardText": "El proveedor aún no se ha guardado. Tus datos se perderán.",
         "discard": "Descartar",
-        "keepEditing": "Seguir editando"
+        "keepEditing": "Seguir editando",
+        "redirectUrlMissingId": "Introduce primero un identificador."
       }
     },
     "BoardDefaults": {

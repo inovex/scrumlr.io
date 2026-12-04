@@ -953,6 +953,7 @@
       "cannotRemoveOwn": "You can't remove the provider you are signed in with.",
       "backToList": "Back to sign-in providers",
       "removed": "{{name}} removed.",
+      "removing": "Removing …",
       "Form": {
         "title": "Add OpenID Connect provider",
         "name": "Name shown on the sign-in page",
@@ -994,7 +995,8 @@
         "discardTitle": "Discard your entries?",
         "discardText": "The provider has not been saved yet. Your entries will be lost.",
         "discard": "Discard",
-        "keepEditing": "Keep editing"
+        "keepEditing": "Keep editing",
+        "redirectUrlMissingId": "Enter an identifier first."
       }
     },
     "BoardDefaults": {

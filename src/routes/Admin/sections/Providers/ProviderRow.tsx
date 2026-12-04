@@ -15,6 +15,8 @@ type ProviderRowProps = {
   error?: string;
   // a confirmed removal is running
   removing: boolean;
+  // shown at the locked switch while the removal is running
+  removingReason?: string;
   // translated message of the last failed removal
   removalError?: string;
   onToggle: (enabled: boolean) => void;
@@ -26,7 +28,7 @@ type ProviderRowProps = {
  * The provider the admin is signed in with has no switch, because turning it off would end the own session;
  * it is marked with a badge instead and can't be removed.
  */
-export const ProviderRow = ({provider, icon: Icon, pending, error, removing, removalError, onToggle, onRemove}: ProviderRowProps) => {
+export const ProviderRow = ({provider, icon: Icon, pending, error, removing, removingReason, removalError, onToggle, onRemove}: ProviderRowProps) => {
   const {t} = useTranslation();
   const name = providerName(provider);
   const switchId = providerSwitchId(provider.id);
@@ -49,7 +51,15 @@ export const ProviderRow = ({provider, icon: Icon, pending, error, removing, rem
           </div>
         </>
       ) : (
-        <AdminSettingRow id={switchId} label={name} checked={provider.enabled} pending={pending} error={error} onToggle={onToggle} />
+        <AdminSettingRow
+          id={switchId}
+          label={name}
+          checked={provider.enabled}
+          pending={pending}
+          error={error}
+          lockedReason={removing ? removingReason : undefined}
+          onToggle={onToggle}
+        />
       )}
       {custom && (
         <div className="admin-provider-row__action">

@@ -17,6 +17,8 @@ type ButtonProps = {
   color?: Color;
   className?: string;
   small?: boolean;
+  /** Marks the button as busy (e.g. while its action is running) for assistive technology */
+  busy?: boolean;
   /** Native tooltip; also used as aria-label when the label is hidden */
   title?: string;
 
@@ -56,6 +58,7 @@ export const Button = (props: ButtonProps) => {
       data-cy={props.testId}
       data-testid={props.testId}
       aria-label={accessibleName}
+      aria-busy={props.busy || undefined}
     >
       {iconLeft && props.icon}
       {!isIconOnly && props.children}

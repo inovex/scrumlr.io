@@ -223,6 +223,31 @@
   color: var(--admin-text);
 }
 
+// the shared text input marks every empty field red, in this form only fields with an error are red
+.admin-oidc-form .text-input,
+.admin-oidc-form .text-input[value=""] {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+
+  &::placeholder {
+    color: var(--admin-text-muted);
+  }
+}
+
+.admin-oidc-form .text-input:hover,
+.admin-oidc-form .text-input:focus-visible {
+  border-color: var(--admin-accent-text);
+}
+
+.admin-oidc-form .text-input[aria-invalid="true"] {
+  border-color: var(--admin-danger);
+}
+
+.admin-oidc-form .text-input[readonly] {
+  background: var(--admin-surface-subtle);
+}
+
 .admin-oidc-form__card {
   padding: styles.$spacing--base styles.$spacing--md;
 }
@@ -381,11 +406,42 @@
   cursor: pointer;
 }
 
+.admin-oidc-form__saving {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-text-muted);
+}
+
+.admin-oidc-form__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: admin-oidc-form-spin 0.8s linear infinite;
+}
+
+@keyframes admin-oidc-form-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-oidc-form__spinner {
+    animation-duration: 2.4s;
+  }
+}
+
 // Cancel and Save stay visible while scrolling through the form
 .admin-oidc-form__footer {
   position: sticky;
   bottom: 0;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: styles.$spacing--sm;
   padding: styles.$spacing--sm 0;

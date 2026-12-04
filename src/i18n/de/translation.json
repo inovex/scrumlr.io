@@ -957,6 +957,7 @@
       "cannotRemoveOwn": "Du kannst den Anbieter, mit dem du angemeldet bist, nicht entfernen.",
       "backToList": "Zurück zu den Anmeldeanbietern",
       "removed": "{{name}} entfernt.",
+      "removing": "Wird entfernt …",
       "Form": {
         "title": "OpenID-Connect-Anbieter hinzufügen",
         "name": "Name auf der Anmeldeseite",
@@ -998,7 +999,8 @@
         "discardTitle": "Eingaben verwerfen?",
         "discardText": "Der Anbieter ist noch nicht gespeichert. Deine Eingaben gehen verloren.",
         "discard": "Verwerfen",
-        "keepEditing": "Weiter bearbeiten"
+        "keepEditing": "Weiter bearbeiten",
+        "redirectUrlMissingId": "Gib zuerst eine Kennung ein."
       }
     },
     "BoardDefaults": {

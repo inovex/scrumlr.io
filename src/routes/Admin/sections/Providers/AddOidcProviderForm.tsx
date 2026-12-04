@@ -12,6 +12,7 @@ import {TextInputLabel} from "components/TextInputLabel";
 import {ValidationError} from "components/ValidationError";
 import {TranslationKey} from "utils/i18n";
 import {AdminCard} from "../../components/AdminCard";
+import {useUnsavedChangesGuard} from "../../components/UnsavedChanges/useUnsavedChangesGuard";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {deriveProviderId, isValidProviderId, PROVIDER_ID_MAX_LENGTH} from "./providerId";
 
@@ -61,6 +62,8 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
   const savingRef = useRef(false);
+  // shown at the save button; the ref guards against a second click before the next render
+  const [saving, setSaving] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
 
   const [values, setValues] = useState<Record<FieldName, string>>({name: "", id: "", discoveryUrl: "", clientId: "", clientSecret: ""});
@@ -88,18 +91,8 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
   // the provider can only be shown right away once its discovery URL was tested successfully
   const canEnable = testState.status === "ok" && testState.url === discoveryUrl;
 
-  // the browser asks before the tab is closed or reloaded with entries
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (savingRef.current) return;
-      event.preventDefault();
-      // older browsers need a return value
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // links within the administration ask before the entries are lost, the browser asks before the tab is closed or reloaded
+  const leaveDialog = useUnsavedChangesGuard(dirty && !saving);
 
   useEffect(() => {
     if (!discarded) return undefined;
@@ -169,6 +162,7 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
     }
 
     savingRef.current = true;
+    setSaving(true);
     dispatch(
       createAuthProvider({
         id: values.id,
@@ -184,6 +178,7 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
       .then(onSaved)
       .catch((code: string) => {
         savingRef.current = false;
+        setSaving(false);
         const fieldError = FIELD_ERRORS[code];
         if (fieldError) {
           setServerErrors((previous) => ({...previous, [fieldError.field]: t(fieldError.messageKey)}));
@@ -245,6 +240,8 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
   };
 
   const renderTestResult = (): ReactNode => {
+    // a result belongs to the URL that was tested and is outdated once the URL changes
+    if (testState.status === "idle" || testState.url !== discoveryUrl) return null;
     switch (testState.status) {
       case "testing":
         return t("Admin.Providers.Form.testing");
@@ -302,14 +299,21 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
           <TextInput
             id={fieldId("redirectUrl")}
             value={redirectUrl}
+            // without an identifier, the field shows where it goes
+            placeholder={`${redirectUriBase}<identifier>/callback`}
             readOnly
-            aria-describedby={fieldId("redirectUrl-hint")}
+            aria-describedby={[!redirectUrl && fieldId("redirectUrl-missing"), fieldId("redirectUrl-hint")].filter(Boolean).join(" ")}
             actions={
               <TextInputAction title={t("Admin.Providers.Form.copyRedirectUrl")} onClick={copyRedirectUrl} disabled={!redirectUrl}>
                 <DuplicateIcon />
               </TextInputAction>
             }
           />
+          {!redirectUrl && (
+            <p id={fieldId("redirectUrl-missing")} className="admin-oidc-form__hint">
+              {t("Admin.Providers.Form.redirectUrlMissingId")}
+            </p>
+          )}
           <p id={fieldId("redirectUrl-hint")} className="admin-oidc-form__hint">
             {t("Admin.Providers.Form.redirectUrlHint")}
           </p>
@@ -411,10 +415,17 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
         <Button color={ADMIN_ACCENT_COLOR} variant="secondary" onClick={cancel}>
           {t("Admin.Providers.Form.cancel")}
         </Button>
-        <Button color={ADMIN_ACCENT_COLOR} onClick={save}>
+        {saving && (
+          <span className="admin-oidc-form__saving" role="status">
+            <span className="admin-oidc-form__spinner" aria-hidden />
+            {t("Admin.Status.saving")}
+          </span>
+        )}
+        <Button color={ADMIN_ACCENT_COLOR} onClick={save} busy={saving}>
           {t("Admin.Providers.Form.save")}
         </Button>
       </div>
+      {leaveDialog}
 
       {confirmDiscard && (
         <ConfirmationDialog

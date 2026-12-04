@@ -957,6 +957,7 @@
       "cannotRemoveOwn": "Vous ne pouvez pas supprimer le fournisseur avec lequel vous êtes connecté.",
       "backToList": "Retour aux fournisseurs de connexion",
       "removed": "{{name}} supprimé.",
+      "removing": "Suppression en cours …",
       "Form": {
         "title": "Ajouter un fournisseur OpenID Connect",
         "name": "Nom affiché sur la page de connexion",
@@ -998,7 +999,8 @@
         "discardTitle": "Abandonner vos saisies ?",
         "discardText": "Le fournisseur n'est pas encore enregistré. Vos saisies seront perdues.",
         "discard": "Abandonner",
-        "keepEditing": "Continuer la saisie"
+        "keepEditing": "Continuer la saisie",
+        "redirectUrlMissingId": "Saisissez d'abord un identifiant."
       }
     },
     "BoardDefaults": {
