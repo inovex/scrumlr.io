@@ -1,4 +1,4 @@
-import React, {HTMLAttributes, useEffect, useRef, useState, MouseEvent} from "react";
+import {HTMLAttributes, useEffect, useRef, useState, MouseEvent} from "react";
 import {Database, Picker} from "emoji-picker-element";
 import {useTranslation} from "react-i18next";
 import {useAppDispatch, useAppSelector} from "store";
