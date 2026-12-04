@@ -109,8 +109,8 @@ func (init *ServiceInitializer) InitializeHealthService() health.HealthService {
 	return healthService
 }
 
-func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, settings instancesettings.Reader) info.InfoService {
-	infoService := info.NewInfoService(authService, feedbackService, init.clock, settings)
+func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, settings instancesettings.Reader, options ...info.Option) info.InfoService {
+	infoService := info.NewInfoService(authService, feedbackService, init.clock, settings, options...)
 	return infoService
 }
 

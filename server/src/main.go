@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
+	"scrumlr.io/server/authproviders"
 	"scrumlr.io/server/boardtemplates"
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/common"
+	"scrumlr.io/server/crypto"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/info"
 	"scrumlr.io/server/initialize"
@@ -401,6 +404,17 @@ func main() {
 				Required: false,
 			},
 			&cli.StringFlag{
+				Name: "settings-encryption-key",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar(crypto.EncryptionKeyEnv),
+					toml.TOML("settings-encryption-key", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "base64 encoded 32 byte `key` that encrypts secrets stored in the database, e.g. the client secrets of " +
+					"login providers added in the admin UI (generate one with 'openssl rand -base64 32'). " +
+					"Without it (or without auth-callback-host and session-secret) custom login providers are not available",
+				Required: false,
+			},
+			&cli.StringFlag{
 				Name: "password-encoder",
 				Sources: cli.NewValueSourceChain(
 					cli.EnvVar("SCRUMLR_PASSWORD_ENCODER"),
@@ -585,7 +599,14 @@ func run(ctx context.Context, cli *cli.Command) error {
 		return fmt.Errorf("unable to setup authentication: %w", err)
 	}
 
-	settingsService := initializer.InitializeInstanceSettingsService(info.NewLoginMethodChecker(authConfig))
+	// login providers: the deployment providers and the custom OIDC providers stored in the database
+	settingsCipher, customProvidersRedirectURIBase := customLoginProviderSetup(ctx, cli, basePath)
+	loginProviders := initializer.InitializeLoginProviderRegistry(authConfig, settingsCipher, customProvidersRedirectURIBase)
+	if err := loginProviders.Reconcile(ctx); err != nil {
+		log.Warnw("unable to load the login providers, they are loaded again in the background", "err", err)
+	}
+
+	settingsService := initializer.InitializeInstanceSettingsService(loginProviders)
 	if err := seedInstanceSettings(ctx, cli, settingsService); err != nil {
 		return err
 	}
@@ -596,7 +617,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
 	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
 
-	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService)
+	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService, info.WithLoginProviders(loginProviders))
+	loginProviderService := initializer.InitializeLoginProviderService(loginProviders, settingsCipher, customProvidersRedirectURIBase, settingsService, userService)
 
 	apiInitializer := serviceinitialize.NewApiInitializer(basePath)
 	healthApi := apiInitializer.InitializeHealthApi(healthService)
@@ -619,6 +641,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 	recommendedTemplateRoutes := boardtemplates.NewRecommendedTemplatesRouter(instanceTemplateService)
 	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService))
 	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService)
+	adminProviderRoutes := authproviders.NewRouter(authproviders.NewAPI(loginProviderService))
 
 	s := api.New(
 		basePath,
@@ -657,8 +680,12 @@ func run(ctx context.Context, cli *cli.Command) error {
 		cli.Int("join-rate-limit"),
 		cli.Int("template-rate-limit"),
 
-		api.WithLoginRedirectURIBase(loginRedirectURIBase(cli.String("auth-callback-host"), basePath)),
+		api.WithLoginProviders(loginProviders),
+		api.WithAdminProviderRoutes(adminProviderRoutes),
 	)
+
+	// other replicas change login providers too: deleted or disabled providers stop working here within this interval
+	go loginProviders.Run(ctx, loginProviderReconcileInterval)
 
 	listen := fmt.Sprintf("%s:%d", cli.String("address"), cli.Int("port"))
 	logger.Get().Infow("starting server", "base-path", basePath, "listen", listen)
@@ -690,6 +717,34 @@ func seedInstanceSettings(ctx context.Context, cli *cli.Command, seeder servicei
 		}
 	}
 	return nil
+}
+
+// loginProviderReconcileInterval is the time after which changes of login providers on other replicas take effect.
+const loginProviderReconcileInterval = 5 * time.Second
+
+// customLoginProviderSetup returns the cipher for the client secrets and the start of the callback url of custom
+// login providers. Both are empty if custom providers are not available: without encryption key, auth callback host
+// or session secret. The server starts anyway.
+func customLoginProviderSetup(ctx context.Context, cli *cli.Command, basePath string) (*crypto.Cipher, string) {
+	log := logger.FromContext(ctx)
+
+	cipher, err := serviceinitialize.NewSettingsCipher(cli.String("settings-encryption-key"))
+	if err != nil {
+		log.Errorw("the settings encryption key is invalid, custom login providers are not available", "env", crypto.EncryptionKeyEnv, "err", err)
+		cipher = nil
+	} else if cipher == nil {
+		log.Infow("no settings encryption key configured, custom login providers are not available", "env", crypto.EncryptionKeyEnv)
+	}
+
+	redirectURIBase := loginRedirectURIBase(cli.String("auth-callback-host"), basePath)
+	switch {
+	case redirectURIBase == "":
+		log.Infow("no auth callback host configured, custom login providers are not available")
+	case cli.String("session-secret") == "":
+		log.Warnw("no session secret configured, custom login providers are not available")
+		redirectURIBase = ""
+	}
+	return cipher, redirectURIBase
 }
 
 // loginRedirectURIBase is the start of the callback url of the login providers, followed by "<provider>/callback".

@@ -438,11 +438,15 @@ func (r *Registry) runBuild(row DatabaseProvider, fp fingerprint) {
 }
 
 var errNoCipher = errors.New("no encryption key is configured, the client secret cannot be read")
+var errNoRedirectURIBase = errors.New("no auth callback host is configured, the provider has no callback url")
 var errSecretUnreadable = errors.New("the client secret cannot be decrypted, the encryption key may have changed")
 
 func (r *Registry) buildProvider(ctx context.Context, row DatabaseProvider) (goth.Provider, error) {
 	if r.config.Cipher == nil {
 		return nil, errNoCipher
+	}
+	if r.config.RedirectURIBase == "" {
+		return nil, errNoRedirectURIBase
 	}
 	secret, err := r.config.Cipher.Decrypt(row.ClientSecretEnc, row.ID[:])
 	if err != nil {
