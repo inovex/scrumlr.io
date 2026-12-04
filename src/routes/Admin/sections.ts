@@ -2,22 +2,33 @@ import {ComponentType, SVGProps} from "react";
 import {GeneralSettingsIcon, KeyWithLockIcon, LockClosedIcon, TemplateGalleryIcon} from "components/Icon";
 import {Color} from "constants/colors";
 
-export type AdminSectionKey = "Access" | "Providers" | "BoardDefaults" | "Templates";
+export type AdminSectionKey = "Providers" | "Access" | "BoardDefaults" | "Templates";
+
+// groups of the navigation, localization key below `Admin.Navigation.`
+export type AdminSectionGroup = "signIn" | "boards";
 
 export type AdminSectionConfig = {
   // localization key below `Admin.`
   key: AdminSectionKey;
   // path below /admin
   path: string;
-  color: Color;
+  group: AdminSectionGroup;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
 };
 
+// the whole administration uses one accent color; other colors only carry a meaning (e.g. destructive actions)
+export const ADMIN_ACCENT_COLOR: Color = "backlog-blue";
+
+// in the order of the navigation
 export const ADMIN_SECTIONS: Record<AdminSectionKey, AdminSectionConfig> = {
-  Access: {key: "Access", path: "access", color: "backlog-blue", icon: LockClosedIcon},
-  Providers: {key: "Providers", path: "providers", color: "value-violet", icon: KeyWithLockIcon},
-  BoardDefaults: {key: "BoardDefaults", path: "board-defaults", color: "planning-pink", icon: GeneralSettingsIcon},
-  Templates: {key: "Templates", path: "templates", color: "poker-purple", icon: TemplateGalleryIcon},
+  Providers: {key: "Providers", path: "providers", group: "signIn", icon: KeyWithLockIcon},
+  Access: {key: "Access", path: "access", group: "signIn", icon: LockClosedIcon},
+  BoardDefaults: {key: "BoardDefaults", path: "board-defaults", group: "boards", icon: GeneralSettingsIcon},
+  Templates: {key: "Templates", path: "templates", group: "boards", icon: TemplateGalleryIcon},
 };
 
+export const ADMIN_SECTION_GROUPS: AdminSectionGroup[] = ["signIn", "boards"];
+
 export const ADMIN_BASE_PATH = "/admin";
+
+export const adminSectionPath = (section: AdminSectionConfig) => `${ADMIN_BASE_PATH}/${section.path}`;

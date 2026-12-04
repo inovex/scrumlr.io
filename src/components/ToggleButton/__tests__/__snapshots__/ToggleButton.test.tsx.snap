@@ -8,6 +8,7 @@ exports[`ToggleButton > should render correctly 1`] = `
 >
   <div
     class="toggle"
+    data-state="off"
   />
 </button>
 `;

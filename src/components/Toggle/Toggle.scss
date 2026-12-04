@@ -45,10 +45,8 @@
 
 .toggle.toggle--disabled {
   cursor: not-allowed;
-  opacity: 0.5;
 
   &::after {
-    background-color: styles.$gray--700;
     box-shadow: none;
   }
 
@@ -56,4 +54,14 @@
     filter: none;
     transform: none;
   }
+}
+
+// a disabled toggle that is off stays dimmed
+.toggle.toggle--disabled[data-state="off"] {
+  opacity: 0.5;
+}
+
+// a disabled toggle that is on keeps its accent color, so it never looks like it is off
+.toggle.toggle--disabled[data-state="on"]::before {
+  background-color: rgba(var(--accent-color--light-rgb), 0.32);
 }

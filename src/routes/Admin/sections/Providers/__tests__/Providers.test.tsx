@@ -43,7 +43,7 @@ describe("Sign-in providers section", () => {
     it("loads the providers from the server when the section is opened", async () => {
       renderProviders([google, companySso]);
 
-      expect(screen.getByRole("heading", {level: 2, name: "Sign-in providers"})).toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: "Sign-in providers"})).toBeInTheDocument();
       expect(await screen.findByText("Google")).toBeInTheDocument();
       expect(screen.getByText("Company SSO")).toBeInTheDocument();
       expect(API.getProviders).toHaveBeenCalledTimes(1);

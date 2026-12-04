@@ -1,0 +1,66 @@
+@use "sass:color";
+@use "constants/styles";
+
+.admin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: styles.$text--xs;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.admin-status-badge__icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.admin-status-badge--neutral,
+.admin-status-badge--locked {
+  background-color: styles.$gray--300;
+  color: styles.$navy--300;
+}
+
+.admin-status-badge--success {
+  background-color: styles.$green--100;
+  color: styles.$green--800;
+}
+
+.admin-status-badge--warning {
+  background-color: styles.$orange--100;
+  color: styles.$orange--800;
+}
+
+.admin-status-badge--danger {
+  background-color: styles.$pink--100;
+  color: styles.$pink--700;
+}
+
+[data-theme="dark"] {
+  .admin-status-badge--neutral,
+  .admin-status-badge--locked {
+    background-color: styles.$navy--400;
+    color: styles.$gray--600;
+  }
+
+  .admin-status-badge--success {
+    background-color: color.change(styles.$green--400, $alpha: 0.16);
+    color: styles.$green--400;
+  }
+
+  .admin-status-badge--warning {
+    background-color: color.change(styles.$orange--300, $alpha: 0.16);
+    color: styles.$orange--300;
+  }
+
+  .admin-status-badge--danger {
+    background-color: color.change(styles.$pink--400, $alpha: 0.16);
+    color: styles.$pink--200;
+  }
+}

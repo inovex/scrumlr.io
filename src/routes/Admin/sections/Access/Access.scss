@@ -1,0 +1,53 @@
+@use "constants/styles";
+
+// the permissions of anonymous users, indented below the main switch
+.admin-access__permissions {
+  margin: 0;
+  padding: styles.$spacing--base 0 0;
+  border: none;
+  border-top: 1px solid var(--admin-border);
+  min-width: 0;
+}
+
+.admin-access__legend {
+  // a legend can't be padded reliably, so it is floated into the flow of the fieldset
+  float: left;
+  width: 100%;
+  padding: 0 styles.$spacing--md;
+  font-size: styles.$text--sm;
+  font-weight: 700;
+  color: var(--admin-text);
+
+  + * {
+    clear: both;
+  }
+}
+
+.admin-access__locked-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xs;
+  margin: styles.$spacing--sm styles.$spacing--md 0 calc(styles.$spacing--md + styles.$spacing--lg);
+  padding: styles.$spacing--xs styles.$spacing--sm;
+  border-radius: styles.$rounded--small;
+  background-color: var(--admin-surface-subtle);
+  font-size: styles.$text--sm;
+  color: var(--admin-text);
+
+  svg {
+    width: styles.$icon--small;
+    height: styles.$icon--small;
+    margin-top: 2px;
+    flex-shrink: 0;
+    color: var(--admin-text-muted);
+  }
+}
+
+.admin-access__rows {
+  clear: both;
+  margin-left: styles.$spacing--lg;
+
+  .admin-setting-row + .admin-setting-row {
+    border-top: 1px solid var(--admin-border);
+  }
+}

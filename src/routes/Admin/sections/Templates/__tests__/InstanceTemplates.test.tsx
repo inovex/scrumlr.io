@@ -67,6 +67,8 @@ describe("Templates section of the administration", () => {
     document.body.appendChild(portal);
     // other sections are not part of these tests, but the page may load the settings
     (API.getSettings as Mock).mockResolvedValue({settings: {}});
+    // the navigation of the page loads the providers to warn about providers that don't work
+    (API.getProviders as Mock).mockResolvedValue({customProvidersAvailable: true, redirectUriBase: "https://scrumlr.example.com/api/login/", providers: []});
     (API.getInstanceTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
     (API.getRecommendedTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
   });
@@ -173,7 +175,7 @@ describe("Templates section of the administration", () => {
       expect(body.template).toEqual({name: "Kick-off", description: ""});
       expect(body.columns.length).toBeGreaterThan(0);
       expect(await screen.findByText("Kick-off")).toBeInTheDocument();
-      expect(screen.getByRole("heading", {level: 2, name: "Templates"})).toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: "Templates"})).toBeInTheDocument();
     });
 
     it("opens a seeded template with its translated texts and warns that edited texts are no longer translated", async () => {
@@ -216,7 +218,7 @@ describe("Templates section of the administration", () => {
       expect(body.template).toEqual({name: "Team Retro 2", description: "Our own format"});
       expect(body.columns.map((column) => column.name)).toEqual(["Went well", "To improve"]);
       expect(await screen.findByText("Team Retro 2")).toBeInTheDocument();
-      expect(screen.getByRole("heading", {level: 2, name: "Templates"})).toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: "Templates"})).toBeInTheDocument();
     });
 
     it("saves a seeded template with its translated texts", async () => {

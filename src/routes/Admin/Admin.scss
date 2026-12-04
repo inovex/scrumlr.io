@@ -1,95 +1,116 @@
-@use "sass:color";
 @use "constants/styles";
+@use "routes/Admin/tokens";
 
+// neutral work area without gradient; the tokens are used by all parts of the administration
 .admin {
-  width: 100vw;
-  min-height: 100vh;
+  @include tokens.light;
+
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, color.change(styles.$blue--500, $alpha: 0.075), color.change(styles.$gray--000, $alpha: 0.2));
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
 }
 
-// the page title is shown in the header bar; the heading is kept for assistive technologies
-.admin__title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  margin: -1px;
-  padding: 0;
+[data-theme="dark"] .admin {
+  @include tokens.dark;
 }
 
 .admin__body {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: styles.$spacing--lg;
-  padding: 0 styles.$spacing--base styles.$spacing--xl;
+  align-items: stretch;
 }
 
-.admin__sidebar.settings-dialog__sidebar {
-  width: 100%;
-  height: auto;
-  padding: styles.$spacing--base 0;
-  border-radius: styles.$rounded--small;
-  gap: styles.$spacing--base;
-  box-sizing: border-box;
+.admin__sidebar {
+  position: sticky;
+  top: tokens.$admin__topbar-height;
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: tokens.$admin__sidebar-width;
+  height: calc(100vh - #{tokens.$admin__topbar-height});
+  overflow-y: auto;
+  border-right: 1px solid var(--admin-border);
+  background-color: var(--admin-surface);
 }
 
-.admin__back-link {
-  display: flex;
-  align-items: center;
-  gap: styles.$spacing--xs;
-  margin: 0 styles.$spacing--lg;
-  color: styles.$navy--900;
-  font-weight: 700;
-  text-decoration: none;
-
-  svg {
-    width: styles.$icon--medium;
-    height: styles.$icon--medium;
-  }
-
-  &:hover,
-  &:focus-visible {
-    text-decoration: underline;
-  }
-}
-
+// left aligned content column
 .admin__content {
   flex: 1;
   min-width: 0;
-  border-radius: styles.$rounded--small;
-  background: styles.$gray--100;
+  padding: styles.$spacing--xl styles.$spacing--xl styles.$spacing--2xl;
 }
 
-[data-theme="dark"] {
-  .admin__back-link {
-    color: styles.$gray--000;
+@media #{styles.$tablet} and (max-width: 1023px) {
+  .admin__sidebar {
+    width: tokens.$admin__sidebar-width--tablet;
   }
 
   .admin__content {
-    background: styles.$navy--600;
+    padding: styles.$spacing--lg;
   }
 }
 
-@media screen and (min-width: 920px) {
+@media #{styles.$smartphone} {
   .admin__body {
-    flex-direction: row;
-    align-items: flex-start;
-    padding: 0 styles.$spacing--xl styles.$spacing--xl;
+    flex-direction: column;
   }
 
-  .admin__sidebar.settings-dialog__sidebar {
-    position: sticky;
-    top: styles.$spacing--base;
-    width: 318px;
-    flex-shrink: 0;
+  // horizontal bar of links, sticky below the top bar
+  .admin__sidebar {
+    z-index: styles.$base-z-index;
+    align-self: stretch;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--admin-border);
   }
 
   .admin__content {
-    align-self: stretch;
+    padding: styles.$spacing--lg styles.$spacing--base styles.$spacing--xl;
+  }
+}
+
+// sections that still use the markup of the settings dialog are shown as cards of the administration
+.admin .admin__content {
+  .settings-dialog__group {
+    border: 1px solid var(--admin-border);
+    border-radius: styles.$rounded--small;
+    background-color: var(--admin-surface);
+    overflow: hidden;
+  }
+
+  .settings-dialog__separator {
+    width: 100%;
+    margin: 0;
+    border: none;
+    border-top: 1px solid var(--admin-border);
+  }
+
+  .settings-option-button {
+    min-height: 56px;
+    height: auto;
+    padding: styles.$spacing--xs styles.$spacing--md;
+    border-radius: 0;
+    background-color: transparent;
+
+    &:hover,
+    &:focus-within {
+      background-color: var(--admin-surface-subtle);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--admin-accent-text);
+      outline-offset: -2px;
+    }
+  }
+
+  .settings-option-button__label {
+    font-size: styles.$text--base;
+    font-weight: 600;
+    letter-spacing: normal;
+    color: var(--admin-text);
   }
 }

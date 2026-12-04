@@ -1,0 +1,51 @@
+@use "constants/styles";
+
+.admin-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: styles.$spacing--base;
+  margin-bottom: styles.$spacing--lg;
+}
+
+.admin-page-header__text {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+  min-width: 0;
+}
+
+.admin-page-header__title {
+  margin: 0;
+  font-size: styles.$text--lg;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--admin-text);
+
+  // focused programmatically when the page is opened; the ring is only shown to keyboard users
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+}
+
+.admin-page-header__description {
+  margin: 0;
+  font-size: styles.$text--sm;
+  line-height: 1.5;
+  color: var(--admin-text-muted);
+}
+
+.admin-page-header__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: styles.$spacing--xs;
+}

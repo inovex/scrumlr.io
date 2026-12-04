@@ -880,6 +880,22 @@
     "menuEntryDescription": "Instance settings",
     "backToBoards": "Back to boards",
     "loading": "Loading …",
+    "Navigation": {
+      "signIn": "Sign-in & access",
+      "boards": "Boards",
+      "problem_one": "{{count}} problem",
+      "problem_other": "{{count}} problems"
+    },
+    "TopBar": {
+      "breadcrumb": "Breadcrumb"
+    },
+    "Status": {
+      "saving": "Saving …",
+      "saved": "Saved",
+      "savedOn": "{{label}}: turned on and saved.",
+      "savedOff": "{{label}}: turned off and saved.",
+      "failed": "{{label}}: {{error}}"
+    },
     "Error": {
       "load": "Couldn't load settings.",
       "retry": "Try again",
@@ -890,22 +906,23 @@
       "selfLockout": "You can't turn off or remove the provider you are signed in with."
     },
     "Access": {
-      "title": "Access",
-      "menuDescription": "Anonymous users",
+      "title": "Anonymous access",
       "description": "Who can use this instance without signing in with an account.",
       "allowAnonymousLogin": "Allow anonymous sign-in",
       "allowAnonymousLoginHint": "People can join with just a display name.",
       "anonymousMay": "Anonymous users may …",
-      "createBoards": "create boards",
-      "joinBoards": "join boards",
+      "createBoards": "Create boards",
+      "joinBoards": "Join boards",
       "joinBoardsHint": "Sessions already running are not affected.",
-      "customTemplates": "create custom templates",
-      "history": "see their board history",
-      "dependsOnAnonymous": "These settings only apply while anonymous sign-in is allowed."
+      "customTemplates": "Create custom templates",
+      "history": "See their board history",
+      "dependsOnAnonymous": "These settings only apply while anonymous sign-in is allowed.",
+      "turnOffTitle": "Turn off anonymous sign-in?",
+      "turnOffText": "People without an account can no longer join boards or sign in anonymously. Sessions already running are not affected.",
+      "turnOffAccept": "Turn off anonymous sign-in"
     },
     "Providers": {
       "title": "Sign-in providers",
-      "menuDescription": "Google, OIDC, …",
       "description": "Ways people can sign in to this instance.",
       "configuredByDeployment": "Configured by deployment",
       "youUseThis": "You are signed in with this",
@@ -913,7 +930,7 @@
       "anonymous": "Anonymous sign-in",
       "anonymousAllowed": "Allowed",
       "anonymousNotAllowed": "Not allowed",
-      "changeInAccess": "change in Access",
+      "changeInAccess": "change in Anonymous access",
       "empty": "No sign-in providers are configured. People can only join anonymously.",
       "builtIn": "Built-in providers",
       "custom": "Custom OpenID Connect providers",
@@ -958,7 +975,6 @@
     },
     "BoardDefaults": {
       "title": "Board defaults",
-      "menuDescription": "Access, visibility",
       "description": "Used when someone creates a board. Existing and imported boards keep their settings.",
       "defaultAccess": "Default access",
       "allowedAccess": "Allowed access",
@@ -969,7 +985,6 @@
     },
     "Templates": {
       "title": "Templates",
-      "menuDescription": "Recommended for all",
       "description": "Recommended templates everyone sees when creating a board.",
       "new": "New template",
       "empty": "No recommended templates. People can still create boards from their own templates.",

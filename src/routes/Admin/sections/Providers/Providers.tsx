@@ -1,7 +1,8 @@
 import {useEffect, useState} from "react";
 import {Link} from "react-router";
 import {useTranslation} from "react-i18next";
-import {useAppDispatch, useAppSelector} from "store";
+import {useStore} from "react-redux";
+import {ApplicationState, useAppDispatch, useAppSelector} from "store";
 import {AdminProviderDto, deleteAuthProvider, fetchAuthProviders, fetchInstanceSettings, setAuthProviderEnabled} from "store/features/instanceSettings";
 import {AppleIcon, AzureIcon, GitHubIcon, GoogleIcon, InfoIcon, MicrosoftIcon, OpenIDIcon, ParticipantIcon, PlusIcon, TrashIcon} from "components/Icon";
 import {Button} from "components/Button";
@@ -10,7 +11,7 @@ import {TranslationKey} from "utils/i18n";
 import {AdminSection} from "../../components/AdminSection";
 import {AdminLoadError, AdminLoading} from "../../components/LoadState";
 import {AdminSwitch} from "../../components/AdminSwitch";
-import {ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
+import {ADMIN_ACCENT_COLOR, ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
 import {AddOidcProviderForm} from "./AddOidcProviderForm";
 import "./Providers.scss";
 
@@ -48,6 +49,7 @@ const hostOf = (url?: string) => {
 export const Providers = () => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
+  const store = useStore<ApplicationState>();
   const {status, items, pending, errors, customProvidersAvailable, redirectUriBase} = useAppSelector((state) => state.instanceSettings.providers);
   const settingsStatus = useAppSelector((state) => state.instanceSettings.status);
   const anonymousLoginEnabled = useAppSelector((state) => state.instanceSettings.settings.anonymousLoginEnabled);
@@ -57,10 +59,13 @@ export const Providers = () => {
   const [focusAddButton, setFocusAddButton] = useState(false);
   const [providerToRemove, setProviderToRemove] = useState<AdminProviderDto | null>(null);
 
-  // providers can change outside of this page (deployment), so they are loaded whenever the section is opened
+  // providers can change outside of this page (deployment), so they are loaded whenever the section is opened,
+  // unless a request is already running (the admin page loads them when it is opened without a section)
   useEffect(() => {
-    dispatch(fetchAuthProviders());
-  }, [dispatch]);
+    if (store.getState().instanceSettings.providers.status !== "loading") {
+      dispatch(fetchAuthProviders());
+    }
+  }, [dispatch, store]);
 
   // the anonymous sign-in row needs the instance settings
   useEffect(() => {
@@ -167,7 +172,7 @@ export const Providers = () => {
     }
     return (
       <div className="admin-providers__actions">
-        <Button id={ADD_BUTTON_ID} color={ADMIN_SECTIONS.Providers.color} icon={<PlusIcon />} iconPosition="left" onClick={() => setFormOpen(true)}>
+        <Button id={ADD_BUTTON_ID} color={ADMIN_ACCENT_COLOR} icon={<PlusIcon />} iconPosition="left" onClick={() => setFormOpen(true)}>
           {t("Admin.Providers.add")}
         </Button>
       </div>

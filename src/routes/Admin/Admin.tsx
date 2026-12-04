@@ -1,60 +1,47 @@
+import {useEffect} from "react";
 import classNames from "classnames";
-import {useTranslation} from "react-i18next";
-import {Link, Navigate, NavLink, Route, Routes} from "react-router";
-import {HeaderBar} from "components/HeaderBar";
-import {ArrowLeftIcon} from "components/Icon";
+import {Navigate, Route, Routes} from "react-router";
+import {useStore} from "react-redux";
+import {ApplicationState, useAppDispatch} from "store";
+import {fetchAuthProviders} from "store/features/instanceSettings";
 import {getColorClassName} from "constants/colors";
 import {Access} from "./sections/Access/Access";
 import {Providers} from "./sections/Providers/Providers";
 import {BoardDefaults} from "./sections/BoardDefaults/BoardDefaults";
 import {InstanceTemplates} from "./sections/Templates/InstanceTemplates";
-import {ADMIN_BASE_PATH, ADMIN_SECTIONS, AdminSectionConfig} from "./sections";
+import {AdminTopBar} from "./components/AdminTopBar";
+import {AdminNavigation} from "./components/AdminNavigation";
+import {ADMIN_ACCENT_COLOR, ADMIN_SECTIONS, adminSectionPath} from "./sections";
 import "./Admin.scss";
 
-const sectionPath = (section: AdminSectionConfig) => `${ADMIN_BASE_PATH}/${section.path}`;
-const DEFAULT_SECTION_PATH = sectionPath(ADMIN_SECTIONS.Access);
+const DEFAULT_SECTION_PATH = adminSectionPath(ADMIN_SECTIONS.Providers);
 
 /**
- * Administration page of the instance (`/admin/*`) with a navigation of all sections.
+ * Administration page of the instance (`/admin/*`): top bar, grouped navigation and the current section.
  * Access is checked by the surrounding route guards.
  */
 export const Admin = () => {
-  const {t} = useTranslation();
+  const dispatch = useAppDispatch();
+  const store = useStore<ApplicationState>();
+
+  // the navigation warns about providers that don't work, in every section; the providers section loads them itself
+  useEffect(() => {
+    if (store.getState().instanceSettings.providers.status === "idle") {
+      dispatch(fetchAuthProviders());
+    }
+  }, [dispatch, store]);
 
   return (
-    <div className="admin">
-      {/* the profile settings live below the boards overview */}
-      <HeaderBar renderTitle={() => t("Admin.title")} locationPrefix="/boards/templates" />
-      <h1 className="admin__title">{t("Admin.title")}</h1>
+    <div className={classNames("admin", getColorClassName(ADMIN_ACCENT_COLOR))}>
+      <AdminTopBar />
       <div className="admin__body">
-        <aside className="settings-dialog__sidebar admin__sidebar">
-          <Link to="/boards" className="admin__back-link">
-            <ArrowLeftIcon aria-hidden />
-            {t("Admin.backToBoards")}
-          </Link>
-          <nav className="settings-dialog__navigation" aria-label={t("Admin.title")}>
-            {Object.values(ADMIN_SECTIONS).map((section) => {
-              const Icon = section.icon;
-              return (
-                <NavLink
-                  key={section.key}
-                  to={sectionPath(section)}
-                  className={({isActive}) => classNames("navigation__item", {"navigation__item--active": isActive}, getColorClassName(section.color))}
-                >
-                  <Icon className="navigation-item__icon" aria-hidden />
-                  <div className="navigation-item__content">
-                    <p className="navigation-item__name">{t(`Admin.${section.key}.title`)}</p>
-                    <p className="navigation-item__description">{t(`Admin.${section.key}.menuDescription`)}</p>
-                  </div>
-                </NavLink>
-              );
-            })}
-          </nav>
+        <aside className="admin__sidebar">
+          <AdminNavigation />
         </aside>
         <main className="admin__content">
           <Routes>
-            <Route path={ADMIN_SECTIONS.Access.path} element={<Access />} />
             <Route path={ADMIN_SECTIONS.Providers.path} element={<Providers />} />
+            <Route path={ADMIN_SECTIONS.Access.path} element={<Access />} />
             <Route path={ADMIN_SECTIONS.BoardDefaults.path} element={<BoardDefaults />} />
             {/* list and editor of the instance templates */}
             <Route path={`${ADMIN_SECTIONS.Templates.path}/*`} element={<InstanceTemplates />} />

@@ -9,7 +9,7 @@ import {Button} from "components/Button";
 import {ConfirmationDialog} from "components/ConfirmationDialog";
 import {EditIcon, PlusIcon, TrashIcon} from "components/Icon";
 import {Toast} from "utils/Toast";
-import {ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
+import {ADMIN_ACCENT_COLOR, ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
 
 export const INSTANCE_TEMPLATES_PATH = `${ADMIN_BASE_PATH}/${ADMIN_SECTIONS.Templates.path}`;
 
@@ -37,7 +37,7 @@ export const InstanceTemplateList = () => {
   return (
     <>
       <div className="instance-templates__actions">
-        <Button color="poker-purple" icon={<PlusIcon />} iconPosition="left" onClick={() => navigate(`${INSTANCE_TEMPLATES_PATH}/new`)}>
+        <Button color={ADMIN_ACCENT_COLOR} icon={<PlusIcon />} iconPosition="left" onClick={() => navigate(`${INSTANCE_TEMPLATES_PATH}/new`)}>
           {t("Admin.Templates.new")}
         </Button>
       </div>

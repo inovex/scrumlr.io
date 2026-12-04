@@ -1,33 +1,29 @@
-import {PropsWithChildren, useEffect, useRef} from "react";
-import classNames from "classnames";
+import {PropsWithChildren, ReactNode} from "react";
 import {useTranslation} from "react-i18next";
-import {getColorClassName} from "constants/colors";
-import {ADMIN_SECTIONS, AdminSectionKey} from "../sections";
+import {AdminSectionKey} from "../sections";
+import {AdminPageHeader} from "./AdminPageHeader";
+import {AdminLiveRegionProvider} from "./AdminLiveRegion";
 import "./AdminSection.scss";
 
-type AdminSectionProps = PropsWithChildren<{section: AdminSectionKey}>;
+type AdminSectionProps = PropsWithChildren<{
+  section: AdminSectionKey;
+  // e.g. the primary action of the section, shown in the page header
+  actions?: ReactNode;
+}>;
 
 /**
- * Frame of an administration section: heading, description and content in the style of the settings dialog.
- * The heading is focused when the section is opened, so screen readers announce the change of context.
+ * Page of an administration section: page header with the section title as the only top level heading,
+ * the content (cards) and the one live region of the page that announces save results.
  */
-export const AdminSection = ({section, children}: AdminSectionProps) => {
+export const AdminSection = ({section, actions, children}: AdminSectionProps) => {
   const {t} = useTranslation();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, [section]);
 
   return (
-    <section className={classNames("settings-dialog__container", "admin-section", getColorClassName(ADMIN_SECTIONS[section].color))} aria-labelledby={`admin-section-${section}`}>
-      <header className="settings-dialog__header">
-        <h2 id={`admin-section-${section}`} className="settings-dialog__header-text admin-section__title" tabIndex={-1} ref={headingRef}>
-          {t(`Admin.${section}.title`)}
-        </h2>
-      </header>
-      <p className="admin-section__description">{t(`Admin.${section}.description`)}</p>
-      <div className="admin-section__content">{children}</div>
-    </section>
+    <AdminLiveRegionProvider>
+      <section className="admin-section" aria-labelledby={`admin-section-${section}`}>
+        <AdminPageHeader title={t(`Admin.${section}.title`)} description={t(`Admin.${section}.description`)} actions={actions} titleId={`admin-section-${section}`} />
+        <div className="admin-section__content">{children}</div>
+      </section>
+    </AdminLiveRegionProvider>
   );
 };
