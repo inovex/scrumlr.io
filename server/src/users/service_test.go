@@ -530,7 +530,7 @@ func (suite *UserServiceTestSuite) TestCreateMicrosoftUser_NewLineUsername() {
 func (suite *UserServiceTestSuite) TestCreateOIDCUser() {
 	name := "Stan"
 	avatarUrl := ""
-	suite.mockUserDatabase.EXPECT().CreateOIDCUser(mock.Anything, suite.userID.String(), name, avatarUrl).
+	suite.mockUserDatabase.EXPECT().CreateOIDCUser(mock.Anything, DeploymentOIDCProviderID, suite.userID.String(), name, avatarUrl).
 		Return(DatabaseUser{ID: suite.userID, Name: name}, nil)
 	mockSessionService := sessions.NewMockSessionService(suite.T())
 	mockNotesService := notes.NewMockNotesService(suite.T())
@@ -546,7 +546,7 @@ func (suite *UserServiceTestSuite) TestCreateOIDCUser_DatabaseError() {
 	name := "Stan"
 	avatarUrl := ""
 	dbError := errors.New("unable to execute")
-	suite.mockUserDatabase.EXPECT().CreateOIDCUser(mock.Anything, suite.userID.String(), name, avatarUrl).Return(DatabaseUser{}, dbError)
+	suite.mockUserDatabase.EXPECT().CreateOIDCUser(mock.Anything, DeploymentOIDCProviderID, suite.userID.String(), name, avatarUrl).Return(DatabaseUser{}, dbError)
 	mockSessionService := sessions.NewMockSessionService(suite.T())
 	mockNotesService := notes.NewMockNotesService(suite.T())
 	userService := NewUserService(suite.mockUserDatabase, suite.broker, mockSessionService, mockNotesService)

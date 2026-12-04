@@ -504,8 +504,8 @@ func (_c *MockUserDatabase_CreateMicrosoftUser_Call) RunAndReturn(run func(ctx c
 }
 
 // CreateOIDCUser provides a mock function for the type MockUserDatabase
-func (_mock *MockUserDatabase) CreateOIDCUser(ctx context.Context, id string, name string, avatarUrl string) (DatabaseUser, error) {
-	ret := _mock.Called(ctx, id, name, avatarUrl)
+func (_mock *MockUserDatabase) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string) (DatabaseUser, error) {
+	ret := _mock.Called(ctx, providerID, id, name, avatarUrl)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CreateOIDCUser")
@@ -513,16 +513,16 @@ func (_mock *MockUserDatabase) CreateOIDCUser(ctx context.Context, id string, na
 
 	var r0 DatabaseUser
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (DatabaseUser, error)); ok {
-		return returnFunc(ctx, id, name, avatarUrl)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, string) (DatabaseUser, error)); ok {
+		return returnFunc(ctx, providerID, id, name, avatarUrl)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) DatabaseUser); ok {
-		r0 = returnFunc(ctx, id, name, avatarUrl)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, string) DatabaseUser); ok {
+		r0 = returnFunc(ctx, providerID, id, name, avatarUrl)
 	} else {
 		r0 = ret.Get(0).(DatabaseUser)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, id, name, avatarUrl)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, string, string, string) error); ok {
+		r1 = returnFunc(ctx, providerID, id, name, avatarUrl)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -536,22 +536,23 @@ type MockUserDatabase_CreateOIDCUser_Call struct {
 
 // CreateOIDCUser is a helper method to define mock.On call
 //   - ctx context.Context
+//   - providerID uuid.UUID
 //   - id string
 //   - name string
 //   - avatarUrl string
-func (_e *MockUserDatabase_Expecter) CreateOIDCUser(ctx any, id any, name any, avatarUrl any) *MockUserDatabase_CreateOIDCUser_Call {
-	return &MockUserDatabase_CreateOIDCUser_Call{Call: _e.mock.On("CreateOIDCUser", ctx, id, name, avatarUrl)}
+func (_e *MockUserDatabase_Expecter) CreateOIDCUser(ctx any, providerID any, id any, name any, avatarUrl any) *MockUserDatabase_CreateOIDCUser_Call {
+	return &MockUserDatabase_CreateOIDCUser_Call{Call: _e.mock.On("CreateOIDCUser", ctx, providerID, id, name, avatarUrl)}
 }
 
-func (_c *MockUserDatabase_CreateOIDCUser_Call) Run(run func(ctx context.Context, id string, name string, avatarUrl string)) *MockUserDatabase_CreateOIDCUser_Call {
+func (_c *MockUserDatabase_CreateOIDCUser_Call) Run(run func(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string)) *MockUserDatabase_CreateOIDCUser_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 uuid.UUID
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].(uuid.UUID)
 		}
 		var arg2 string
 		if args[2] != nil {
@@ -561,11 +562,16 @@ func (_c *MockUserDatabase_CreateOIDCUser_Call) Run(run func(ctx context.Context
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -576,7 +582,73 @@ func (_c *MockUserDatabase_CreateOIDCUser_Call) Return(databaseUser DatabaseUser
 	return _c
 }
 
-func (_c *MockUserDatabase_CreateOIDCUser_Call) RunAndReturn(run func(ctx context.Context, id string, name string, avatarUrl string) (DatabaseUser, error)) *MockUserDatabase_CreateOIDCUser_Call {
+func (_c *MockUserDatabase_CreateOIDCUser_Call) RunAndReturn(run func(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string) (DatabaseUser, error)) *MockUserDatabase_CreateOIDCUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOIDCProviderID provides a mock function for the type MockUserDatabase
+func (_mock *MockUserDatabase) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOIDCProviderID")
+	}
+
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) uuid.UUID); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Get(0).(uuid.UUID)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserDatabase_GetOIDCProviderID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOIDCProviderID'
+type MockUserDatabase_GetOIDCProviderID_Call struct {
+	*mock.Call
+}
+
+// GetOIDCProviderID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserDatabase_Expecter) GetOIDCProviderID(ctx any, userID any) *MockUserDatabase_GetOIDCProviderID_Call {
+	return &MockUserDatabase_GetOIDCProviderID_Call{Call: _e.mock.On("GetOIDCProviderID", ctx, userID)}
+}
+
+func (_c *MockUserDatabase_GetOIDCProviderID_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserDatabase_GetOIDCProviderID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserDatabase_GetOIDCProviderID_Call) Return(uUID uuid.UUID, err error) *MockUserDatabase_GetOIDCProviderID_Call {
+	_c.Call.Return(uUID, err)
+	return _c
+}
+
+func (_c *MockUserDatabase_GetOIDCProviderID_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)) *MockUserDatabase_GetOIDCProviderID_Call {
 	_c.Call.Return(run)
 	return _c
 }

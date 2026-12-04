@@ -6,6 +6,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"scrumlr.io/server/auth"
+	"scrumlr.io/server/authproviders"
 	"scrumlr.io/server/feedback"
 	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
@@ -18,15 +19,36 @@ type Service struct {
 	authService     auth.Auth
 	feedbackService feedback.FeedbackService
 	settings        instancesettings.Reader
+	loginProviders  ProviderLister
 }
 
-func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, settings instancesettings.Reader) InfoService {
+// ProviderLister lists all login providers with their state. *authproviders.Registry implements it.
+type ProviderLister interface {
+	List() []authproviders.Provider
+}
+
+// Option configures optional parts of the info service.
+type Option func(*Service)
+
+// WithLoginProviders makes loginProviders and authProvider follow the enabled state and status of the providers.
+// Without it, all providers configured by the deployment are listed.
+func WithLoginProviders(lister ProviderLister) Option {
+	return func(s *Service) {
+		s.loginProviders = lister
+	}
+}
+
+func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, settings instancesettings.Reader, options ...Option) InfoService {
 	service := new(Service)
 	service.clock = clock
 	service.settings = settings
 
 	service.authService = authService
 	service.feedbackService = feedbackService
+
+	for _, option := range options {
+		option(service)
+	}
 
 	return service
 }

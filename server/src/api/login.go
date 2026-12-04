@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"scrumlr.io/server/auth"
+	"scrumlr.io/server/authproviders"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/users"
 
@@ -16,6 +19,24 @@ import (
 )
 
 //var tracer trace.Tracer = otel.Tracer("scrumlr.io/server/api")
+
+// LoginProviderResolver tells which login provider can be used right now. *authproviders.Registry implements it.
+type LoginProviderResolver interface {
+	// Resolve returns the provider if it exists, is enabled and its status is OK.
+	Resolve(slug string) (authproviders.Provider, bool)
+}
+
+// LoginProviderContext answers 404 for /login/{provider} and its callback if the provider is unknown, disabled or
+// not usable (status ERROR). The provider is looked up on every request.
+func (s *Server) LoginProviderContext(next http.Handler) http.Handler {
+	panic("not implemented")
+}
+
+// createExternalUser creates or updates the user who signed in with the provider. OIDC users are stored per
+// provider id, so that the same subject at two providers results in two users.
+func (s *Server) createExternalUser(ctx context.Context, provider authproviders.Provider, userInfo *auth.UserInformation) (*users.User, error) {
+	panic("not implemented")
+}
 
 // AnonymousSignUpRequest represents the request to create a new anonymous user.
 type AnonymousSignUpRequest struct {

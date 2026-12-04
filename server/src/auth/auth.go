@@ -17,7 +17,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/jwtauth/v5"
-	"uuid"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/gothic"
@@ -31,6 +30,7 @@ import (
 	"scrumlr.io/server/auth/devkeys"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/logger"
+	"uuid"
 )
 
 type Auth interface {
@@ -38,6 +38,9 @@ type Auth interface {
 	Verifier() func(http.Handler) http.Handler
 	Authenticator() func(http.Handler) http.Handler
 	Exists(accountType common.AccountType) bool
+	// ProviderError returns why a configured deployment provider could not be set up (e.g. failed OIDC discovery),
+	// nil if it is usable or not configured.
+	ProviderError(accountType common.AccountType) error
 	ExtractUserInformation(common.AccountType, *goth.User) (*UserInformation, error)
 }
 
@@ -241,6 +244,10 @@ func (a *AuthConfiguration) Exists(accountType common.AccountType) bool {
 		return true
 	}
 	return false
+}
+
+func (a *AuthConfiguration) ProviderError(accountType common.AccountType) error {
+	panic("not implemented")
 }
 
 func (a *AuthConfiguration) ExtractUserInformation(accountType common.AccountType, user *goth.User) (*UserInformation, error) {

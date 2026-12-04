@@ -56,8 +56,12 @@ func (db *DB) CreateMicrosoftUser(ctx context.Context, id, name, avatarUrl strin
 	return db.createExternalUser(ctx, id, name, avatarUrl, common.Microsoft, "microsoft_users")
 }
 
-func (db *DB) CreateOIDCUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.TypeOIDC, "oidc_users")
+func (db *DB) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (DatabaseUser, error) {
+	panic("not implemented")
+}
+
+func (db *DB) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	panic("not implemented")
 }
 
 func (db *DB) UpdateUser(ctx context.Context, update DatabaseUserUpdate) (DatabaseUser, error) {

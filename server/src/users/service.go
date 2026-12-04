@@ -26,6 +26,9 @@ import (
 
 const userNotFoundMessage = "user not found"
 
+// DeploymentOIDCProviderID is the provider id of the OIDC provider configured by the deployment.
+var DeploymentOIDCProviderID = uuid.MustParse("00000000-0000-0000-0000-00000000001d")
+
 type UserDatabase interface {
 	CreateAnonymousUser(ctx context.Context, name string) (DatabaseUser, error)
 	CreateAppleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error)
@@ -33,7 +36,11 @@ type UserDatabase interface {
 	CreateGitHubUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error)
 	CreateGoogleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error)
 	CreateMicrosoftUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error)
-	CreateOIDCUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error)
+	// CreateOIDCUser creates or updates the user with the subject id at the given OIDC provider.
+	// The same subject at two providers belongs to two different users.
+	CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (DatabaseUser, error)
+	// GetOIDCProviderID returns the id of the OIDC provider the user signs in with (sql.ErrNoRows for non OIDC users).
+	GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 	UpdateUser(ctx context.Context, update DatabaseUserUpdate) (DatabaseUser, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
 	GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
@@ -104,7 +111,7 @@ func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, 
 		user, err = service.database.CreateMicrosoftUser(ctx, id, name, avatarUrl)
 	case common.TypeOIDC:
 		specificCounter = oicdUserCreatedCounter
-		user, err = service.database.CreateOIDCUser(ctx, id, name, avatarUrl)
+		user, err = service.database.CreateOIDCUser(ctx, DeploymentOIDCProviderID, id, name, avatarUrl)
 	default:
 		return nil, CreateUserError(BadRequest, "invalid account type", errors.New("invalid account type"))
 	}
@@ -118,6 +125,16 @@ func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, 
 	specificCounter.Add(ctx, 1)
 
 	return new(User).From(user), nil
+}
+
+// CreateOIDCUser creates or updates the user with the subject id at the given OIDC provider.
+func (service *Service) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (*User, error) {
+	panic("not implemented")
+}
+
+// GetOIDCProviderID returns the id of the OIDC provider the user signs in with.
+func (service *Service) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	panic("not implemented")
 }
 
 func (service *Service) Get(ctx context.Context, userID uuid.UUID) (*User, error) {

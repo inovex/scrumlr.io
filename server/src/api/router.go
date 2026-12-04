@@ -73,6 +73,11 @@ type Server struct {
 	// loginRedirectURIBase is the start of the callback url of the login providers
 	loginRedirectURIBase string
 
+	// loginProviders decides which providers can be used at /login/{provider}
+	loginProviders LoginProviderResolver
+	// adminProviderRoutes serves /admin/providers, only reachable for instance admins
+	adminProviderRoutes chi.Router
+
 	checkOrigin bool
 
 	// note: if more options come with time, it might be sensible to wrap them into a struct
@@ -217,6 +222,20 @@ type Option func(*Server)
 func WithLoginRedirectURIBase(base string) Option {
 	return func(s *Server) {
 		s.loginRedirectURIBase = base
+	}
+}
+
+// WithLoginProviders sets the registry that gates /login/{provider} and its callback.
+func WithLoginProviders(providers LoginProviderResolver) Option {
+	return func(s *Server) {
+		s.loginProviders = providers
+	}
+}
+
+// WithAdminProviderRoutes sets the router mounted at /admin/providers.
+func WithAdminProviderRoutes(routes chi.Router) Option {
+	return func(s *Server) {
+		s.adminProviderRoutes = routes
 	}
 }
 
