@@ -290,3 +290,21 @@ func TestGetAdminProviders_NoConfiguredProvidersReturnsEmptyList(t *testing.T) {
 	body := decodeBody(t, rr)
 	assert.Equal(t, []any{}, body["providers"], "providers must be an empty list, not null")
 }
+
+func TestGetAdminProviders_ContainsConfiguredRedirectURIBase(t *testing.T) {
+	userID := uuid.New()
+	mockAuth := auth.NewMockAuth(t)
+	mockAuth.EXPECT().Exists(mock.Anything).Return(false).Maybe()
+	mockUsers := users.NewMockUserService(t)
+	mockUsers.EXPECT().Get(mock.Anything, userID).Return(&users.User{ID: userID, AccountType: common.Google, InstanceRole: users.InstanceRoleAdmin}, nil)
+	server := &Server{auth: mockAuth, users: mockUsers, settings: newStaticSettings(instancesettings.Defaults())}
+	WithLoginRedirectURIBase("https://scrumlr.example.com/api/login/")(server)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/providers", nil)
+	req = req.WithContext(context.WithValue(req.Context(), identifiers.UserIdentifier, userID))
+	rr := httptest.NewRecorder()
+	server.getAdminProviders(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	assert.Equal(t, "https://scrumlr.example.com/api/login/", decodeBody(t, rr)["redirectUriBase"])
+}

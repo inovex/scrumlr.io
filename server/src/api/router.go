@@ -70,6 +70,9 @@ type Server struct {
 	// settings gives access to the effective instance settings, read on every request
 	settings instancesettings.Reader
 
+	// loginRedirectURIBase is the start of the callback url of the login providers
+	loginRedirectURIBase string
+
 	checkOrigin bool
 
 	// note: if more options come with time, it might be sensible to wrap them into a struct
@@ -118,6 +121,8 @@ func New(
 
 	joinBoardRateLimit int,
 	templateRateLimit int,
+
+	options ...Option,
 ) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
@@ -182,6 +187,9 @@ func New(
 		joinBoardRateLimit: joinBoardRateLimit,
 		templateRateLimit:  templateRateLimit,
 	}
+	for _, option := range options {
+		option(&s)
+	}
 
 	// if enabled, this experimental feature allows for larger session cookies *during OAuth authentication* by storing them in a file store.
 	// this might be required when using some OIDC providers which exceed the 4KB limit.
@@ -199,6 +207,17 @@ func New(
 	})
 
 	return r
+}
+
+// Option configures optional settings of the api server.
+type Option func(*Server)
+
+// WithLoginRedirectURIBase sets the start of the callback url of the login providers, e.g.
+// "https://scrumlr.example.com/api/login/". It is shown to instance admins.
+func WithLoginRedirectURIBase(base string) Option {
+	return func(s *Server) {
+		s.loginRedirectURIBase = base
+	}
 }
 
 func (s *Server) publicRoutes(r chi.Router) chi.Router {
@@ -234,6 +253,9 @@ func (s *Server) protectedRoutes(r chi.Router) {
 			s.AnonymousCustomTemplateCreationContext,
 		).Mount("/templates", s.boardTemplateRoutes)
 
+		// the instance templates are available for every signed-in user, also when custom templates are disabled
+		r.With(s.BoardTemplateRateLimiter).Mount("/templates/recommended", s.recommendedTemplateRoutes)
+
 		r.With(
 			s.BoardTemplateRateLimiter,
 			s.AnonymousCustomTemplateCreationContext,
@@ -242,7 +264,14 @@ func (s *Server) protectedRoutes(r chi.Router) {
 
 		r.With(s.AnonymousBoardCreationContext).Post("/boards", s.createBoard)
 		r.With(s.AnonymousBoardCreationContext).Post("/import", s.importBoard)
-		r.Get("/boards", s.getBoards)
+		r.With(s.AnonymousHistoryContext).Get("/boards", s.getBoards)
+
+		r.Route("/admin", func(r chi.Router) {
+			r.Use(s.InstanceAdminContext)
+			r.Mount("/settings", s.adminSettingsRoutes)
+			r.Mount("/templates", s.adminTemplateRoutes)
+			r.Get("/providers", s.getAdminProviders)
+		})
 		r.Route("/boards/{id}", func(r chi.Router) {
 			r.With(s.BoardParticipantContext).Get("/", s.getBoard)
 			r.With(s.BoardParticipantContext).Get("/export", s.exportBoard)
