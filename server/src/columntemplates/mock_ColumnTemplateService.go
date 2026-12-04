@@ -116,16 +116,16 @@ func (_c *MockColumnTemplateService_Create_Call) RunAndReturn(run func(ctx conte
 }
 
 // Delete provides a mock function for the type MockColumnTemplateService
-func (_mock *MockColumnTemplateService) Delete(ctx context.Context, board uuid.UUID, column uuid.UUID) error {
-	ret := _mock.Called(ctx, board, column)
+func (_mock *MockColumnTemplateService) Delete(ctx context.Context, board uuid.UUID, column uuid.UUID, user uuid.UUID) error {
+	ret := _mock.Called(ctx, board, column, user)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Delete")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, board, column)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, board, column, user)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -141,11 +141,12 @@ type MockColumnTemplateService_Delete_Call struct {
 //   - ctx context.Context
 //   - board uuid.UUID
 //   - column uuid.UUID
-func (_e *MockColumnTemplateService_Expecter) Delete(ctx any, board any, column any) *MockColumnTemplateService_Delete_Call {
-	return &MockColumnTemplateService_Delete_Call{Call: _e.mock.On("Delete", ctx, board, column)}
+//   - user uuid.UUID
+func (_e *MockColumnTemplateService_Expecter) Delete(ctx any, board any, column any, user any) *MockColumnTemplateService_Delete_Call {
+	return &MockColumnTemplateService_Delete_Call{Call: _e.mock.On("Delete", ctx, board, column, user)}
 }
 
-func (_c *MockColumnTemplateService_Delete_Call) Run(run func(ctx context.Context, board uuid.UUID, column uuid.UUID)) *MockColumnTemplateService_Delete_Call {
+func (_c *MockColumnTemplateService_Delete_Call) Run(run func(ctx context.Context, board uuid.UUID, column uuid.UUID, user uuid.UUID)) *MockColumnTemplateService_Delete_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -159,10 +160,15 @@ func (_c *MockColumnTemplateService_Delete_Call) Run(run func(ctx context.Contex
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
+		var arg3 uuid.UUID
+		if args[3] != nil {
+			arg3 = args[3].(uuid.UUID)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -173,14 +179,14 @@ func (_c *MockColumnTemplateService_Delete_Call) Return(err error) *MockColumnTe
 	return _c
 }
 
-func (_c *MockColumnTemplateService_Delete_Call) RunAndReturn(run func(ctx context.Context, board uuid.UUID, column uuid.UUID) error) *MockColumnTemplateService_Delete_Call {
+func (_c *MockColumnTemplateService_Delete_Call) RunAndReturn(run func(ctx context.Context, board uuid.UUID, column uuid.UUID, user uuid.UUID) error) *MockColumnTemplateService_Delete_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // Get provides a mock function for the type MockColumnTemplateService
-func (_mock *MockColumnTemplateService) Get(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID) (*ColumnTemplate, error) {
-	ret := _mock.Called(ctx, boardID, columnID)
+func (_mock *MockColumnTemplateService) Get(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID, user uuid.UUID) (*ColumnTemplate, error) {
+	ret := _mock.Called(ctx, boardID, columnID, user)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Get")
@@ -188,18 +194,18 @@ func (_mock *MockColumnTemplateService) Get(ctx context.Context, boardID uuid.UU
 
 	var r0 *ColumnTemplate
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) (*ColumnTemplate, error)); ok {
-		return returnFunc(ctx, boardID, columnID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*ColumnTemplate, error)); ok {
+		return returnFunc(ctx, boardID, columnID, user)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) *ColumnTemplate); ok {
-		r0 = returnFunc(ctx, boardID, columnID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) *ColumnTemplate); ok {
+		r0 = returnFunc(ctx, boardID, columnID, user)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*ColumnTemplate)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, boardID, columnID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, boardID, columnID, user)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -215,11 +221,91 @@ type MockColumnTemplateService_Get_Call struct {
 //   - ctx context.Context
 //   - boardID uuid.UUID
 //   - columnID uuid.UUID
-func (_e *MockColumnTemplateService_Expecter) Get(ctx any, boardID any, columnID any) *MockColumnTemplateService_Get_Call {
-	return &MockColumnTemplateService_Get_Call{Call: _e.mock.On("Get", ctx, boardID, columnID)}
+//   - user uuid.UUID
+func (_e *MockColumnTemplateService_Expecter) Get(ctx any, boardID any, columnID any, user any) *MockColumnTemplateService_Get_Call {
+	return &MockColumnTemplateService_Get_Call{Call: _e.mock.On("Get", ctx, boardID, columnID, user)}
 }
 
-func (_c *MockColumnTemplateService_Get_Call) Run(run func(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID)) *MockColumnTemplateService_Get_Call {
+func (_c *MockColumnTemplateService_Get_Call) Run(run func(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID, user uuid.UUID)) *MockColumnTemplateService_Get_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		var arg3 uuid.UUID
+		if args[3] != nil {
+			arg3 = args[3].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockColumnTemplateService_Get_Call) Return(columnTemplate *ColumnTemplate, err error) *MockColumnTemplateService_Get_Call {
+	_c.Call.Return(columnTemplate, err)
+	return _c
+}
+
+func (_c *MockColumnTemplateService_Get_Call) RunAndReturn(run func(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID, user uuid.UUID) (*ColumnTemplate, error)) *MockColumnTemplateService_Get_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetAll provides a mock function for the type MockColumnTemplateService
+func (_mock *MockColumnTemplateService) GetAll(ctx context.Context, board uuid.UUID, user uuid.UUID) ([]*ColumnTemplate, error) {
+	ret := _mock.Called(ctx, board, user)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAll")
+	}
+
+	var r0 []*ColumnTemplate
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) ([]*ColumnTemplate, error)); ok {
+		return returnFunc(ctx, board, user)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) []*ColumnTemplate); ok {
+		r0 = returnFunc(ctx, board, user)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ColumnTemplate)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, board, user)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockColumnTemplateService_GetAll_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAll'
+type MockColumnTemplateService_GetAll_Call struct {
+	*mock.Call
+}
+
+// GetAll is a helper method to define mock.On call
+//   - ctx context.Context
+//   - board uuid.UUID
+//   - user uuid.UUID
+func (_e *MockColumnTemplateService_Expecter) GetAll(ctx any, board any, user any) *MockColumnTemplateService_GetAll_Call {
+	return &MockColumnTemplateService_GetAll_Call{Call: _e.mock.On("GetAll", ctx, board, user)}
+}
+
+func (_c *MockColumnTemplateService_GetAll_Call) Run(run func(ctx context.Context, board uuid.UUID, user uuid.UUID)) *MockColumnTemplateService_GetAll_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -242,80 +328,12 @@ func (_c *MockColumnTemplateService_Get_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockColumnTemplateService_Get_Call) Return(columnTemplate *ColumnTemplate, err error) *MockColumnTemplateService_Get_Call {
-	_c.Call.Return(columnTemplate, err)
-	return _c
-}
-
-func (_c *MockColumnTemplateService_Get_Call) RunAndReturn(run func(ctx context.Context, boardID uuid.UUID, columnID uuid.UUID) (*ColumnTemplate, error)) *MockColumnTemplateService_Get_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetAll provides a mock function for the type MockColumnTemplateService
-func (_mock *MockColumnTemplateService) GetAll(ctx context.Context, board uuid.UUID) ([]*ColumnTemplate, error) {
-	ret := _mock.Called(ctx, board)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetAll")
-	}
-
-	var r0 []*ColumnTemplate
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) ([]*ColumnTemplate, error)); ok {
-		return returnFunc(ctx, board)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) []*ColumnTemplate); ok {
-		r0 = returnFunc(ctx, board)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*ColumnTemplate)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, board)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockColumnTemplateService_GetAll_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAll'
-type MockColumnTemplateService_GetAll_Call struct {
-	*mock.Call
-}
-
-// GetAll is a helper method to define mock.On call
-//   - ctx context.Context
-//   - board uuid.UUID
-func (_e *MockColumnTemplateService_Expecter) GetAll(ctx any, board any) *MockColumnTemplateService_GetAll_Call {
-	return &MockColumnTemplateService_GetAll_Call{Call: _e.mock.On("GetAll", ctx, board)}
-}
-
-func (_c *MockColumnTemplateService_GetAll_Call) Run(run func(ctx context.Context, board uuid.UUID)) *MockColumnTemplateService_GetAll_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uuid.UUID
-		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
 func (_c *MockColumnTemplateService_GetAll_Call) Return(columnTemplates []*ColumnTemplate, err error) *MockColumnTemplateService_GetAll_Call {
 	_c.Call.Return(columnTemplates, err)
 	return _c
 }
 
-func (_c *MockColumnTemplateService_GetAll_Call) RunAndReturn(run func(ctx context.Context, board uuid.UUID) ([]*ColumnTemplate, error)) *MockColumnTemplateService_GetAll_Call {
+func (_c *MockColumnTemplateService_GetAll_Call) RunAndReturn(run func(ctx context.Context, board uuid.UUID, user uuid.UUID) ([]*ColumnTemplate, error)) *MockColumnTemplateService_GetAll_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -2,6 +2,7 @@ package columntemplates
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"uuid"
@@ -74,6 +75,7 @@ func (db *DB) GetIndex(ctx context.Context, board uuid.UUID) (int, error) {
 }
 
 // UpdateColumnTemplate updates the column template  and re-orders all indices of the column templates if necessary.
+// Only a column of the given board template is changed; otherwise sql.ErrNoRows is returned and nothing changes.
 func (db *DB) Update(ctx context.Context, column DatabaseColumnTemplateUpdate) (DatabaseColumnTemplate, error) {
 	selectPrevious := db.db.NewSelect().
 		Model((*DatabaseColumnTemplate)(nil)).
@@ -105,7 +107,7 @@ func (db *DB) Update(ctx context.Context, column DatabaseColumnTemplateUpdate) (
 		Where("index <= ?", column.Index)
 
 	var c DatabaseColumnTemplate
-	_, err := db.db.NewUpdate().
+	result, err := db.db.NewUpdate().
 		With("selectPrevious", selectPrevious).
 		With("maxIndexSelect", maxIndexSelect).
 		With("updateOnSmallerIndex", updateOnSmallerIndex).
@@ -113,19 +115,28 @@ func (db *DB) Update(ctx context.Context, column DatabaseColumnTemplateUpdate) (
 		Model(&column).
 		Value("index", fmt.Sprintf("LEAST((SELECT COUNT(*) FROM \"maxIndexSelect\")-1, %d)", column.Index)).
 		Where("id = ?", column.ID).
+		Where("board_template = ?", column.BoardTemplate).
 		Returning("*").
 		Exec(common.ContextWithValues(ctx, "Database", db, identifiers.BoardTemplateIdentifier, column.BoardTemplate), &c)
+	if err != nil {
+		return DatabaseColumnTemplate{}, err
+	}
+	if err := requireAffectedRow(result); err != nil {
+		return DatabaseColumnTemplate{}, err
+	}
 
-	return c, err
+	return c, nil
 }
 
 // DeleteColumnTemplate  deletes a column template  and adapts all indices of the other columns.
+// Only a column of the given board template is deleted; otherwise sql.ErrNoRows is returned and nothing changes.
 func (db *DB) Delete(ctx context.Context, board, column uuid.UUID) error {
 	var columns []DatabaseColumnTemplate
 	selectPreviousIndex := db.db.NewSelect().
 		Model((*DatabaseColumnTemplate)(nil)).
 		Column("index", "board_template").
-		Where("id = ?", column)
+		Where("id = ?", column).
+		Where("board_template = ?", board)
 
 	indexUpdate := db.db.NewUpdate().
 		With("selectPreviousIndex", selectPreviousIndex).
@@ -133,12 +144,44 @@ func (db *DB) Delete(ctx context.Context, board, column uuid.UUID) error {
 		Where("board_template = (SELECT board_template from \"selectPreviousIndex\")").
 		Where("index >= (SELECT index from \"selectPreviousIndex\")")
 
-	_, err := db.db.NewDelete().
+	result, err := db.db.NewDelete().
 		With("indexUpdate", indexUpdate).
 		Model((*DatabaseColumnTemplate)(nil)).
 		Where("id = ?", column).
+		Where("board_template = ?", board).
 		Returning("*").
 		Exec(common.ContextWithValues(ctx, "Database", db, identifiers.BoardTemplateIdentifier, board, identifiers.ColumnTemplateIdentifier, column, "Result", &columns), &columns)
+	if err != nil {
+		return err
+	}
 
-	return err
+	return requireAffectedRow(result)
+}
+
+// requireAffectedRow reports sql.ErrNoRows if the statement did not change any row.
+func requireAffectedRow(result sql.Result) error {
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// GetBoardTemplateCreator returns the creator of the board template, nil for an instance template,
+// and sql.ErrNoRows if the board template does not exist.
+func (db *DB) GetBoardTemplateCreator(ctx context.Context, board uuid.UUID) (*uuid.UUID, error) {
+	var template struct {
+		bun.BaseModel `bun:"table:board_templates"`
+		Creator       *uuid.UUID
+	}
+	err := db.db.NewSelect().
+		Model(&template).
+		Column("creator").
+		Where("id = ?", board).
+		Scan(ctx)
+
+	return template.Creator, err
 }

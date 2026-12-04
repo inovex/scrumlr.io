@@ -11,8 +11,9 @@ import (
 type BoardTemplateErrorCategory string
 
 const (
-	Internal BoardTemplateErrorCategory = "INTERNAL"
-	NotFound BoardTemplateErrorCategory = "NOT_FOUND"
+	Internal   BoardTemplateErrorCategory = "INTERNAL"
+	NotFound   BoardTemplateErrorCategory = "NOT_FOUND"
+	BadRequest BoardTemplateErrorCategory = "BAD_REQUEST"
 )
 
 type BoardTemplateError struct {
@@ -57,6 +58,8 @@ func MapBoardTemplateError(err error) error {
 		switch boardErr.Category {
 		case NotFound:
 			return common.NotFoundError
+		case BadRequest:
+			return common.BadRequestError(errors.New(boardErr.Message))
 		}
 	}
 

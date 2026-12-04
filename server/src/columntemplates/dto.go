@@ -73,6 +73,7 @@ type ColumnTemplateUpdateRequest struct {
 
 	ID            uuid.UUID `json:"-"`
 	BoardTemplate uuid.UUID `json:"-"`
+	User          uuid.UUID `json:"-"`
 }
 
 func (ct *ColumnTemplate) From(column DatabaseColumnTemplate) *ColumnTemplate {

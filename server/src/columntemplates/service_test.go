@@ -21,6 +21,7 @@ func TestCreateColumnTemplate(t *testing.T) {
 	visible := true
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetIndex(mock.Anything, board).
 		Return(0, nil)
 	mockColumnTemplateDatabase.EXPECT().Create(mock.Anything, DatabaseColumnTemplateInsert{
@@ -42,6 +43,7 @@ func TestCreateColumnTemplate(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Create(context.Background(), ColumnTemplateRequest{
+		User:          templateOwner,
 		BoardTemplate: board,
 		Name:          name,
 		Color:         color,
@@ -70,6 +72,7 @@ func TestCreateColumnTemplate_NegativeIndex(t *testing.T) {
 	visible := true
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetIndex(mock.Anything, board).
 		Return(0, nil)
 	mockColumnTemplateDatabase.EXPECT().Create(mock.Anything, DatabaseColumnTemplateInsert{
@@ -91,6 +94,7 @@ func TestCreateColumnTemplate_NegativeIndex(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Create(context.Background(), ColumnTemplateRequest{
+		User:          templateOwner,
 		BoardTemplate: board,
 		Name:          name,
 		Color:         color,
@@ -119,6 +123,7 @@ func TestCreateColumnTemplate_HigherIndex(t *testing.T) {
 	visible := true
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetIndex(mock.Anything, board).
 		Return(0, nil)
 	mockColumnTemplateDatabase.EXPECT().Create(mock.Anything, DatabaseColumnTemplateInsert{
@@ -140,6 +145,7 @@ func TestCreateColumnTemplate_HigherIndex(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Create(context.Background(), ColumnTemplateRequest{
+		User:          templateOwner,
 		BoardTemplate: board,
 		Name:          name,
 		Color:         color,
@@ -167,6 +173,7 @@ func TestCreateColumnTemplate_DatabaseError(t *testing.T) {
 	visible := true
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetIndex(mock.Anything, board).
 		Return(0, nil)
 	mockColumnTemplateDatabase.EXPECT().Create(mock.Anything, DatabaseColumnTemplateInsert{
@@ -181,6 +188,7 @@ func TestCreateColumnTemplate_DatabaseError(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Create(context.Background(), ColumnTemplateRequest{
+		User:          templateOwner,
 		BoardTemplate: board,
 		Name:          name,
 		Color:         color,
@@ -201,6 +209,7 @@ func TestGetColumnTemplate(t *testing.T) {
 	index := 1
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Get(mock.Anything, boardId, columnId).
 		Return(DatabaseColumnTemplate{
 			ID:            columnId,
@@ -212,7 +221,7 @@ func TestGetColumnTemplate(t *testing.T) {
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	column, err := columnTemplateService.Get(context.Background(), boardId, columnId)
+	column, err := columnTemplateService.Get(context.Background(), boardId, columnId, templateOwner)
 
 	assert.Nil(t, err)
 	assert.NotNil(t, column)
@@ -230,12 +239,13 @@ func TestGetColumnTemplate_DatabaseError(t *testing.T) {
 	columnId := uuid.New()
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Get(mock.Anything, boardId, columnId).
 		Return(DatabaseColumnTemplate{}, dbError)
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	column, err := columnTemplateService.Get(context.Background(), boardId, columnId)
+	column, err := columnTemplateService.Get(context.Background(), boardId, columnId, templateOwner)
 
 	assert.Nil(t, column)
 	assert.NotNil(t, err)
@@ -250,6 +260,7 @@ func TestGetAllColumnTemplate(t *testing.T) {
 	secondColumnName := "This is another name"
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetAll(mock.Anything, boardId).
 		Return([]DatabaseColumnTemplate{
 			{
@@ -266,7 +277,7 @@ func TestGetAllColumnTemplate(t *testing.T) {
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	columns, err := columnTemplateService.GetAll(context.Background(), boardId)
+	columns, err := columnTemplateService.GetAll(context.Background(), boardId, templateOwner)
 
 	assert.Nil(t, err)
 	assert.NotNil(t, columns)
@@ -286,12 +297,13 @@ func TestGetAllColumnTemplate_DatabaseError(t *testing.T) {
 	boardId := uuid.New()
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().GetAll(mock.Anything, boardId).
 		Return([]DatabaseColumnTemplate{}, dbError)
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	column, err := columnTemplateService.GetAll(context.Background(), boardId)
+	column, err := columnTemplateService.GetAll(context.Background(), boardId, templateOwner)
 
 	assert.Nil(t, column)
 	assert.NotNil(t, err)
@@ -306,6 +318,7 @@ func TestUpdateColumnTemplate(t *testing.T) {
 	color := common.ColorValueViolet
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Update(mock.Anything, DatabaseColumnTemplateUpdate{
 		ID:            id,
 		BoardTemplate: board,
@@ -324,6 +337,7 @@ func TestUpdateColumnTemplate(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Update(context.Background(), ColumnTemplateUpdateRequest{
+		User:          templateOwner,
 		ID:            id,
 		BoardTemplate: board,
 		Name:          name,
@@ -350,6 +364,7 @@ func TestUpdateColumnTemplate_DatabaseError(t *testing.T) {
 	color := common.ColorValueViolet
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Update(mock.Anything, DatabaseColumnTemplateUpdate{
 		ID:            id,
 		BoardTemplate: board,
@@ -362,6 +377,7 @@ func TestUpdateColumnTemplate_DatabaseError(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Update(context.Background(), ColumnTemplateUpdateRequest{
+		User:          templateOwner,
 		ID:            id,
 		BoardTemplate: board,
 		Name:          name,
@@ -383,6 +399,7 @@ func TestUpdateColumnTemplate_NegativeIndex(t *testing.T) {
 	index := -1
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, board, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Update(mock.Anything, DatabaseColumnTemplateUpdate{
 		ID:            id,
 		BoardTemplate: board,
@@ -403,6 +420,7 @@ func TestUpdateColumnTemplate_NegativeIndex(t *testing.T) {
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
 	column, err := columnTemplateService.Update(context.Background(), ColumnTemplateUpdateRequest{
+		User:          templateOwner,
 		ID:            id,
 		BoardTemplate: board,
 		Name:          name,
@@ -427,11 +445,12 @@ func TestDeleteColumnTemplate(t *testing.T) {
 	columnId := uuid.New()
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Delete(mock.Anything, boardId, columnId).Return(nil)
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	err := columnTemplateService.Delete(context.Background(), boardId, columnId)
+	err := columnTemplateService.Delete(context.Background(), boardId, columnId, templateOwner)
 
 	assert.Nil(t, err)
 }
@@ -442,12 +461,20 @@ func TestDeleteColumnTemplate_DatabaseError(t *testing.T) {
 	columnId := uuid.New()
 
 	mockColumnTemplateDatabase := NewMockColumnTemplateDatabase(t)
+	expectTemplateOwnedBy(mockColumnTemplateDatabase, boardId, templateOwner)
 	mockColumnTemplateDatabase.EXPECT().Delete(mock.Anything, boardId, columnId).Return(dbError)
 
 	columnTemplateService := NewColumnTemplateService(mockColumnTemplateDatabase)
 
-	err := columnTemplateService.Delete(context.Background(), boardId, columnId)
+	err := columnTemplateService.Delete(context.Background(), boardId, columnId, templateOwner)
 
 	assert.NotNil(t, err)
 	assert.ErrorIs(t, err, dbError)
+}
+
+var templateOwner = uuid.MustParse("6f1c2b3a-0000-4000-8000-000000000001")
+
+// expectTemplateOwnedBy lets the database report the given user as creator of the board template.
+func expectTemplateOwnedBy(db *MockColumnTemplateDatabase, board, user uuid.UUID) {
+	db.EXPECT().GetBoardTemplateCreator(mock.Anything, board).Return(&user, nil)
 }

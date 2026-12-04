@@ -34,7 +34,7 @@ func TestCreateBoardTemplate(t *testing.T) {
 	}).
 		Return(DatabaseBoardTemplate{
 			ID:          boardId,
-			Creator:     userId,
+			Creator:     &userId,
 			Name:        &name,
 			Description: &description,
 		}, nil)
@@ -76,7 +76,7 @@ func TestCreateBoardTemplate(t *testing.T) {
 	assert.NotNil(t, board)
 
 	assert.Equal(t, boardId, board.ID)
-	assert.Equal(t, userId, board.Creator)
+	assert.Equal(t, &userId, board.Creator)
 	assert.Equal(t, &name, board.Name)
 	assert.Equal(t, &description, board.Description)
 }
@@ -143,7 +143,7 @@ func TestGetBoardTemplate(t *testing.T) {
 	mockBoardTemplateDatabase.EXPECT().Get(mock.Anything, boardId).
 		Return(DatabaseBoardTemplate{
 			ID:          boardId,
-			Creator:     userId,
+			Creator:     &userId,
 			Name:        &name,
 			Description: &description,
 		}, nil)
@@ -152,13 +152,13 @@ func TestGetBoardTemplate(t *testing.T) {
 
 	boardTemplateService := NewBoardTemplateService(mockBoardTemplateDatabase, mockColumnTemplateService, mockClock)
 
-	board, err := boardTemplateService.Get(context.Background(), boardId)
+	board, err := boardTemplateService.Get(context.Background(), boardId, userId)
 
 	assert.Nil(t, err)
 	assert.NotNil(t, board)
 
 	assert.Equal(t, boardId, board.ID)
-	assert.Equal(t, userId, board.Creator)
+	assert.Equal(t, &userId, board.Creator)
 	assert.Equal(t, &name, board.Name)
 	assert.Equal(t, &description, board.Description)
 }
@@ -177,7 +177,7 @@ func TestGetBoardTemplate_DatabaseError(t *testing.T) {
 
 	boardTemplateService := NewBoardTemplateService(mockBoardTemplateDatabase, mockColumnTemplateService, mockClock)
 
-	board, err := boardTemplateService.Get(context.Background(), id)
+	board, err := boardTemplateService.Get(context.Background(), id, uuid.New())
 
 	assert.Nil(t, board)
 	assert.NotNil(t, err)
@@ -203,7 +203,7 @@ func TestGetAllBoardTemplate(t *testing.T) {
 			{
 				Template: DatabaseBoardTemplate{
 					ID:      firstBoardId,
-					Creator: userId,
+					Creator: &userId,
 					Name:    &firstBoardName,
 				},
 				ColumnTemplates: []columntemplates.DatabaseColumnTemplate{
@@ -216,7 +216,7 @@ func TestGetAllBoardTemplate(t *testing.T) {
 			{
 				Template: DatabaseBoardTemplate{
 					ID:      secondBoardId,
-					Creator: userId,
+					Creator: &userId,
 					Name:    &secondBoardName,
 				},
 				ColumnTemplates: []columntemplates.DatabaseColumnTemplate{
@@ -240,14 +240,14 @@ func TestGetAllBoardTemplate(t *testing.T) {
 
 	assert.Equal(t, firstBoardId, boards[0].Template.ID)
 	assert.Equal(t, &firstBoardName, boards[0].Template.Name)
-	assert.Equal(t, userId, boards[0].Template.Creator)
+	assert.Equal(t, &userId, boards[0].Template.Creator)
 	assert.Len(t, boards[0].ColumnTemplates, 1)
 	assert.Equal(t, firstColumnId, boards[0].ColumnTemplates[0].ID)
 	assert.Equal(t, firstColumnName, boards[0].ColumnTemplates[0].Name)
 
 	assert.Equal(t, secondBoardId, boards[1].Template.ID)
 	assert.Equal(t, &secondBoardName, boards[1].Template.Name)
-	assert.Equal(t, userId, boards[1].Template.Creator)
+	assert.Equal(t, &userId, boards[1].Template.Creator)
 	assert.Len(t, boards[1].ColumnTemplates, 1)
 	assert.Equal(t, secondColumnId, boards[1].ColumnTemplates[0].ID)
 	assert.Equal(t, secondColumnName, boards[1].ColumnTemplates[0].Name)
@@ -285,6 +285,8 @@ func TestUpdateBoardTemplate(t *testing.T) {
 	mockClock := timeprovider.NewMockTimeProvider(t)
 
 	mockClock.EXPECT().Now().Return(fixedTime)
+	mockBoardTemplateDatabase.EXPECT().Get(mock.Anything, boardId).
+		Return(DatabaseBoardTemplate{ID: boardId, Creator: &userId}, nil)
 	mockBoardTemplateDatabase.EXPECT().Update(mock.Anything, DatabaseBoardTemplateUpdate{
 		ID:          boardId,
 		Name:        &name,
@@ -293,7 +295,7 @@ func TestUpdateBoardTemplate(t *testing.T) {
 	}).
 		Return(DatabaseBoardTemplate{
 			ID:          boardId,
-			Creator:     userId,
+			Creator:     &userId,
 			Name:        &name,
 			Description: &description,
 			ModifiedAt:  fixedTime,
@@ -305,6 +307,7 @@ func TestUpdateBoardTemplate(t *testing.T) {
 
 	board, err := boardTemplateService.Update(context.Background(), BoardTemplateUpdateRequest{
 		ID:          boardId,
+		User:        userId,
 		Name:        &name,
 		Description: &description,
 	})
@@ -316,6 +319,7 @@ func TestUpdateBoardTemplate(t *testing.T) {
 func TestUpdateBoardTemplate_DatabaseError(t *testing.T) {
 	dbError := errors.New("Database error")
 	boardId := uuid.New()
+	userId := uuid.New()
 	name := "Template"
 	description := "This is a description"
 	fixedTime := time.Date(2026, time.August, 25, 12, 0, 0, 0, time.UTC)
@@ -324,6 +328,8 @@ func TestUpdateBoardTemplate_DatabaseError(t *testing.T) {
 	mockBoardTemplateDatabase := NewMockBoardTemplateDatabase(t)
 
 	mockClock.EXPECT().Now().Return(fixedTime)
+	mockBoardTemplateDatabase.EXPECT().Get(mock.Anything, boardId).
+		Return(DatabaseBoardTemplate{ID: boardId, Creator: &userId}, nil)
 	mockBoardTemplateDatabase.EXPECT().Update(mock.Anything, DatabaseBoardTemplateUpdate{
 		ID:          boardId,
 		Name:        &name,
@@ -338,6 +344,7 @@ func TestUpdateBoardTemplate_DatabaseError(t *testing.T) {
 
 	board, err := boardTemplateService.Update(context.Background(), BoardTemplateUpdateRequest{
 		ID:          boardId,
+		User:        userId,
 		Name:        &name,
 		Description: &description,
 	})
@@ -349,17 +356,20 @@ func TestUpdateBoardTemplate_DatabaseError(t *testing.T) {
 
 func TestDeleteBoardTemplate(t *testing.T) {
 	id := uuid.New()
+	userId := uuid.New()
 
 	mockBoardTemplateDatabase := NewMockBoardTemplateDatabase(t)
 	mockClock := timeprovider.NewMockTimeProvider(t)
 
+	mockBoardTemplateDatabase.EXPECT().Get(mock.Anything, id).
+		Return(DatabaseBoardTemplate{ID: id, Creator: &userId}, nil)
 	mockBoardTemplateDatabase.EXPECT().Delete(mock.Anything, id).Return(nil)
 
 	mockColumnTemplateService := columntemplates.NewMockColumnTemplateService(t)
 
 	boardTemplateService := NewBoardTemplateService(mockBoardTemplateDatabase, mockColumnTemplateService, mockClock)
 
-	err := boardTemplateService.Delete(context.Background(), id)
+	err := boardTemplateService.Delete(context.Background(), id, userId)
 
 	assert.Nil(t, err)
 }
@@ -367,17 +377,20 @@ func TestDeleteBoardTemplate(t *testing.T) {
 func TestDeleteBoardTemplate_DatabaseError(t *testing.T) {
 	dbError := errors.New("Database error")
 	id := uuid.New()
+	userId := uuid.New()
 
 	mockBoardTemplateDatabase := NewMockBoardTemplateDatabase(t)
 	mockClock := timeprovider.NewMockTimeProvider(t)
 
+	mockBoardTemplateDatabase.EXPECT().Get(mock.Anything, id).
+		Return(DatabaseBoardTemplate{ID: id, Creator: &userId}, nil)
 	mockBoardTemplateDatabase.EXPECT().Delete(mock.Anything, id).Return(dbError)
 
 	mockColumnTemplateService := columntemplates.NewMockColumnTemplateService(t)
 
 	boardTemplateService := NewBoardTemplateService(mockBoardTemplateDatabase, mockColumnTemplateService, mockClock)
 
-	err := boardTemplateService.Delete(context.Background(), id)
+	err := boardTemplateService.Delete(context.Background(), id, userId)
 
 	assert.NotNil(t, err)
 	assert.ErrorIs(t, err, dbError)

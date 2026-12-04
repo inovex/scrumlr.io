@@ -63,7 +63,9 @@ func (_mock *MockColumnTemplateDatabase) Create(ctx context.Context, column Data
 	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseColumnTemplateInsert) DatabaseColumnTemplate); ok {
 		r0 = returnFunc(ctx, column)
 	} else {
-		r0 = ret.Get(0).(DatabaseColumnTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseColumnTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseColumnTemplateInsert) error); ok {
 		r1 = returnFunc(ctx, column)
@@ -192,7 +194,9 @@ func (_mock *MockColumnTemplateDatabase) Get(ctx context.Context, board uuid.UUI
 	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) DatabaseColumnTemplate); ok {
 		r0 = returnFunc(ctx, board, id)
 	} else {
-		r0 = ret.Get(0).(DatabaseColumnTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseColumnTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
 		r1 = returnFunc(ctx, board, id)
@@ -316,6 +320,74 @@ func (_c *MockColumnTemplateDatabase_GetAll_Call) RunAndReturn(run func(ctx cont
 	return _c
 }
 
+// GetBoardTemplateCreator provides a mock function for the type MockColumnTemplateDatabase
+func (_mock *MockColumnTemplateDatabase) GetBoardTemplateCreator(ctx context.Context, board uuid.UUID) (*uuid.UUID, error) {
+	ret := _mock.Called(ctx, board)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetBoardTemplateCreator")
+	}
+
+	var r0 *uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*uuid.UUID, error)); ok {
+		return returnFunc(ctx, board)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *uuid.UUID); ok {
+		r0 = returnFunc(ctx, board)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*uuid.UUID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, board)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockColumnTemplateDatabase_GetBoardTemplateCreator_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetBoardTemplateCreator'
+type MockColumnTemplateDatabase_GetBoardTemplateCreator_Call struct {
+	*mock.Call
+}
+
+// GetBoardTemplateCreator is a helper method to define mock.On call
+//   - ctx context.Context
+//   - board uuid.UUID
+func (_e *MockColumnTemplateDatabase_Expecter) GetBoardTemplateCreator(ctx any, board any) *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call {
+	return &MockColumnTemplateDatabase_GetBoardTemplateCreator_Call{Call: _e.mock.On("GetBoardTemplateCreator", ctx, board)}
+}
+
+func (_c *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call) Run(run func(ctx context.Context, board uuid.UUID)) *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call) Return(uUID *uuid.UUID, err error) *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call {
+	_c.Call.Return(uUID, err)
+	return _c
+}
+
+func (_c *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call) RunAndReturn(run func(ctx context.Context, board uuid.UUID) (*uuid.UUID, error)) *MockColumnTemplateDatabase_GetBoardTemplateCreator_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetIndex provides a mock function for the type MockColumnTemplateDatabase
 func (_mock *MockColumnTemplateDatabase) GetIndex(ctx context.Context, board uuid.UUID) (int, error) {
 	ret := _mock.Called(ctx, board)
@@ -332,7 +404,9 @@ func (_mock *MockColumnTemplateDatabase) GetIndex(ctx context.Context, board uui
 	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) int); ok {
 		r0 = returnFunc(ctx, board)
 	} else {
-		r0 = ret.Get(0).(int)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(int)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
 		r1 = returnFunc(ctx, board)
@@ -398,7 +472,9 @@ func (_mock *MockColumnTemplateDatabase) Update(ctx context.Context, column Data
 	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseColumnTemplateUpdate) DatabaseColumnTemplate); ok {
 		r0 = returnFunc(ctx, column)
 	} else {
-		r0 = ret.Get(0).(DatabaseColumnTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseColumnTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseColumnTemplateUpdate) error); ok {
 		r1 = returnFunc(ctx, column)

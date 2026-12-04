@@ -116,16 +116,16 @@ func (_c *MockBoardTemplateService_Create_Call) RunAndReturn(run func(ctx contex
 }
 
 // Delete provides a mock function for the type MockBoardTemplateService
-func (_mock *MockBoardTemplateService) Delete(ctx context.Context, id uuid.UUID) error {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockBoardTemplateService) Delete(ctx context.Context, id uuid.UUID, user uuid.UUID) error {
+	ret := _mock.Called(ctx, id, user)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Delete")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, id, user)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -140,11 +140,12 @@ type MockBoardTemplateService_Delete_Call struct {
 // Delete is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockBoardTemplateService_Expecter) Delete(ctx any, id any) *MockBoardTemplateService_Delete_Call {
-	return &MockBoardTemplateService_Delete_Call{Call: _e.mock.On("Delete", ctx, id)}
+//   - user uuid.UUID
+func (_e *MockBoardTemplateService_Expecter) Delete(ctx any, id any, user any) *MockBoardTemplateService_Delete_Call {
+	return &MockBoardTemplateService_Delete_Call{Call: _e.mock.On("Delete", ctx, id, user)}
 }
 
-func (_c *MockBoardTemplateService_Delete_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockBoardTemplateService_Delete_Call {
+func (_c *MockBoardTemplateService_Delete_Call) Run(run func(ctx context.Context, id uuid.UUID, user uuid.UUID)) *MockBoardTemplateService_Delete_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -154,9 +155,14 @@ func (_c *MockBoardTemplateService_Delete_Call) Run(run func(ctx context.Context
 		if args[1] != nil {
 			arg1 = args[1].(uuid.UUID)
 		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -167,14 +173,14 @@ func (_c *MockBoardTemplateService_Delete_Call) Return(err error) *MockBoardTemp
 	return _c
 }
 
-func (_c *MockBoardTemplateService_Delete_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockBoardTemplateService_Delete_Call {
+func (_c *MockBoardTemplateService_Delete_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, user uuid.UUID) error) *MockBoardTemplateService_Delete_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // Get provides a mock function for the type MockBoardTemplateService
-func (_mock *MockBoardTemplateService) Get(ctx context.Context, id uuid.UUID) (*BoardTemplate, error) {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockBoardTemplateService) Get(ctx context.Context, id uuid.UUID, user uuid.UUID) (*BoardTemplate, error) {
+	ret := _mock.Called(ctx, id, user)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Get")
@@ -182,18 +188,18 @@ func (_mock *MockBoardTemplateService) Get(ctx context.Context, id uuid.UUID) (*
 
 	var r0 *BoardTemplate
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*BoardTemplate, error)); ok {
-		return returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) (*BoardTemplate, error)); ok {
+		return returnFunc(ctx, id, user)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *BoardTemplate); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) *BoardTemplate); ok {
+		r0 = returnFunc(ctx, id, user)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*BoardTemplate)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, id, user)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -208,11 +214,12 @@ type MockBoardTemplateService_Get_Call struct {
 // Get is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockBoardTemplateService_Expecter) Get(ctx any, id any) *MockBoardTemplateService_Get_Call {
-	return &MockBoardTemplateService_Get_Call{Call: _e.mock.On("Get", ctx, id)}
+//   - user uuid.UUID
+func (_e *MockBoardTemplateService_Expecter) Get(ctx any, id any, user any) *MockBoardTemplateService_Get_Call {
+	return &MockBoardTemplateService_Get_Call{Call: _e.mock.On("Get", ctx, id, user)}
 }
 
-func (_c *MockBoardTemplateService_Get_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockBoardTemplateService_Get_Call {
+func (_c *MockBoardTemplateService_Get_Call) Run(run func(ctx context.Context, id uuid.UUID, user uuid.UUID)) *MockBoardTemplateService_Get_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -222,9 +229,14 @@ func (_c *MockBoardTemplateService_Get_Call) Run(run func(ctx context.Context, i
 		if args[1] != nil {
 			arg1 = args[1].(uuid.UUID)
 		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -235,7 +247,7 @@ func (_c *MockBoardTemplateService_Get_Call) Return(boardTemplate *BoardTemplate
 	return _c
 }
 
-func (_c *MockBoardTemplateService_Get_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (*BoardTemplate, error)) *MockBoardTemplateService_Get_Call {
+func (_c *MockBoardTemplateService_Get_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, user uuid.UUID) (*BoardTemplate, error)) *MockBoardTemplateService_Get_Call {
 	_c.Call.Return(run)
 	return _c
 }

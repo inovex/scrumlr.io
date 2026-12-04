@@ -96,6 +96,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Create() {
 	color := common.ColorYieldingYellow
 
 	template, err := suite.service.Create(ctx, ColumnTemplateRequest{
+		User:          suite.users["Santa"].ID,
 		BoardTemplate: boardId,
 		Name:          name,
 		Description:   description,
@@ -124,6 +125,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Create_FirstIndex()
 	index := 0
 
 	template, err := suite.service.Create(ctx, ColumnTemplateRequest{
+		User:          suite.users["Santa"].ID,
 		BoardTemplate: boardId,
 		Name:          name,
 		Description:   description,
@@ -152,6 +154,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Create_LastIndex() 
 	index := 1
 
 	template, err := suite.service.Create(ctx, ColumnTemplateRequest{
+		User:          suite.users["Santa"].ID,
 		BoardTemplate: boardId,
 		Name:          name,
 		Description:   description,
@@ -180,6 +183,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Create_MiddleIndex(
 	index := 1
 
 	template, err := suite.service.Create(ctx, ColumnTemplateRequest{
+		User:          suite.users["Santa"].ID,
 		BoardTemplate: boardId,
 		Name:          name,
 		Description:   description,
@@ -210,6 +214,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Update() {
 	visible := true
 
 	template, err := suite.service.Update(ctx, ColumnTemplateUpdateRequest{
+		User:          suite.users["Santa"].ID,
 		ID:            columnId,
 		BoardTemplate: boardId,
 		Name:          name,
@@ -236,7 +241,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Delete() {
 	columnId := suite.columnTemplates["Delete"].ID
 	boardId := suite.columnTemplates["Delete"].BoardTemplate
 
-	err := suite.service.Delete(ctx, boardId, columnId)
+	err := suite.service.Delete(ctx, boardId, columnId, suite.users["Santa"].ID)
 
 	assert.Nil(t, err)
 }
@@ -248,7 +253,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_Get() {
 	columnId := suite.columnTemplates["Read1"].ID
 	boardId := suite.boardTemplates["Read1"].id
 
-	template, err := suite.service.Get(ctx, boardId, columnId)
+	template, err := suite.service.Get(ctx, boardId, columnId, suite.users["Stan"].ID)
 
 	assert.Nil(t, err)
 	assert.Equal(t, columnId, template.ID)
@@ -266,7 +271,7 @@ func (suite *ColumnTemplateServiceIntegrationTestSuite) Test_GetAll() {
 
 	boardId := suite.boardTemplates["Read1"].id
 
-	templates, err := suite.service.GetAll(ctx, boardId)
+	templates, err := suite.service.GetAll(ctx, boardId, suite.users["Stan"].ID)
 
 	assert.Nil(t, err)
 	assert.Len(t, templates, 2)
