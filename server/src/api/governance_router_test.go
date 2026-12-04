@@ -1,8 +1,6 @@
 package api
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,7 +13,6 @@ import (
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/common"
-	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/users"
 	"uuid"
@@ -96,6 +93,8 @@ func newRouterFixture(t *testing.T, change func(e *instancesettings.Effective)) 
 		false,
 		100,
 		100,
+
+		WithAdminProviderRoutes(markerRouter("admin-providers")),
 	)
 	return f
 }
@@ -166,7 +165,7 @@ func TestRouter_AdminRoutesRequireInstanceAdmin(t *testing.T) {
 	paths := map[string]string{
 		"/admin/settings":  "admin-settings",
 		"/admin/templates": "admin-templates",
-		"/admin/providers": "",
+		"/admin/providers": "admin-providers",
 	}
 
 	callers := []struct {
@@ -234,77 +233,4 @@ func TestRouter_AnonymousLoginFollowsCurrentSetting(t *testing.T) {
 	rr := f.serve(http.MethodPost, "/login/anonymous", "")
 
 	assert.Equal(t, http.StatusForbidden, rr.Code)
-}
-
-// --- GET /admin/providers ---
-
-type adminProvidersResponse struct {
-	CustomProvidersAvailable bool             `json:"customProvidersAvailable"`
-	Providers                []map[string]any `json:"providers"`
-}
-
-func TestGetAdminProviders_ListsConfiguredDeploymentProviders(t *testing.T) {
-	userID := uuid.New()
-	mockAuth := auth.NewMockAuth(t)
-	configured := map[common.AccountType]bool{common.Google: true, common.AzureAd: true, common.TypeOIDC: true}
-	mockAuth.EXPECT().Exists(mock.Anything).RunAndReturn(func(accountType common.AccountType) bool {
-		return configured[accountType]
-	}).Maybe()
-	mockUsers := users.NewMockUserService(t)
-	mockUsers.EXPECT().Get(mock.Anything, userID).Return(&users.User{ID: userID, AccountType: common.AzureAd, InstanceRole: users.InstanceRoleAdmin}, nil).Maybe()
-	server := &Server{auth: mockAuth, users: mockUsers, settings: newStaticSettings(instancesettings.Defaults())}
-
-	req := httptest.NewRequest(http.MethodGet, "/admin/providers", nil)
-	req = req.WithContext(context.WithValue(req.Context(), identifiers.UserIdentifier, userID))
-	rr := httptest.NewRecorder()
-	server.getAdminProviders(rr, req)
-
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	var response adminProvidersResponse
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &response))
-
-	assert.False(t, response.CustomProvidersAvailable)
-	expected := []map[string]any{
-		{"id": "google", "type": "GOOGLE", "displayName": nil, "source": "DEPLOYMENT", "enabled": true, "status": "OK", "current": false},
-		{"id": "azure_ad", "type": "AZURE_AD", "displayName": nil, "source": "DEPLOYMENT", "enabled": true, "status": "OK", "current": true},
-		{"id": "oidc", "type": "OIDC", "displayName": nil, "source": "DEPLOYMENT", "enabled": true, "status": "OK", "current": false},
-	}
-	assert.Equal(t, expected, response.Providers)
-	assert.NotContains(t, rr.Body.String(), "clientSecret")
-}
-
-func TestGetAdminProviders_NoConfiguredProvidersReturnsEmptyList(t *testing.T) {
-	userID := uuid.New()
-	mockAuth := auth.NewMockAuth(t)
-	mockAuth.EXPECT().Exists(mock.Anything).Return(false).Maybe()
-	mockUsers := users.NewMockUserService(t)
-	mockUsers.EXPECT().Get(mock.Anything, userID).Return(&users.User{ID: userID, AccountType: common.Google, InstanceRole: users.InstanceRoleAdmin}, nil).Maybe()
-	server := &Server{auth: mockAuth, users: mockUsers, settings: newStaticSettings(instancesettings.Defaults())}
-
-	req := httptest.NewRequest(http.MethodGet, "/admin/providers", nil)
-	req = req.WithContext(context.WithValue(req.Context(), identifiers.UserIdentifier, userID))
-	rr := httptest.NewRecorder()
-	server.getAdminProviders(rr, req)
-
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	body := decodeBody(t, rr)
-	assert.Equal(t, []any{}, body["providers"], "providers must be an empty list, not null")
-}
-
-func TestGetAdminProviders_ContainsConfiguredRedirectURIBase(t *testing.T) {
-	userID := uuid.New()
-	mockAuth := auth.NewMockAuth(t)
-	mockAuth.EXPECT().Exists(mock.Anything).Return(false).Maybe()
-	mockUsers := users.NewMockUserService(t)
-	mockUsers.EXPECT().Get(mock.Anything, userID).Return(&users.User{ID: userID, AccountType: common.Google, InstanceRole: users.InstanceRoleAdmin}, nil)
-	server := &Server{auth: mockAuth, users: mockUsers, settings: newStaticSettings(instancesettings.Defaults())}
-	WithLoginRedirectURIBase("https://scrumlr.example.com/api/login/")(server)
-
-	req := httptest.NewRequest(http.MethodGet, "/admin/providers", nil)
-	req = req.WithContext(context.WithValue(req.Context(), identifiers.UserIdentifier, userID))
-	rr := httptest.NewRecorder()
-	server.getAdminProviders(rr, req)
-
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	assert.Equal(t, "https://scrumlr.example.com/api/login/", decodeBody(t, rr)["redirectUriBase"])
 }

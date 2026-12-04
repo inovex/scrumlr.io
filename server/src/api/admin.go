@@ -5,18 +5,11 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/go-chi/render"
 	"uuid"
 
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
-	"scrumlr.io/server/info"
 	"scrumlr.io/server/logger"
-)
-
-const (
-	providerSourceDeployment = "DEPLOYMENT"
-	providerStatusOK         = "OK"
 )
 
 var unauthorizedError = &common.APIError{StatusCode: http.StatusUnauthorized, StatusText: "Unauthorized."}
@@ -84,64 +77,5 @@ func (s *Server) AnonymousHistoryContext(next http.Handler) http.Handler {
 		}
 
 		next.ServeHTTP(w, r)
-	})
-}
-
-// AdminProvider is a login provider as shown to instance admins. It never contains secrets.
-type AdminProvider struct {
-	ID          string             `json:"id"`
-	Type        common.AccountType `json:"type"`
-	DisplayName *string            `json:"displayName"`
-	Source      string             `json:"source"`
-	Enabled     bool               `json:"enabled"`
-	Status      string             `json:"status"`
-	// Current is true if the requesting admin is signed in with this provider.
-	Current bool `json:"current"`
-}
-
-// AdminProvidersResponse is the body of GET /admin/providers.
-type AdminProvidersResponse struct {
-	CustomProvidersAvailable bool `json:"customProvidersAvailable"`
-	// RedirectURIBase is the start of the callback url of a login provider, followed by "<id>/callback".
-	RedirectURIBase string          `json:"redirectUriBase"`
-	Providers       []AdminProvider `json:"providers"`
-}
-
-// getAdminProviders lists the login providers configured for this deployment (read only).
-func (s *Server) getAdminProviders(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	log := logger.FromContext(ctx)
-
-	userID, ok := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
-	if !ok {
-		common.Throw(w, r, unauthorizedError)
-		return
-	}
-
-	user, err := s.users.Get(ctx, userID)
-	if err != nil {
-		log.Errorw("could not fetch user", "user", userID, "err", err)
-		common.Throw(w, r, common.InternalServerError)
-		return
-	}
-
-	configured := info.ConfiguredProviders(s.auth)
-	providers := make([]AdminProvider, 0, len(configured))
-	for _, provider := range configured {
-		providers = append(providers, AdminProvider{
-			ID:      info.ProviderID(provider),
-			Type:    provider,
-			Source:  providerSourceDeployment,
-			Enabled: true,
-			Status:  providerStatusOK,
-			Current: user.AccountType == provider,
-		})
-	}
-
-	render.Status(r, http.StatusOK)
-	render.Respond(w, r, AdminProvidersResponse{
-		CustomProvidersAvailable: false,
-		RedirectURIBase:          s.loginRedirectURIBase,
-		Providers:                providers,
 	})
 }
