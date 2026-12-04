@@ -197,6 +197,18 @@ func (service *Service) Join(ctx context.Context, board *Board, user uuid.UUID, 
 		return true, fmt.Sprintf("/boards/%s/participants/%s", board.ID, user), http.StatusSeeOther, nil
 	}
 
+	if board.AccessPolicy == ByInvite && !service.settings.Current(ctx).AnonymousJoinEnabled {
+		// an open request stays answerable, also for anonymous users: they are sent back to it
+		requestExists, err := service.sessionRequestService.Exists(ctx, board.ID, user)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to check session requests"))
+			return false, "", 0, err
+		}
+		if requestExists {
+			return false, fmt.Sprintf("/boards/%s/requests/%s", board.ID, user), http.StatusSeeOther, nil
+		}
+	}
+
 	if err := service.checkAnonymousJoin(ctx, user); err != nil {
 		otel.RecordErrorSpan(span, err, new("anonymous join not allowed"))
 		return false, "", 0, err

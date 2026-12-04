@@ -86,11 +86,41 @@ func (suite *BoardServiceTestSuite) TestJoin_AnonymousJoinDisabled_ByInviteReque
 
 	// no session request may be created
 	suite.sessionsMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(false, nil)
+	suite.sessionRequestMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(false, nil)
 	suite.userService.EXPECT().Get(mock.Anything, suite.userID).Return(suite.userWithAccountType(common.Anonymous), nil)
 
 	_, _, _, err := suite.service.Join(context.Background(), board, suite.userID, JoinBoardRequest{})
 
 	suite.ErrorIs(err, ErrAnonymousJoinDisabled)
+}
+
+func (suite *BoardServiceTestSuite) TestJoin_AnonymousJoinDisabled_OpenByInviteRequestOfAnonymousUserIsStillRedirected() {
+	suite.disableAnonymousJoin()
+	board := &Board{ID: suite.boardID, AccessPolicy: ByInvite}
+
+	// neither a user lookup nor a new session request is expected
+	suite.sessionsMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(false, nil)
+	suite.sessionRequestMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(true, nil)
+
+	shouldRedirect, location, status, err := suite.service.Join(context.Background(), board, suite.userID, JoinBoardRequest{})
+
+	suite.NoError(err)
+	suite.False(shouldRedirect)
+	suite.Equal(fmt.Sprintf("/boards/%s/requests/%s", suite.boardID, suite.userID), location)
+	suite.Equal(http.StatusSeeOther, status)
+}
+
+func (suite *BoardServiceTestSuite) TestJoin_AnonymousJoinDisabled_SessionRequestLookupErrorIsReturned() {
+	suite.disableAnonymousJoin()
+	board := &Board{ID: suite.boardID, AccessPolicy: ByInvite}
+	lookupErr := errors.New("database unavailable")
+
+	suite.sessionsMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(false, nil)
+	suite.sessionRequestMock.EXPECT().Exists(mock.Anything, suite.boardID, suite.userID).Return(false, lookupErr)
+
+	_, _, _, err := suite.service.Join(context.Background(), board, suite.userID, JoinBoardRequest{})
+
+	suite.ErrorIs(err, lookupErr)
 }
 
 func (suite *BoardServiceTestSuite) TestJoin_AnonymousJoinDisabled_ByPassphraseIsRejectedBeforePassphraseCheck() {
