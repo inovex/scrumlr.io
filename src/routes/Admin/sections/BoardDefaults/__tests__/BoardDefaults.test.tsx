@@ -7,6 +7,7 @@ import {MemoryRouter, Route, Routes} from "react-router";
 import {API} from "api";
 import {ApiError} from "api/apiError";
 import i18n from "i18nTest";
+import {Toast} from "utils/Toast";
 import getTestStore from "utils/test/getTestStore";
 import {initialInstanceSettingsState} from "store/features/instanceSettings";
 import {AdminSettingsDto, InstanceSettings, InstanceSettingsState} from "store/features/instanceSettings/types";
@@ -21,6 +22,7 @@ vi.mock("api", () => ({
     getInstanceTemplates: vi.fn(),
   },
 }));
+vi.mock("utils/Toast", () => ({Toast: {error: vi.fn(), success: vi.fn(), info: vi.fn()}}));
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -57,10 +59,16 @@ const FLAG_LABELS = {
   allowStacking: "Allow note repositioning",
 };
 
+const DEFAULT_LOCKED_REASON = /default access cannot be disallowed/i;
+const NOT_ALLOWED_REASON = /only allowed access options can be the default/i;
+const SAVE_ERROR = /couldn.t save the change/i;
+const LEAVE_DIALOG = /discard unsaved changes/i;
+
 const renderBoardDefaults = (settings: InstanceSettings = serverSettings, overwrite: Partial<InstanceSettingsState> = {}) => {
   (API.getSettings as Mock).mockResolvedValue({settings});
   // the navigation of the page loads the providers to warn about providers that don't work
   (API.getProviders as Mock).mockResolvedValue({customProvidersAvailable: true, redirectUriBase: "https://scrumlr.example.com/api/login/", providers: []});
+  (API.getInstanceTemplates as Mock).mockResolvedValue([]);
   const store = getTestStore({
     auth: {user: {id: "admin-id", name: "Admin", isAnonymous: false, instanceRole: "ADMIN"}, initializationSucceeded: true},
     instanceSettings: {...initialInstanceSettingsState, status: "loaded", settings, ...overwrite},
@@ -79,38 +87,53 @@ const renderBoardDefaults = (settings: InstanceSettings = serverSettings, overwr
   return store;
 };
 
-const defaultAccessGroup = () => screen.getByRole("radiogroup", {name: /default access/i});
-const allowedAccessGroup = () => screen.getByRole("group", {name: /allowed access/i});
-const defaultRadio = (policy: AccessPolicy) => within(defaultAccessGroup()).queryByRole("radio", {name: new RegExp(`^${POLICY_LABELS[policy]}`)});
-const allowedSwitch = (policy: AccessPolicy) => within(allowedAccessGroup()).getByRole("switch", {name: new RegExp(`^${POLICY_LABELS[policy]}`)});
-const flagSwitch = (label: string) => screen.getByRole("switch", {name: label});
+// the card "Access policies" is one form: a table with the columns Policy, Allowed and Default plus Save/Discard in its footer
+const policiesForm = () => screen.getByRole("form", {name: /access policies/i});
+const policiesTable = () => within(policiesForm()).getByRole("table");
+const policyRow = (policy: AccessPolicy) => {
+  const row = within(policiesTable())
+    .getAllByRole("row")
+    .find((candidate) => within(candidate).queryByText(POLICY_LABELS[policy]));
+  if (!row) throw new Error(`no row for ${policy}`);
+  return row;
+};
+// "Allowed" may be a checkbox or a switch; both report their state via checked/aria-checked
+const allowedControl = (policy: AccessPolicy) => within(policyRow(policy)).queryByRole("checkbox") ?? within(policyRow(policy)).getByRole("switch");
+const defaultRadio = (policy: AccessPolicy) => within(policyRow(policy)).getByRole("radio");
+const saveButton = () => within(policiesForm()).getByRole("button", {name: /^save$/i});
+const discardButton = () => within(policiesForm()).getByRole("button", {name: /^discard changes$/i});
 
-// the order of the allowed policies is not part of the contract
-const sentAllowedPolicies = () => {
+// controls that can't be used are either disabled or marked with aria-disabled (and then stay focusable)
+const isUnavailable = (element: HTMLElement) => (element as HTMLButtonElement).disabled === true || element.getAttribute("aria-disabled") === "true";
+
+const newBoardsCard = () => screen.getByRole("group", {name: /new boards/i});
+const flagSwitch = (label: string) => within(newBoardsCard()).getByRole("switch", {name: label});
+
+const liveRegion = () => document.querySelector('[aria-live="polite"]');
+
+// the request body of the single save of the access policies
+const sentPolicies = () => {
   expect(API.updateSettings).toHaveBeenCalledTimes(1);
   const patch = (API.updateSettings as Mock).mock.calls[0][0] as InstanceSettings;
-  expect(Object.keys(patch)).toEqual(["allowedAccessPolicies"]);
-  return [...(patch.allowedAccessPolicies as string[])].sort();
+  return {
+    keys: Object.keys(patch).sort(),
+    defaultPolicy: patch.boardDefaultAccessPolicy,
+    // the order of the allowed policies is not part of the contract
+    allowed: [...((patch.allowedAccessPolicies as string[] | undefined) ?? [])].sort(),
+  };
 };
 
 describe("Board defaults section", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
+  beforeEach(() => {
+    // host element of dialogs, provided by index.html in the app
+    const portal = document.createElement("div");
+    portal.setAttribute("id", "portal");
+    document.body.appendChild(portal);
   });
 
-  it("shows the default access, the allowed access and the defaults for new boards confirmed by the server", async () => {
-    renderBoardDefaults();
-
-    expect(await screen.findByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
-    expect(defaultRadio("PUBLIC")).toHaveAttribute("aria-checked", "true");
-    expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "false");
-    expect(allowedSwitch("PUBLIC")).toHaveAttribute("aria-checked", "true");
-    expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-checked", "true");
-    expect(allowedSwitch("BY_PASSPHRASE")).toHaveAttribute("aria-checked", "true");
-    expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "true");
-    expect(flagSwitch(FLAG_LABELS.showNotesOfOtherUsers)).toHaveAttribute("aria-checked", "true");
-    expect(flagSwitch(FLAG_LABELS.showNoteReactions)).toHaveAttribute("aria-checked", "false");
-    expect(flagSwitch(FLAG_LABELS.allowStacking)).toHaveAttribute("aria-checked", "true");
+  afterEach(() => {
+    document.getElementById("portal")?.remove();
+    vi.resetAllMocks();
   });
 
   it("explains that existing and imported boards keep their settings", async () => {
@@ -119,136 +142,325 @@ describe("Board defaults section", () => {
     expect(await screen.findByText(/existing and imported boards keep their settings/i)).toBeInTheDocument();
   });
 
-  it("offers only allowed access options as default", async () => {
-    renderBoardDefaults({...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]});
+  describe("access policies", () => {
+    it("shows every access policy as a row of one table with the columns policy, allowed and default", async () => {
+      renderBoardDefaults({...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]});
 
-    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
-    expect(defaultRadio("PUBLIC")).toBeInTheDocument();
-    expect(defaultRadio("BY_INVITE")).toBeInTheDocument();
-    expect(defaultRadio("BY_PASSPHRASE")).not.toBeInTheDocument();
-    expect(allowedSwitch("BY_PASSPHRASE")).toHaveAttribute("aria-checked", "false");
+      expect(await screen.findByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
+      expect(within(policiesTable()).getByRole("columnheader", {name: /policy/i})).toBeInTheDocument();
+      expect(within(policiesTable()).getByRole("columnheader", {name: /allowed/i})).toBeInTheDocument();
+      expect(within(policiesTable()).getByRole("columnheader", {name: /default/i})).toBeInTheDocument();
+
+      expect(allowedControl("PUBLIC")).toBeChecked();
+      expect(allowedControl("BY_INVITE")).toBeChecked();
+      expect(allowedControl("BY_PASSPHRASE")).not.toBeChecked();
+      expect(defaultRadio("PUBLIC")).toBeChecked();
+      expect(defaultRadio("BY_INVITE")).not.toBeChecked();
+      // a policy that is not allowed keeps its row and its radio, it just can't be chosen
+      expect(defaultRadio("BY_PASSPHRASE")).not.toBeChecked();
+    });
+
+    it("offers no save while nothing was changed", async () => {
+      renderBoardDefaults();
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(isUnavailable(saveButton())).toBe(true);
+    });
+
+    it("does not save when the allowed policies or the default are changed, but offers to save", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+      await userEvent.click(defaultRadio("BY_PASSPHRASE"));
+
+      expect(allowedControl("BY_INVITE")).not.toBeChecked();
+      expect(defaultRadio("BY_PASSPHRASE")).toBeChecked();
+      expect(defaultRadio("PUBLIC")).not.toBeChecked();
+      expect(API.updateSettings).not.toHaveBeenCalled();
+      expect(isUnavailable(saveButton())).toBe(false);
+    });
+
+    it("offers no save again when a change is undone by hand", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+      expect(isUnavailable(saveButton())).toBe(false);
+      await userEvent.click(allowedControl("BY_INVITE"));
+
+      expect(isUnavailable(saveButton())).toBe(true);
+    });
+
+    it("does not let a policy that is not allowed become the default and tells why", async () => {
+      renderBoardDefaults({...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]});
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(isUnavailable(defaultRadio("BY_PASSPHRASE"))).toBe(true);
+      expect(defaultRadio("BY_PASSPHRASE")).toHaveAccessibleDescription(NOT_ALLOWED_REASON);
+      expect(isUnavailable(defaultRadio("BY_INVITE"))).toBe(false);
+
+      await userEvent.click(defaultRadio("BY_PASSPHRASE"));
+
+      expect(defaultRadio("BY_PASSPHRASE")).not.toBeChecked();
+      expect(defaultRadio("PUBLIC")).toBeChecked();
+    });
+
+    it("makes a policy unavailable as default as soon as it is disallowed", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+
+      expect(isUnavailable(defaultRadio("BY_INVITE"))).toBe(true);
+      expect(defaultRadio("BY_INVITE")).toHaveAccessibleDescription(NOT_ALLOWED_REASON);
+    });
+
+    it("does not let the default be disallowed, keeps it shown as allowed and tells why", async () => {
+      renderBoardDefaults({...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"});
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(isUnavailable(allowedControl("BY_INVITE"))).toBe(true);
+      expect(allowedControl("BY_INVITE")).toBeChecked();
+      expect(allowedControl("BY_INVITE")).toHaveAccessibleDescription(DEFAULT_LOCKED_REASON);
+      expect(isUnavailable(allowedControl("PUBLIC"))).toBe(false);
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+
+      expect(allowedControl("BY_INVITE")).toBeChecked();
+      expect(isUnavailable(saveButton())).toBe(true);
+    });
+
+    it("keeps the locked allowed control of the default focusable", async () => {
+      renderBoardDefaults();
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      const locked = allowedControl("PUBLIC");
+      expect(locked).not.toBeDisabled();
+      locked.focus();
+      expect(locked).toHaveFocus();
+    });
+
+    it("moves the lock to the newly chosen default before saving", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+
+      expect(isUnavailable(allowedControl("BY_INVITE"))).toBe(true);
+      expect(isUnavailable(allowedControl("PUBLIC"))).toBe(false);
+    });
+
+    it("saves a new default together with disallowing the old default in one request", async () => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE", "BY_PASSPHRASE"]}});
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(allowedControl("PUBLIC"));
+      await userEvent.click(saveButton());
+
+      await waitFor(() => expect(API.updateSettings).toHaveBeenCalled());
+      expect(sentPolicies()).toEqual({
+        keys: ["allowedAccessPolicies", "boardDefaultAccessPolicy"],
+        defaultPolicy: "BY_INVITE",
+        allowed: ["BY_INVITE", "BY_PASSPHRASE"],
+      });
+    });
+
+    it("sends the default together with the allowed policies even if only the allowed policies changed", async () => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_PASSPHRASE"]}});
+      renderBoardDefaults();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+      await userEvent.click(saveButton());
+
+      await waitFor(() => expect(API.updateSettings).toHaveBeenCalled());
+      expect(sentPolicies()).toEqual({keys: ["allowedAccessPolicies", "boardDefaultAccessPolicy"], defaultPolicy: "PUBLIC", allowed: ["BY_PASSPHRASE", "PUBLIC"]});
+    });
+
+    it("shows the values confirmed by the server after saving, offers no further save and announces it without a toast", async () => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"}});
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(saveButton());
+
+      await waitFor(() => expect(isUnavailable(saveButton())).toBe(true));
+      expect(defaultRadio("BY_INVITE")).toBeChecked();
+      expect(within(policiesForm()).getByText(/^saved$/i)).toBeInTheDocument();
+      expect(liveRegion()).toHaveTextContent(/access policies/i);
+      expect(liveRegion()).toHaveTextContent(/saved/i);
+      expect(Toast.success).not.toHaveBeenCalled();
+    });
+
+    it("sends the changes only once while saving", async () => {
+      const request = deferred<AdminSettingsDto>();
+      (API.updateSettings as Mock).mockReturnValue(request.promise);
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(saveButton());
+      await waitFor(() => expect(saveButton()).toHaveAttribute("aria-busy", "true"));
+      await userEvent.click(saveButton());
+
+      expect(API.updateSettings).toHaveBeenCalledTimes(1);
+      request.resolve({settings: {...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"}});
+      await waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-busy", "true"));
+    });
+
+    it("discarding restores the values of the server without saving", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(allowedControl("PUBLIC"));
+      await userEvent.click(discardButton());
+
+      expect(defaultRadio("PUBLIC")).toBeChecked();
+      expect(defaultRadio("BY_INVITE")).not.toBeChecked();
+      expect(allowedControl("PUBLIC")).toBeChecked();
+      expect(isUnavailable(saveButton())).toBe(true);
+      expect(API.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["DEFAULT_POLICY_NOT_ALLOWED", /the default access must stay allowed/i],
+      ["NO_ALLOWED_POLICY", /at least one access option must stay allowed/i],
+      [undefined, SAVE_ERROR],
+    ])("explains a rejected save with code %s in the card and keeps the changes to fix them", async (code, message) => {
+      (API.updateSettings as Mock).mockRejectedValue(new ApiError("unable to update instance settings", code ? 422 : 500, code));
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(saveButton());
+
+      expect(await within(policiesForm()).findByText(message)).toBeInTheDocument();
+      expect(defaultRadio("BY_INVITE")).toBeChecked();
+      expect(isUnavailable(saveButton())).toBe(false);
+      expect(Toast.error).not.toHaveBeenCalled();
+    });
+
+    it("contains no switches that save immediately", async () => {
+      renderBoardDefaults();
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      for (const policy of ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"] as AccessPolicy[]) {
+        if (!isUnavailable(allowedControl(policy))) await userEvent.click(allowedControl(policy));
+      }
+      expect(API.updateSettings).not.toHaveBeenCalled();
+    });
   });
 
-  it("choosing another default access sends only the new default", async () => {
-    (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"}});
-    renderBoardDefaults();
+  describe("leaving with unsaved access policies", () => {
+    const templatesLink = () => within(screen.getByRole("navigation", {name: "Administration"})).getByRole("link", {name: /^templates/i});
 
-    await userEvent.click(defaultRadio("BY_INVITE")!);
+    it("leaves without asking when nothing was changed", async () => {
+      renderBoardDefaults();
 
-    await waitFor(() => expect(API.updateSettings).toHaveBeenCalledTimes(1));
-    expect(API.updateSettings).toHaveBeenCalledWith({boardDefaultAccessPolicy: "BY_INVITE"});
-    await waitFor(() => expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "true"));
-    expect(defaultRadio("PUBLIC")).toHaveAttribute("aria-checked", "false");
+      await userEvent.click(templatesLink());
+
+      expect(await screen.findByRole("heading", {level: 1, name: "Templates"})).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", {name: LEAVE_DIALOG})).not.toBeInTheDocument();
+    });
+
+    it("asks before leaving and stays with the changes when editing is continued", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(templatesLink());
+
+      const dialog = await screen.findByRole("dialog", {name: LEAVE_DIALOG});
+      await userEvent.click(within(dialog).getByRole("button", {name: /^keep editing$/i}));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: LEAVE_DIALOG})).not.toBeInTheDocument());
+      expect(screen.getByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
+      expect(defaultRadio("BY_INVITE")).toBeChecked();
+      expect(API.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it("leaves without saving when the changes are discarded", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(templatesLink());
+      const dialog = await screen.findByRole("dialog", {name: LEAVE_DIALOG});
+      await userEvent.click(within(dialog).getByRole("button", {name: /^discard changes$/i}));
+
+      expect(await screen.findByRole("heading", {level: 1, name: "Templates"})).toBeInTheDocument();
+      expect(API.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it("asks the browser to confirm closing the page only while there are unsaved changes", async () => {
+      renderBoardDefaults();
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+
+      const clean = new Event("beforeunload", {cancelable: true});
+      window.dispatchEvent(clean);
+      expect(clean.defaultPrevented).toBe(false);
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      const dirty = new Event("beforeunload", {cancelable: true});
+      window.dispatchEvent(dirty);
+      expect(dirty.defaultPrevented).toBe(true);
+    });
   });
 
-  it("keeps the confirmed default selected while the new default is saving", async () => {
-    const request = deferred<AdminSettingsDto>();
-    (API.updateSettings as Mock).mockReturnValue(request.promise);
-    renderBoardDefaults();
+  describe("new boards", () => {
+    it("shows the defaults for new boards confirmed by the server", async () => {
+      renderBoardDefaults();
 
-    await userEvent.click(defaultRadio("BY_INVITE")!);
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "true");
+      expect(flagSwitch(FLAG_LABELS.showNotesOfOtherUsers)).toHaveAttribute("aria-checked", "true");
+      expect(flagSwitch(FLAG_LABELS.showNoteReactions)).toHaveAttribute("aria-checked", "false");
+      expect(flagSwitch(FLAG_LABELS.allowStacking)).toHaveAttribute("aria-checked", "true");
+    });
 
-    await waitFor(() => expect(API.updateSettings).toHaveBeenCalledTimes(1));
-    expect(defaultRadio("PUBLIC")).toHaveAttribute("aria-checked", "true");
-    expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "false");
+    it("has no save button, because its switches save immediately", async () => {
+      renderBoardDefaults();
 
-    request.resolve({settings: {...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"}});
-    await waitFor(() => expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "true"));
-  });
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(within(newBoardsCard()).queryByRole("button", {name: /^save$/i})).not.toBeInTheDocument();
+    });
 
-  it.each([
-    [FLAG_LABELS.showAuthors, "boardDefaultShowAuthors", false],
-    [FLAG_LABELS.showNotesOfOtherUsers, "boardDefaultShowNotesOfOtherUsers", false],
-    [FLAG_LABELS.showNoteReactions, "boardDefaultShowNoteReactions", true],
-    [FLAG_LABELS.allowStacking, "boardDefaultAllowStacking", false],
-  ])("clicking '%s' sends only %s with the inverted value", async (label, key, expectedValue) => {
-    (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, [key]: expectedValue}});
-    renderBoardDefaults();
+    it.each([
+      [FLAG_LABELS.showAuthors, "boardDefaultShowAuthors", false],
+      [FLAG_LABELS.showNotesOfOtherUsers, "boardDefaultShowNotesOfOtherUsers", false],
+      [FLAG_LABELS.showNoteReactions, "boardDefaultShowNoteReactions", true],
+      [FLAG_LABELS.allowStacking, "boardDefaultAllowStacking", false],
+    ])("clicking '%s' sends only %s with the inverted value", async (label, key, expectedValue) => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, [key]: expectedValue}});
+      renderBoardDefaults();
 
-    await userEvent.click(flagSwitch(label));
+      await userEvent.click(flagSwitch(label));
 
-    await waitFor(() => expect(API.updateSettings).toHaveBeenCalledTimes(1));
-    expect(API.updateSettings).toHaveBeenCalledWith({[key]: expectedValue});
-    await waitFor(() => expect(flagSwitch(label)).toHaveAttribute("aria-checked", String(expectedValue)));
-  });
+      await waitFor(() => expect(API.updateSettings).toHaveBeenCalledTimes(1));
+      expect(API.updateSettings).toHaveBeenCalledWith({[key]: expectedValue});
+      await waitFor(() => expect(flagSwitch(label)).toHaveAttribute("aria-checked", String(expectedValue)));
+    });
 
-  it("keeps the previous value of a default and shows an error when saving fails", async () => {
-    (API.updateSettings as Mock).mockRejectedValue(new ApiError("unable to update instance settings", 500));
-    renderBoardDefaults();
+    it("shows 'Saved' at the switch once the server confirmed the change, without a toast", async () => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, boardDefaultShowAuthors: false}});
+      renderBoardDefaults();
 
-    await userEvent.click(flagSwitch(FLAG_LABELS.showAuthors));
+      await userEvent.click(flagSwitch(FLAG_LABELS.showAuthors));
 
-    expect(await screen.findByText(/couldn.t save the change/i)).toBeInTheDocument();
-    expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "true");
-  });
+      await waitFor(() => expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "false"));
+      expect(within(newBoardsCard()).getByText(/^saved$/i)).toBeInTheDocument();
+      expect(liveRegion()).toHaveTextContent(/show authors of notes/i);
+      expect(Toast.success).not.toHaveBeenCalled();
+    });
 
-  it("allowing another access option sends the extended list of allowed options", async () => {
-    const settings = {...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]};
-    (API.updateSettings as Mock).mockResolvedValue({settings: {...settings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"]}});
-    renderBoardDefaults(settings);
+    it("keeps the previous value, explains the error at the switch and repeats the change on 'Try again'", async () => {
+      (API.updateSettings as Mock).mockRejectedValueOnce(new ApiError("unable to update instance settings", 500));
+      (API.updateSettings as Mock).mockResolvedValueOnce({settings: {...serverSettings, boardDefaultShowAuthors: false}});
+      renderBoardDefaults();
 
-    await userEvent.click(allowedSwitch("BY_PASSPHRASE"));
+      await userEvent.click(flagSwitch(FLAG_LABELS.showAuthors));
 
-    await waitFor(() => expect(API.updateSettings).toHaveBeenCalled());
-    expect(sentAllowedPolicies()).toEqual(["BY_INVITE", "BY_PASSPHRASE", "PUBLIC"]);
-    await waitFor(() => expect(allowedSwitch("BY_PASSPHRASE")).toHaveAttribute("aria-checked", "true"));
-  });
+      await waitFor(() => expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAccessibleDescription(SAVE_ERROR));
+      expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "true");
 
-  it("disallowing an access option sends the list without it", async () => {
-    (API.updateSettings as Mock).mockResolvedValue({settings: {...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_PASSPHRASE"]}});
-    renderBoardDefaults();
+      await userEvent.click(within(newBoardsCard()).getByRole("button", {name: /try again/i}));
 
-    await userEvent.click(allowedSwitch("BY_INVITE"));
-
-    await waitFor(() => expect(API.updateSettings).toHaveBeenCalled());
-    expect(sentAllowedPolicies()).toEqual(["BY_PASSPHRASE", "PUBLIC"]);
-    await waitFor(() => expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-checked", "false"));
-  });
-
-  it("does not let the default access option be disallowed", async () => {
-    renderBoardDefaults({...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"});
-
-    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
-    expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-disabled", "true");
-    expect(allowedSwitch("PUBLIC")).not.toHaveAttribute("aria-disabled", "true");
-
-    await userEvent.click(allowedSwitch("BY_INVITE"));
-
-    expect(API.updateSettings).not.toHaveBeenCalled();
-    expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-checked", "true");
-  });
-
-  it("with only one allowed access option it stays allowed and is the only default choice", async () => {
-    renderBoardDefaults({...serverSettings, boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE"]});
-
-    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
-    expect(within(defaultAccessGroup()).getAllByRole("radio")).toHaveLength(1);
-    expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "true");
-    expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-disabled", "true");
-
-    await userEvent.click(allowedSwitch("BY_INVITE"));
-
-    expect(API.updateSettings).not.toHaveBeenCalled();
-  });
-
-  it("explains that the default access must stay allowed when the server rejects with DEFAULT_POLICY_NOT_ALLOWED", async () => {
-    (API.updateSettings as Mock).mockRejectedValue(new ApiError("unable to update instance settings", 422, "DEFAULT_POLICY_NOT_ALLOWED"));
-    renderBoardDefaults();
-
-    await userEvent.click(allowedSwitch("BY_INVITE"));
-
-    expect(await screen.findByText(/the default access must stay allowed/i)).toBeInTheDocument();
-    expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-checked", "true");
-  });
-
-  it("explains that one access option must stay allowed when the server rejects with NO_ALLOWED_POLICY", async () => {
-    (API.updateSettings as Mock).mockRejectedValue(new ApiError("unable to update instance settings", 422, "NO_ALLOWED_POLICY"));
-    renderBoardDefaults();
-
-    await userEvent.click(allowedSwitch("BY_PASSPHRASE"));
-
-    expect(await screen.findByText(/at least one access option must stay allowed/i)).toBeInTheDocument();
-    expect(allowedSwitch("BY_PASSPHRASE")).toHaveAttribute("aria-checked", "true");
+      await waitFor(() => expect(flagSwitch(FLAG_LABELS.showAuthors)).toHaveAttribute("aria-checked", "false"));
+      expect(API.updateSettings).toHaveBeenNthCalledWith(2, {boardDefaultShowAuthors: false});
+    });
   });
 
   it("shows a load error instead of the settings and loads again on retry", async () => {
