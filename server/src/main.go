@@ -11,11 +11,13 @@ import (
 
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
+	"scrumlr.io/server/boardtemplates"
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/info"
 	"scrumlr.io/server/initialize"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/serviceinitialize"
 
@@ -24,6 +26,7 @@ import (
 	altsrc "github.com/urfave/cli-altsrc/v3"
 	"github.com/urfave/cli-altsrc/v3/toml"
 	"github.com/urfave/cli/v3"
+	"scrumlr.io/server/cmd/admin"
 	"scrumlr.io/server/cmd/boards"
 	"scrumlr.io/server/cmd/database"
 	"scrumlr.io/server/cmd/healthcheck"
@@ -50,6 +53,7 @@ func main() {
 			healthcheck.RegisterHealthCheckCommand(),
 			database.RegisterDatabaseCommands(),
 			boards.RegisterBoardCommands(),
+			admin.Command(),
 		},
 		Flags: []cli.Flag{
 			&cli.IntFlag{
@@ -189,7 +193,7 @@ func main() {
 					cli.EnvVar("SCRUMLR_DISABLE_ANONYMOUS_LOGIN"),
 					toml.TOML("disable-anonymous-login", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "enables/disables the login of anonymous clients",
+				Usage:    "enables/disables the login of anonymous clients (deprecated: only used as initial value, manage in the admin UI)",
 				Required: false,
 				Value:    false,
 			},
@@ -199,7 +203,7 @@ func main() {
 					cli.EnvVar("SCRUMLR_ALLOW_ANONYMOUS_CUSTOM_TEMPLATES"),
 					toml.TOML("allow-anonymous-custom-templates", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "allows custom templates to be used for anonymous clients",
+				Usage:    "allows custom templates to be used for anonymous clients (deprecated: only used as initial value, manage in the admin UI)",
 				Required: false,
 				Value:    false,
 			},
@@ -209,7 +213,7 @@ func main() {
 					cli.EnvVar("SCRUMLR_ALLOW_ANONYMOUS_BOARD_CREATION"),
 					toml.TOML("allow-anonymous-board-creation", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "allows anonymous clients to create new boards",
+				Usage:    "allows anonymous clients to create new boards (deprecated: only used as initial value, manage in the admin UI)",
 				Required: false,
 				Value:    true,
 			},
@@ -219,7 +223,7 @@ func main() {
 					cli.EnvVar("SCRUMLR_ALLOW_ANONYMOUS_HISTORY"),
 					toml.TOML("allow-anonymous-history", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
 				),
-				Usage:    "allows anonymous clients to view their history",
+				Usage:    "allows anonymous clients to view their history (deprecated: only used as initial value, manage in the admin UI)",
 				Required: false,
 				Value:    false,
 			},
@@ -573,10 +577,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 	sessionService := initializer.InitializeSessionService(columnService, noteService)
 	sessionRequestService := initializer.InitializeSessionRequestService(sessionService)
 	userService := initializer.InitializeUserService(sessionService, noteService)
-	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService)
-
-	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
-	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
 
 	keyWithNewlines := strings.ReplaceAll(cli.String("key"), "\\n", "\n")
 	unsafeKeyWithNewlines := strings.ReplaceAll(cli.String("unsafe-key"), "\\n", "\n")
@@ -585,21 +585,25 @@ func run(ctx context.Context, cli *cli.Command) error {
 		return fmt.Errorf("unable to setup authentication: %w", err)
 	}
 
-	serverconfig := info.ServerConfig{
-		AnonymousLoginDisabled:        cli.Bool("disable-anonymous-login"),
-		AllowAnonymousCustomTemplates: cli.Bool("allow-anonymous-custom-templates"),
-		AllowAnonymousBoardCreation:   cli.Bool("allow-anonymous-board-creation"),
-		AllowAnonymousHistory:         cli.Bool("allow-anonymous-history"),
+	settingsService := initializer.InitializeInstanceSettingsService(info.NewLoginMethodChecker(authConfig))
+	if err := seedInstanceSettings(ctx, cli, settingsService); err != nil {
+		return err
 	}
+	instanceTemplateService := initializer.InitializeInstanceTemplateService()
 
-	infoService := initializer.InitializeInfoService(authConfig, feedbackService, serverconfig)
+	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, settingsService)
+
+	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
+	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
+
+	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService)
 
 	apiInitializer := serviceinitialize.NewApiInitializer(basePath)
 	healthApi := apiInitializer.InitializeHealthApi(healthService)
 	feedbackApi := apiInitializer.InitializeFeedbackApi(feedbackService)
 	infoApi := apiInitializer.InitializeInfoApi(infoService)
 	sessionApi := apiInitializer.InitializeSessionApi(sessionService)
-	userApi := apiInitializer.InitializeUserApi(userService, sessionService, serverconfig.AllowAnonymousBoardCreation, serverconfig.AllowAnonymousCustomTemplates)
+	userApi := apiInitializer.InitializeUserApi(userService, sessionService)
 	boardTemplateApi := apiInitializer.InitializeBoardTemplateApi(boardTemplateService)
 	columnTemplateApi := apiInitializer.InitializeColumnTemplateApi(columnTemplateService)
 
@@ -612,6 +616,9 @@ func run(ctx context.Context, cli *cli.Command) error {
 	swaggerRoutes := routesInitializer.InitializeSwaggerRoutes(basePath)
 	boardTemplateRoutes := routesInitializer.InitializeBoardTemplateRoutes(boardTemplateApi)
 	columnTemplateRoutes := routesInitializer.InitializeColumnTemplateRoutes(columnTemplateApi)
+	recommendedTemplateRoutes := boardtemplates.NewRecommendedTemplatesRouter(instanceTemplateService)
+	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService))
+	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService)
 
 	s := api.New(
 		basePath,
@@ -626,6 +633,10 @@ func run(ctx context.Context, cli *cli.Command) error {
 		swaggerRoutes,
 		boardTemplateRoutes,
 		columnTemplateRoutes,
+		recommendedTemplateRoutes,
+		adminSettingsRoutes,
+		adminTemplateRoutes,
+
 		boardService,
 		columnService,
 		votingService,
@@ -637,21 +648,56 @@ func run(ctx context.Context, cli *cli.Command) error {
 		boardReactionService,
 		eventListener,
 
+		settingsService,
+
 		logger.GetLogLevel() == zap.DebugLevel,
 		!cli.Bool("disable-check-origin"),
-		serverconfig.AnonymousLoginDisabled,
-		serverconfig.AllowAnonymousCustomTemplates,
-		serverconfig.AllowAnonymousBoardCreation,
-		serverconfig.AllowAnonymousHistory,
 		cli.Bool("auth-enable-experimental-file-system-store"),
 		cli.Bool("enable-swagger"),
 		cli.Int("join-rate-limit"),
 		cli.Int("template-rate-limit"),
+
+		api.WithLoginRedirectURIBase(loginRedirectURIBase(cli.String("auth-callback-host"), basePath)),
 	)
 
 	listen := fmt.Sprintf("%s:%d", cli.String("address"), cli.Int("port"))
 	logger.Get().Infow("starting server", "base-path", basePath, "listen", listen)
 	return http.ListenAndServe(listen, s)
+}
+
+// seedInstanceSettings stores the deprecated anonymous flags as initial instance settings and warns about explicitly
+// set flags that are ignored because the stored setting differs.
+func seedInstanceSettings(ctx context.Context, cli *cli.Command, seeder serviceinitialize.InstanceSettingsSeeder) error {
+	log := logger.FromContext(ctx)
+
+	flags := instancesettings.LegacyFlags{
+		DisableAnonymousLogin:         cli.Bool("disable-anonymous-login"),
+		AllowAnonymousBoardCreation:   cli.Bool("allow-anonymous-board-creation"),
+		AllowAnonymousCustomTemplates: cli.Bool("allow-anonymous-custom-templates"),
+		AllowAnonymousHistory:         cli.Bool("allow-anonymous-history"),
+	}
+
+	diverging, err := serviceinitialize.SeedInstanceSettings(ctx, seeder, flags, cli.IsSet)
+	if err != nil {
+		return err
+	}
+
+	for _, key := range diverging {
+		for flagName, flagKey := range instancesettings.LegacyFlagKeys {
+			if flagKey == key {
+				log.Warnw("deprecated flag is ignored because the instance setting was changed, manage it in the admin UI", "flag", flagName, "setting", key)
+			}
+		}
+	}
+	return nil
+}
+
+// loginRedirectURIBase is the start of the callback url of the login providers, followed by "<provider>/callback".
+func loginRedirectURIBase(callbackHost, basePath string) string {
+	if callbackHost == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s%s/login/", strings.TrimSuffix(callbackHost, "/"), strings.TrimSuffix(basePath, "/"))
 }
 
 func configureAuthProvider(ctx context.Context, cli *cli.Command, basePath string) (map[string]auth.AuthProviderConfiguration, error) {

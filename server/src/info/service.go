@@ -6,8 +6,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"scrumlr.io/server/auth"
-	"scrumlr.io/server/common"
 	"scrumlr.io/server/feedback"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
 )
 
@@ -17,20 +17,13 @@ type Service struct {
 	clock           timeprovider.TimeProvider
 	authService     auth.Auth
 	feedbackService feedback.FeedbackService
-	serverConfig    ServerConfig
+	settings        instancesettings.Reader
 }
 
-type ServerConfig struct {
-	AnonymousLoginDisabled        bool
-	AllowAnonymousCustomTemplates bool
-	AllowAnonymousBoardCreation   bool
-	AllowAnonymousHistory         bool
-}
-
-func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, serverConfig ServerConfig) InfoService {
+func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, settings instancesettings.Reader) InfoService {
 	service := new(Service)
 	service.clock = clock
-	service.serverConfig = serverConfig
+	service.settings = settings
 
 	service.authService = authService
 	service.feedbackService = feedbackService
@@ -42,17 +35,27 @@ func (service *Service) Get(ctx context.Context) *Info {
 	_, span := tracer.Start(ctx, "scrumlr.info.service.get")
 	defer span.End()
 
-	info := new(Info)
-	info.AnonymousLoginDisabled = service.serverConfig.AnonymousLoginDisabled
-	info.AllowAnonymousCustomTemplates = service.serverConfig.AllowAnonymousCustomTemplates
-	info.AllowAnonymousBoardCreation = service.serverConfig.AllowAnonymousBoardCreation
-	info.AllowAnonymousHistory = service.serverConfig.AllowAnonymousHistory
+	settings := service.settings.Current(ctx)
 
-	info.AuthProvider = make([]common.AccountType, 0, 6)
-	for _, provider := range []common.AccountType{common.Google, common.GitHub, common.Microsoft, common.AzureAd, common.Apple, common.TypeOIDC} {
-		if service.authService.Exists(provider) {
-			info.AuthProvider = append(info.AuthProvider, provider)
-		}
+	info := new(Info)
+	info.AnonymousLoginDisabled = !settings.AnonymousLoginEnabled
+	info.AllowAnonymousCustomTemplates = settings.AnonymousCustomTemplatesEnabled
+	info.AllowAnonymousBoardCreation = settings.AnonymousBoardCreationEnabled
+	info.AllowAnonymousHistory = settings.AnonymousHistoryEnabled
+	info.AllowAnonymousJoin = settings.AnonymousJoinEnabled
+	info.BoardDefaults = BoardDefaults{
+		AccessPolicy:          settings.BoardDefaultAccessPolicy,
+		ShowAuthors:           settings.BoardDefaultShowAuthors,
+		ShowNotesOfOtherUsers: settings.BoardDefaultShowNotesOfOtherUsers,
+		ShowNoteReactions:     settings.BoardDefaultShowNoteReactions,
+		AllowStacking:         settings.BoardDefaultAllowStacking,
+	}
+	info.AllowedAccessPolicies = append(make([]string, 0, len(settings.AllowedAccessPolicies)), settings.AllowedAccessPolicies...)
+
+	info.AuthProvider = ConfiguredProviders(service.authService)
+	info.LoginProviders = make([]LoginProvider, 0, len(info.AuthProvider))
+	for _, provider := range info.AuthProvider {
+		info.LoginProviders = append(info.LoginProviders, LoginProvider{ID: ProviderID(provider), Type: provider})
 	}
 
 	info.FeedbackEnabled = service.feedbackService.Enabled()

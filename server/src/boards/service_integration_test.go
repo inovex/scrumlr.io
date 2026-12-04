@@ -11,6 +11,7 @@ import (
 
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/encoder"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/role"
 	"scrumlr.io/server/sessionrequests"
 	"scrumlr.io/server/users"
@@ -114,7 +115,7 @@ func (suite *BoardServiceIntegrationTestSuite) SetupTest() {
 	sessionRequestService := sessionrequests.NewSessionRequestService(sessionRequestDatabase, broker, sessionService)
 	userDatabase := users.NewUserDatabase(db)
 	userService := users.NewUserService(userDatabase, broker, sessionService, noteService)
-	suite.service = NewBoardService(database, broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, clock, passwordEncoder)
+	suite.service = NewBoardService(database, broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, clock, passwordEncoder, newStaticSettings(instancesettings.Defaults()))
 }
 
 func (suite *BoardServiceIntegrationTestSuite) initTestData() {

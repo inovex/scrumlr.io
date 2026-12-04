@@ -1,6 +1,16 @@
 package boards
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
+
+// ErrAnonymousJoinDisabled is returned when an anonymous user without an existing session tries to join a board
+// while anonymous joining is disabled on this instance.
+var ErrAnonymousJoinDisabled = errors.New("anonymous users are not allowed to join boards")
+
+// ErrAccessPolicyNotAllowed is returned when a board should get an access policy that is not allowed on this instance.
+var ErrAccessPolicyNotAllowed = errors.New("access policy is not allowed on this instance")
 
 type BoardErrorCategory string
 

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // Key identifies a single instance setting. The value is used both in the admin API and as the database key.

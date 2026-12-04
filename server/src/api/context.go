@@ -211,7 +211,7 @@ func (s *Server) AnonymousLoginDisabledContext(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log := logger.FromRequest(r)
 
-		if s.anonymousLoginDisabled {
+		if !s.settings.Current(r.Context()).AnonymousLoginEnabled {
 			log.Errorw("not allowed to login anonymously")
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to login anonymously")))
 			return
@@ -240,7 +240,7 @@ func (s *Server) AnonymousBoardCreationContext(next http.Handler) http.Handler {
 			return
 		}
 
-		if user.AccountType == common.Anonymous && !s.allowAnonymousBoardCreation {
+		if user.AccountType == common.Anonymous && !s.settings.Current(r.Context()).AnonymousBoardCreationEnabled {
 			log.Errorw("anonymous board creation not allowed")
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to create boards anonymously")))
 			return
@@ -269,7 +269,7 @@ func (s *Server) AnonymousCustomTemplateCreationContext(next http.Handler) http.
 			return
 		}
 
-		if user.AccountType == common.Anonymous && !s.allowAnonymousCustomTemplates {
+		if user.AccountType == common.Anonymous && !s.settings.Current(r.Context()).AnonymousCustomTemplatesEnabled {
 			log.Errorw("anonymous custom template creation not allowed")
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to create custom templates anonymously")))
 			return

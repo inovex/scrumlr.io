@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
-	"github.com/google/uuid"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
+	"uuid"
 )
 
 // SettingsResponse is the body of GET and PUT /admin/settings.
