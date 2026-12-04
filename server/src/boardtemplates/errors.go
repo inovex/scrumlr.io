@@ -11,8 +11,9 @@ import (
 type BoardTemplateErrorCategory string
 
 const (
-	Internal BoardTemplateErrorCategory = "INTERNAL"
-	NotFound BoardTemplateErrorCategory = "NOT_FOUND"
+	Internal   BoardTemplateErrorCategory = "INTERNAL"
+	NotFound   BoardTemplateErrorCategory = "NOT_FOUND"
+	BadRequest BoardTemplateErrorCategory = "BAD_REQUEST"
 )
 
 type BoardTemplateError struct {

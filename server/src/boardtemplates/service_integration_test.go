@@ -60,10 +60,10 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) initTestData() {
 	}
 
 	suite.templates = map[string]BoardTemplate{
-		"Update": {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567101"), Creator: suite.users["Santa"].ID, Name: new("UpdateTemplate"), Description: new("This is a description"), Favourite: new(false)},
-		"Delete": {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567102"), Creator: suite.users["Santa"].ID, Name: new("DeleteTemplate"), Description: new("This is a description"), Favourite: new(true)},
-		"Read1":  {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567103"), Creator: suite.users["Stan"].ID, Name: new("Template1"), Description: new("This is a description"), Favourite: new(true)},
-		"Read2":  {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567104"), Creator: suite.users["Stan"].ID, Name: new("Template2"), Description: new("This is a description"), Favourite: new(true)},
+		"Update": {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567101"), Creator: new(suite.users["Santa"].ID), Name: new("UpdateTemplate"), Description: new("This is a description"), Favourite: new(false)},
+		"Delete": {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567102"), Creator: new(suite.users["Santa"].ID), Name: new("DeleteTemplate"), Description: new("This is a description"), Favourite: new(true)},
+		"Read1":  {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567103"), Creator: new(suite.users["Stan"].ID), Name: new("Template1"), Description: new("This is a description"), Favourite: new(true)},
+		"Read2":  {ID: uuid.MustParse("b1b2c3d4-e5f6-7890-abcd-ef1234567104"), Creator: new(suite.users["Stan"].ID), Name: new("Template2"), Description: new("This is a description"), Favourite: new(true)},
 	}
 }
 
@@ -85,7 +85,7 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Create() {
 	)
 
 	assert.Nil(t, err)
-	assert.Equal(t, userId, boardtemplate.Creator)
+	assert.Equal(t, &userId, boardtemplate.Creator)
 	assert.Equal(t, name, *boardtemplate.Name)
 	assert.Equal(t, description, *boardtemplate.Description)
 	assert.False(t, *boardtemplate.Favourite)
@@ -104,12 +104,12 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Update() {
 	description := "This description was updated"
 
 	boardtemplate, err := suite.service.Update(ctx,
-		BoardTemplateUpdateRequest{ID: id, Name: &name, Description: &description, Favourite: new(true)},
+		BoardTemplateUpdateRequest{ID: id, User: userId, Name: &name, Description: &description, Favourite: new(true)},
 	)
 
 	assert.Nil(t, err)
 	assert.Equal(t, id, boardtemplate.ID)
-	assert.Equal(t, userId, boardtemplate.Creator)
+	assert.Equal(t, &userId, boardtemplate.Creator)
 	assert.Equal(t, name, *boardtemplate.Name)
 	assert.Equal(t, description, *boardtemplate.Description)
 	assert.Equal(t, fixedTime, boardtemplate.ModifiedAt)
@@ -121,7 +121,7 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Delete() {
 
 	id := suite.templates["Delete"].ID
 
-	err := suite.service.Delete(ctx, id)
+	err := suite.service.Delete(ctx, id, suite.users["Santa"].ID)
 
 	assert.Nil(t, err)
 }
@@ -132,9 +132,9 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Delete_NotFound() {
 
 	id := uuid.New()
 
-	err := suite.service.Delete(ctx, id)
+	err := suite.service.Delete(ctx, id, suite.users["Santa"].ID)
 
-	assert.Nil(t, err)
+	assert.Equal(t, common.NotFoundError, MapBoardTemplateError(err))
 }
 
 func (suite *BoardTemplateServiceIntegrationTestSuite) Test_GetAll() {
@@ -151,14 +151,14 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_GetAll() {
 	firstTemplate := checkBoardTemplateInList(boardTemplates, suite.templates["Read1"].ID)
 	assert.NotNil(t, firstTemplate)
 	assert.Equal(t, suite.templates["Read1"].ID, firstTemplate.Template.ID)
-	assert.Equal(t, userId, firstTemplate.Template.Creator)
+	assert.Equal(t, &userId, firstTemplate.Template.Creator)
 	assert.Equal(t, suite.templates["Read1"].Name, firstTemplate.Template.Name)
 	assert.Equal(t, suite.templates["Read1"].Description, firstTemplate.Template.Description)
 
 	secondTemplate := checkBoardTemplateInList(boardTemplates, suite.templates["Read2"].ID)
 	assert.NotNil(t, secondTemplate)
 	assert.Equal(t, suite.templates["Read2"].ID, secondTemplate.Template.ID)
-	assert.Equal(t, userId, secondTemplate.Template.Creator)
+	assert.Equal(t, &userId, secondTemplate.Template.Creator)
 	assert.Equal(t, suite.templates["Read2"].Name, secondTemplate.Template.Name)
 	assert.Equal(t, suite.templates["Read2"].Description, secondTemplate.Template.Description)
 }
@@ -184,7 +184,7 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Get() {
 	description := suite.templates["Read1"].Description
 	favourite := suite.templates["Read1"].Favourite
 
-	boardTemplate, err := suite.service.Get(ctx, id)
+	boardTemplate, err := suite.service.Get(ctx, id, suite.users["Stan"].ID)
 
 	assert.Nil(t, err)
 	assert.Equal(t, id, boardTemplate.ID)
@@ -199,7 +199,7 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) Test_Get_NotFound() {
 
 	id := uuid.New()
 
-	boardTemplate, err := suite.service.Get(ctx, id)
+	boardTemplate, err := suite.service.Get(ctx, id, suite.users["Stan"].ID)
 
 	assert.Nil(t, boardTemplate)
 	assert.NotNil(t, err)
@@ -216,7 +216,7 @@ func (suite *BoardTemplateServiceIntegrationTestSuite) seedBoardTemplatesTestDat
 	}
 
 	for _, template := range suite.templates {
-		if err := testDbTemplates.InsertBoardTemplate(db, template.ID, template.Creator, *template.Name, *template.Description, *template.Favourite); err != nil {
+		if err := testDbTemplates.InsertBoardTemplate(db, template.ID, *template.Creator, *template.Name, *template.Description, *template.Favourite); err != nil {
 			log.Fatalf("Failed to insert board template: %s", err)
 		}
 	}

@@ -20,6 +20,9 @@ type BoardTemplateDatabase interface {
 	GetAll(ctx context.Context, user uuid.UUID) ([]DatabaseBoardTemplateFull, error)
 	Update(ctx context.Context, board DatabaseBoardTemplateUpdate) (DatabaseBoardTemplate, error)
 	Delete(ctx context.Context, templateId uuid.UUID) error
+	GetInstanceTemplates(ctx context.Context) ([]DatabaseBoardTemplateFull, error)
+	CreateInstanceTemplate(ctx context.Context, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)
+	ReplaceInstanceTemplate(ctx context.Context, id uuid.UUID, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)
 }
 
 type Service struct {
@@ -76,7 +79,7 @@ func (service *Service) Create(ctx context.Context, body CreateBoardTemplateRequ
 	return new(BoardTemplate).From(b), nil
 }
 
-func (service *Service) Get(ctx context.Context, id uuid.UUID) (*BoardTemplate, error) {
+func (service *Service) Get(ctx context.Context, id uuid.UUID, _ uuid.UUID) (*BoardTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.board_templates.service.get")
 	defer span.End()
@@ -152,7 +155,7 @@ func (service *Service) Update(ctx context.Context, body BoardTemplateUpdateRequ
 	return new(BoardTemplate).From(updatedTemplate), err
 }
 
-func (service *Service) Delete(ctx context.Context, templateId uuid.UUID) error {
+func (service *Service) Delete(ctx context.Context, templateId uuid.UUID, _ uuid.UUID) error {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.board_templates.service.delete")
 	defer span.End()

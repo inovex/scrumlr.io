@@ -2,6 +2,7 @@ package boardtemplates
 
 import (
 	"context"
+	"errors"
 
 	"uuid"
 
@@ -115,4 +116,16 @@ func (db *DB) Delete(ctx context.Context, templateId uuid.UUID) error {
 		Exec(common.ContextWithValues(ctx, "Database", db, identifiers.BoardTemplateIdentifier, templateId))
 
 	return err
+}
+
+func (db *DB) GetInstanceTemplates(_ context.Context) ([]DatabaseBoardTemplateFull, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (db *DB) CreateInstanceTemplate(_ context.Context, _ DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error) {
+	return DatabaseBoardTemplateFull{}, errors.New("not implemented")
+}
+
+func (db *DB) ReplaceInstanceTemplate(_ context.Context, _ uuid.UUID, _ DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error) {
+	return DatabaseBoardTemplateFull{}, errors.New("not implemented")
 }

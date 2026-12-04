@@ -15,10 +15,10 @@ import (
 
 type BoardTemplateService interface {
 	Create(ctx context.Context, body CreateBoardTemplateRequest) (*BoardTemplate, error)
-	Get(ctx context.Context, id uuid.UUID) (*BoardTemplate, error)
+	Get(ctx context.Context, id, user uuid.UUID) (*BoardTemplate, error)
 	GetAll(ctx context.Context, user uuid.UUID) ([]*BoardTemplateFull, error)
 	Update(ctx context.Context, body BoardTemplateUpdateRequest) (*BoardTemplate, error)
-	Delete(ctx context.Context, id uuid.UUID) error
+	Delete(ctx context.Context, id, user uuid.UUID) error
 }
 
 type API struct {
@@ -94,7 +94,7 @@ func (api *API) GetBoardTemplate(w http.ResponseWriter, r *http.Request) {
 	log := logger.FromContext(ctx)
 
 	templateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
-	template, err := api.service.Get(ctx, templateId)
+	template, err := api.service.Get(ctx, templateId, uuid.Nil())
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get board template"))
 		log.Errorw("unable to get board template", err)
@@ -200,7 +200,7 @@ func (api *API) DeleteBoardTemplate(w http.ResponseWriter, r *http.Request) {
 
 	templateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 
-	err := api.service.Delete(ctx, templateId)
+	err := api.service.Delete(ctx, templateId, uuid.Nil())
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete board template"))
 		log.Errorw("Unable to delete board template", "err", err)

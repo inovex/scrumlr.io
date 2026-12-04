@@ -63,7 +63,9 @@ func (_mock *MockBoardTemplateDatabase) Create(ctx context.Context, board Databa
 	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseBoardTemplateInsert) DatabaseBoardTemplate); ok {
 		r0 = returnFunc(ctx, board)
 	} else {
-		r0 = ret.Get(0).(DatabaseBoardTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseBoardTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseBoardTemplateInsert) error); ok {
 		r1 = returnFunc(ctx, board)
@@ -109,6 +111,74 @@ func (_c *MockBoardTemplateDatabase_Create_Call) Return(databaseBoardTemplate Da
 }
 
 func (_c *MockBoardTemplateDatabase_Create_Call) RunAndReturn(run func(ctx context.Context, board DatabaseBoardTemplateInsert) (DatabaseBoardTemplate, error)) *MockBoardTemplateDatabase_Create_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateInstanceTemplate provides a mock function for the type MockBoardTemplateDatabase
+func (_mock *MockBoardTemplateDatabase) CreateInstanceTemplate(ctx context.Context, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error) {
+	ret := _mock.Called(ctx, template)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateInstanceTemplate")
+	}
+
+	var r0 DatabaseBoardTemplateFull
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)); ok {
+		return returnFunc(ctx, template)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseInstanceTemplate) DatabaseBoardTemplateFull); ok {
+		r0 = returnFunc(ctx, template)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseBoardTemplateFull)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseInstanceTemplate) error); ok {
+		r1 = returnFunc(ctx, template)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBoardTemplateDatabase_CreateInstanceTemplate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateInstanceTemplate'
+type MockBoardTemplateDatabase_CreateInstanceTemplate_Call struct {
+	*mock.Call
+}
+
+// CreateInstanceTemplate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - template DatabaseInstanceTemplate
+func (_e *MockBoardTemplateDatabase_Expecter) CreateInstanceTemplate(ctx any, template any) *MockBoardTemplateDatabase_CreateInstanceTemplate_Call {
+	return &MockBoardTemplateDatabase_CreateInstanceTemplate_Call{Call: _e.mock.On("CreateInstanceTemplate", ctx, template)}
+}
+
+func (_c *MockBoardTemplateDatabase_CreateInstanceTemplate_Call) Run(run func(ctx context.Context, template DatabaseInstanceTemplate)) *MockBoardTemplateDatabase_CreateInstanceTemplate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 DatabaseInstanceTemplate
+		if args[1] != nil {
+			arg1 = args[1].(DatabaseInstanceTemplate)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_CreateInstanceTemplate_Call) Return(databaseBoardTemplateFull DatabaseBoardTemplateFull, err error) *MockBoardTemplateDatabase_CreateInstanceTemplate_Call {
+	_c.Call.Return(databaseBoardTemplateFull, err)
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_CreateInstanceTemplate_Call) RunAndReturn(run func(ctx context.Context, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)) *MockBoardTemplateDatabase_CreateInstanceTemplate_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -186,7 +256,9 @@ func (_mock *MockBoardTemplateDatabase) Get(ctx context.Context, id uuid.UUID) (
 	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) DatabaseBoardTemplate); ok {
 		r0 = returnFunc(ctx, id)
 	} else {
-		r0 = ret.Get(0).(DatabaseBoardTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseBoardTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
 		r1 = returnFunc(ctx, id)
@@ -304,6 +376,142 @@ func (_c *MockBoardTemplateDatabase_GetAll_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// GetInstanceTemplates provides a mock function for the type MockBoardTemplateDatabase
+func (_mock *MockBoardTemplateDatabase) GetInstanceTemplates(ctx context.Context) ([]DatabaseBoardTemplateFull, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetInstanceTemplates")
+	}
+
+	var r0 []DatabaseBoardTemplateFull
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]DatabaseBoardTemplateFull, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []DatabaseBoardTemplateFull); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]DatabaseBoardTemplateFull)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBoardTemplateDatabase_GetInstanceTemplates_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetInstanceTemplates'
+type MockBoardTemplateDatabase_GetInstanceTemplates_Call struct {
+	*mock.Call
+}
+
+// GetInstanceTemplates is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockBoardTemplateDatabase_Expecter) GetInstanceTemplates(ctx any) *MockBoardTemplateDatabase_GetInstanceTemplates_Call {
+	return &MockBoardTemplateDatabase_GetInstanceTemplates_Call{Call: _e.mock.On("GetInstanceTemplates", ctx)}
+}
+
+func (_c *MockBoardTemplateDatabase_GetInstanceTemplates_Call) Run(run func(ctx context.Context)) *MockBoardTemplateDatabase_GetInstanceTemplates_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_GetInstanceTemplates_Call) Return(databaseBoardTemplateFulls []DatabaseBoardTemplateFull, err error) *MockBoardTemplateDatabase_GetInstanceTemplates_Call {
+	_c.Call.Return(databaseBoardTemplateFulls, err)
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_GetInstanceTemplates_Call) RunAndReturn(run func(ctx context.Context) ([]DatabaseBoardTemplateFull, error)) *MockBoardTemplateDatabase_GetInstanceTemplates_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReplaceInstanceTemplate provides a mock function for the type MockBoardTemplateDatabase
+func (_mock *MockBoardTemplateDatabase) ReplaceInstanceTemplate(ctx context.Context, id uuid.UUID, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error) {
+	ret := _mock.Called(ctx, id, template)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReplaceInstanceTemplate")
+	}
+
+	var r0 DatabaseBoardTemplateFull
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)); ok {
+		return returnFunc(ctx, id, template)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, DatabaseInstanceTemplate) DatabaseBoardTemplateFull); ok {
+		r0 = returnFunc(ctx, id, template)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseBoardTemplateFull)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, DatabaseInstanceTemplate) error); ok {
+		r1 = returnFunc(ctx, id, template)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplaceInstanceTemplate'
+type MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call struct {
+	*mock.Call
+}
+
+// ReplaceInstanceTemplate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - template DatabaseInstanceTemplate
+func (_e *MockBoardTemplateDatabase_Expecter) ReplaceInstanceTemplate(ctx any, id any, template any) *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call {
+	return &MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call{Call: _e.mock.On("ReplaceInstanceTemplate", ctx, id, template)}
+}
+
+func (_c *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call) Run(run func(ctx context.Context, id uuid.UUID, template DatabaseInstanceTemplate)) *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 DatabaseInstanceTemplate
+		if args[2] != nil {
+			arg2 = args[2].(DatabaseInstanceTemplate)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call) Return(databaseBoardTemplateFull DatabaseBoardTemplateFull, err error) *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call {
+	_c.Call.Return(databaseBoardTemplateFull, err)
+	return _c
+}
+
+func (_c *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, template DatabaseInstanceTemplate) (DatabaseBoardTemplateFull, error)) *MockBoardTemplateDatabase_ReplaceInstanceTemplate_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Update provides a mock function for the type MockBoardTemplateDatabase
 func (_mock *MockBoardTemplateDatabase) Update(ctx context.Context, board DatabaseBoardTemplateUpdate) (DatabaseBoardTemplate, error) {
 	ret := _mock.Called(ctx, board)
@@ -320,7 +528,9 @@ func (_mock *MockBoardTemplateDatabase) Update(ctx context.Context, board Databa
 	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseBoardTemplateUpdate) DatabaseBoardTemplate); ok {
 		r0 = returnFunc(ctx, board)
 	} else {
-		r0 = ret.Get(0).(DatabaseBoardTemplate)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(DatabaseBoardTemplate)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseBoardTemplateUpdate) error); ok {
 		r1 = returnFunc(ctx, board)

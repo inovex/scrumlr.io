@@ -16,10 +16,10 @@ import (
 
 type ColumnTemplateService interface {
 	Create(ctx context.Context, body ColumnTemplateRequest) (*ColumnTemplate, error)
-	Get(ctx context.Context, boardID, columnID uuid.UUID) (*ColumnTemplate, error)
-	GetAll(ctx context.Context, board uuid.UUID) ([]*ColumnTemplate, error)
+	Get(ctx context.Context, boardID, columnID, user uuid.UUID) (*ColumnTemplate, error)
+	GetAll(ctx context.Context, board, user uuid.UUID) ([]*ColumnTemplate, error)
 	Update(ctx context.Context, body ColumnTemplateUpdateRequest) (*ColumnTemplate, error)
-	Delete(ctx context.Context, board, column uuid.UUID) error
+	Delete(ctx context.Context, board, column, user uuid.UUID) error
 }
 
 type API struct {
@@ -99,7 +99,7 @@ func (api *API) GetColumnTemplate(w http.ResponseWriter, r *http.Request) {
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 	columnTemplateId := ctx.Value(identifiers.ColumnTemplateIdentifier).(uuid.UUID)
 
-	columTemplate, err := api.service.Get(ctx, boardTemplateId, columnTemplateId)
+	columTemplate, err := api.service.Get(ctx, boardTemplateId, columnTemplateId, uuid.Nil())
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get column template"))
 		log.Errorw("Unable to get column template", "err", err)
@@ -132,7 +132,7 @@ func (api *API) GetColumnTemplates(w http.ResponseWriter, r *http.Request) {
 
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 
-	columTemplates, err := api.service.GetAll(ctx, boardTemplateId)
+	columTemplates, err := api.service.GetAll(ctx, boardTemplateId, uuid.Nil())
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get column templates"))
 		log.Errorw("Unable to get column templates", "err", err)
@@ -213,7 +213,7 @@ func (api *API) DeleteColumnTemplate(w http.ResponseWriter, r *http.Request) {
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 	columnTemplateId := ctx.Value(identifiers.ColumnTemplateIdentifier).(uuid.UUID)
 
-	err := api.service.Delete(ctx, boardTemplateId, columnTemplateId)
+	err := api.service.Delete(ctx, boardTemplateId, columnTemplateId, uuid.Nil())
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete column template"))
 		log.Errorw("Unable to delete column template", "err", err)

@@ -2,6 +2,7 @@ package columntemplates
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"uuid"
@@ -141,4 +142,8 @@ func (db *DB) Delete(ctx context.Context, board, column uuid.UUID) error {
 		Exec(common.ContextWithValues(ctx, "Database", db, identifiers.BoardTemplateIdentifier, board, identifiers.ColumnTemplateIdentifier, column, "Result", &columns), &columns)
 
 	return err
+}
+
+func (db *DB) GetBoardTemplateCreator(_ context.Context, _ uuid.UUID) (*uuid.UUID, error) {
+	return nil, errors.New("not implemented")
 }

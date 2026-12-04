@@ -32,7 +32,7 @@ func TestApiCreateBoardTemplate(t *testing.T) {
 	expectedBody.Creator = creator
 	template := &BoardTemplate{
 		ID:          uuid.New(),
-		Creator:     uuid.New(),
+		Creator:     new(uuid.New()),
 		Name:        new("Test template"),
 		Description: new("A template for testing"),
 		Favourite:   new(false),
@@ -94,18 +94,19 @@ func TestApiCreateBoardTemplate_ServiceError(t *testing.T) {
 func TestApiGetBoardTemplate(t *testing.T) {
 	template := &BoardTemplate{
 		ID:          uuid.New(),
-		Creator:     uuid.New(),
+		Creator:     new(uuid.New()),
 		Name:        new("Test template"),
 		Description: new("A template for testing"),
 		Favourite:   new(false),
 	}
 	service := NewMockBoardTemplateService(t)
-	service.EXPECT().Get(mock.Anything, template.ID).Return(template, nil)
+	service.EXPECT().Get(mock.Anything, template.ID, *template.Creator).Return(template, nil)
 	api := NewBoardTemplateApi(service)
 
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodGet, "/"+template.ID.String(), nil)
 	request.AddToContext(identifiers.BoardTemplateIdentifier, template.ID)
+	request.AddToContext(identifiers.UserIdentifier, *template.Creator)
 
 	api.GetBoardTemplate(response, request.Request())
 
@@ -117,13 +118,15 @@ func TestApiGetBoardTemplate(t *testing.T) {
 
 func TestApiGetBoardTemplate_ServiceError(t *testing.T) {
 	templateID := uuid.New()
+	userID := uuid.New()
 	service := NewMockBoardTemplateService(t)
-	service.EXPECT().Get(mock.Anything, templateID).Return(nil, errors.New("service failure"))
+	service.EXPECT().Get(mock.Anything, templateID, userID).Return(nil, errors.New("service failure"))
 	api := NewBoardTemplateApi(service)
 
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodGet, "/"+templateID.String(), nil)
 	request.AddToContext(identifiers.BoardTemplateIdentifier, templateID)
+	request.AddToContext(identifiers.UserIdentifier, userID)
 
 	api.GetBoardTemplate(response, request.Request())
 
@@ -134,7 +137,7 @@ func TestApiGetBoardTemplates(t *testing.T) {
 	userID := uuid.New()
 	templates := []*BoardTemplateFull{{Template: &BoardTemplate{
 		ID:          uuid.New(),
-		Creator:     uuid.New(),
+		Creator:     new(uuid.New()),
 		Name:        new("Test template"),
 		Description: new("A template for testing"),
 		Favourite:   new(false),
@@ -174,7 +177,7 @@ func TestApiGetBoardTemplates_ServiceError(t *testing.T) {
 func TestApiUpdateBoardTemplate(t *testing.T) {
 	template := &BoardTemplate{
 		ID:          uuid.New(),
-		Creator:     uuid.New(),
+		Creator:     new(uuid.New()),
 		Name:        new("Test template"),
 		Description: new("A template for testing"),
 		Favourite:   new(false),
@@ -186,6 +189,7 @@ func TestApiUpdateBoardTemplate(t *testing.T) {
 	}
 	expectedBody := body
 	expectedBody.ID = template.ID
+	expectedBody.User = *template.Creator
 
 	service := NewMockBoardTemplateService(t)
 	service.EXPECT().Update(mock.Anything, expectedBody).Return(template, nil)
@@ -196,6 +200,7 @@ func TestApiUpdateBoardTemplate(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodPut, "/"+template.ID.String(), bytes.NewReader(bodyBytes))
 	request.AddToContext(identifiers.BoardTemplateIdentifier, template.ID)
+	request.AddToContext(identifiers.UserIdentifier, *template.Creator)
 
 	api.UpdateBoardTemplate(response, request.Request())
 
@@ -213,6 +218,7 @@ func TestApiUpdateBoardTemplate_BadRequest(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodPut, "/"+templateID.String(), bytes.NewBufferString("{invalid"))
 	request.AddToContext(identifiers.BoardTemplateIdentifier, templateID)
+	request.AddToContext(identifiers.UserIdentifier, uuid.New())
 
 	api.UpdateBoardTemplate(response, request.Request())
 
@@ -221,8 +227,9 @@ func TestApiUpdateBoardTemplate_BadRequest(t *testing.T) {
 
 func TestApiUpdateBoardTemplate_ServiceError(t *testing.T) {
 	templateID := uuid.New()
+	userID := uuid.New()
 	service := NewMockBoardTemplateService(t)
-	service.EXPECT().Update(mock.Anything, BoardTemplateUpdateRequest{ID: templateID}).Return(nil, errors.New("service failure"))
+	service.EXPECT().Update(mock.Anything, BoardTemplateUpdateRequest{ID: templateID, User: userID}).Return(nil, errors.New("service failure"))
 	api := NewBoardTemplateApi(service)
 
 	bodyBytes, err := json.Marshal(BoardTemplateUpdateRequest{})
@@ -230,6 +237,7 @@ func TestApiUpdateBoardTemplate_ServiceError(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodPut, "/"+templateID.String(), bytes.NewReader(bodyBytes))
 	request.AddToContext(identifiers.BoardTemplateIdentifier, templateID)
+	request.AddToContext(identifiers.UserIdentifier, userID)
 
 	api.UpdateBoardTemplate(response, request.Request())
 
@@ -238,13 +246,15 @@ func TestApiUpdateBoardTemplate_ServiceError(t *testing.T) {
 
 func TestApiDeleteBoardTemplate(t *testing.T) {
 	templateID := uuid.New()
+	userID := uuid.New()
 	service := NewMockBoardTemplateService(t)
-	service.EXPECT().Delete(mock.Anything, templateID).Return(nil)
+	service.EXPECT().Delete(mock.Anything, templateID, userID).Return(nil)
 	api := NewBoardTemplateApi(service)
 
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodDelete, "/"+templateID.String(), nil)
 	request.AddToContext(identifiers.BoardTemplateIdentifier, templateID)
+	request.AddToContext(identifiers.UserIdentifier, userID)
 
 	api.DeleteBoardTemplate(response, request.Request())
 
@@ -253,13 +263,15 @@ func TestApiDeleteBoardTemplate(t *testing.T) {
 
 func TestApiDeleteBoardTemplate_ServiceError(t *testing.T) {
 	templateID := uuid.New()
+	userID := uuid.New()
 	service := NewMockBoardTemplateService(t)
-	service.EXPECT().Delete(mock.Anything, templateID).Return(errors.New("service failure"))
+	service.EXPECT().Delete(mock.Anything, templateID, userID).Return(errors.New("service failure"))
 	api := NewBoardTemplateApi(service)
 
 	response := httptest.NewRecorder()
 	request := technical_helper.NewTestRequestBuilder(http.MethodDelete, "/"+templateID.String(), nil)
 	request.AddToContext(identifiers.BoardTemplateIdentifier, templateID)
+	request.AddToContext(identifiers.UserIdentifier, userID)
 
 	api.DeleteBoardTemplate(response, request.Request())
 

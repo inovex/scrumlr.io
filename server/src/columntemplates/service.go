@@ -19,6 +19,9 @@ type ColumnTemplateDatabase interface {
 	Update(ctx context.Context, column DatabaseColumnTemplateUpdate) (DatabaseColumnTemplate, error)
 	Delete(ctx context.Context, board, column uuid.UUID) error
 	GetIndex(ctx context.Context, board uuid.UUID) (int, error)
+	// GetBoardTemplateCreator returns the creator of the board template, nil for an instance template,
+	// and sql.ErrNoRows if the board template does not exist.
+	GetBoardTemplateCreator(ctx context.Context, board uuid.UUID) (*uuid.UUID, error)
 }
 
 type Service struct {
@@ -76,7 +79,7 @@ func (service *Service) Create(ctx context.Context, body ColumnTemplateRequest) 
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate uuid.UUID) (*ColumnTemplate, error) {
+func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate, _ uuid.UUID) (*ColumnTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.get")
 	defer span.End()
@@ -101,7 +104,7 @@ func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate u
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) GetAll(ctx context.Context, boardTemplate uuid.UUID) ([]*ColumnTemplate, error) {
+func (service *Service) GetAll(ctx context.Context, boardTemplate, _ uuid.UUID) ([]*ColumnTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.get.all")
 	defer span.End()
@@ -155,7 +158,7 @@ func (service *Service) Update(ctx context.Context, body ColumnTemplateUpdateReq
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) Delete(ctx context.Context, board, column uuid.UUID) error {
+func (service *Service) Delete(ctx context.Context, board, column, _ uuid.UUID) error {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.delete")
 	defer span.End()

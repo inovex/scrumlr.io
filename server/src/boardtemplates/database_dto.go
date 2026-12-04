@@ -12,7 +12,7 @@ import (
 type DatabaseBoardTemplate struct {
 	bun.BaseModel `bun:"table:board_templates"`
 	ID            uuid.UUID
-	Creator       uuid.UUID
+	Creator       *uuid.UUID
 	Name          *string
 	Description   *string
 	Favourite     *bool
@@ -41,4 +41,11 @@ type DatabaseBoardTemplateUpdate struct {
 	Description   *string
 	Favourite     *bool
 	ModifiedAt    time.Time
+}
+
+// DatabaseInstanceTemplate is the complete content of an instance template (no creator), written atomically with its columns.
+type DatabaseInstanceTemplate struct {
+	Name        string
+	Description string
+	Columns     []columntemplates.DatabaseColumnTemplateInsert
 }
