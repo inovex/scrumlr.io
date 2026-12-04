@@ -28,6 +28,13 @@ type UserService interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
 	SetKeyMigration(ctx context.Context, id uuid.UUID) (*User, error)
+
+	// SetInstanceRole sets the instance role of an existing user. Anonymous users cannot become admins.
+	SetInstanceRole(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error)
+	// ListAdmins returns all non-anonymous users with the admin instance role.
+	ListAdmins(ctx context.Context) ([]*User, error)
+	// IsInstanceAdmin reports whether the user is an instance admin. Anonymous users never are.
+	IsInstanceAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 type API struct {
@@ -54,7 +61,7 @@ func NewUserApi(service UserService, sessionService sessions.SessionService, all
 //	@Accept			json
 //	@Param			Cookie	header	string	true	"jwt token to authenticate"
 //	@Produce		json
-//	@Success		200	{object}	User
+//	@Success		200	{object}	CurrentUser
 //	@Failure		400	{object}	common.APIError
 //	@Failure		403	{object}	common.APIError
 //	@Failure		404	{object}	common.APIError
@@ -74,7 +81,7 @@ func (api *API) GetUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	render.Status(r, http.StatusOK)
-	render.Respond(w, r, user)
+	render.Respond(w, r, NewCurrentUser(user))
 }
 
 // Get a user by id

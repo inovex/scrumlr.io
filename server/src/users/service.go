@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/sessions"
@@ -40,6 +43,9 @@ type UserDatabase interface {
 	IsUserAnonymous(ctx context.Context, id uuid.UUID) (bool, error)
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
 	SetKeyMigration(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
+
+	SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error)
+	GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error)
 }
 
 type Service struct {
@@ -272,6 +278,102 @@ func (service *Service) SetKeyMigration(ctx context.Context, id uuid.UUID) (*Use
 	}
 
 	return new(User).From(user), nil
+}
+
+func (service *Service) SetInstanceRole(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.set_instance_role")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("scrumlr.users.service.set_instance_role.id", userID.String()),
+		attribute.String("scrumlr.users.service.set_instance_role.role", string(role)),
+	)
+
+	if !role.IsValid() {
+		err := fmt.Errorf("unsupported instance role %q", role)
+		otel.RecordErrorSpan(span, err, new("invalid instance role"))
+		return nil, CreateUserError(BadRequest, "invalid instance role", err)
+	}
+
+	user, err := service.database.GetUser(ctx, userID)
+	if err != nil {
+		return nil, service.lookupError(span, log, userID, err)
+	}
+
+	if role == InstanceRoleAdmin && user.AccountType == common.Anonymous {
+		otel.RecordErrorSpan(span, ErrAnonymousInstanceAdmin, new("anonymous user cannot be instance admin"))
+		return nil, CreateUserError(BadRequest, ErrAnonymousInstanceAdmin.Error(), ErrAnonymousInstanceAdmin)
+	}
+
+	updated, err := service.database.SetInstanceRole(ctx, userID, role)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			otel.RecordErrorSpan(span, err, new(userNotFoundMessage))
+			return nil, CreateUserError(NotFound, userNotFoundMessage, err)
+		}
+
+		otel.RecordErrorSpan(span, err, new("failed to set instance role"))
+		log.Errorw("unable to set instance role", "user", userID, "role", role, "err", err)
+		return nil, CreateUserError(Internal, "failed to set instance role", err)
+	}
+
+	return new(User).From(updated), nil
+}
+
+func (service *Service) ListAdmins(ctx context.Context) ([]*User, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.list_admins")
+	defer span.End()
+
+	dbUsers, err := service.database.GetUsersByInstanceRole(ctx, InstanceRoleAdmin)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to list admins"))
+		log.Errorw("unable to list instance admins", "err", err)
+		return nil, CreateUserError(Internal, "failed to list admins", err)
+	}
+
+	admins := make([]*User, 0, len(dbUsers))
+	for _, user := range dbUsers {
+		if isInstanceAdmin(user) {
+			admins = append(admins, new(User).From(user))
+		}
+	}
+
+	return admins, nil
+}
+
+func (service *Service) IsInstanceAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.is_instance_admin")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("scrumlr.users.service.is_instance_admin.id", userID.String()),
+	)
+
+	user, err := service.database.GetUser(ctx, userID)
+	if err != nil {
+		return false, service.lookupError(span, log, userID, err)
+	}
+
+	return isInstanceAdmin(user), nil
+}
+
+// isInstanceAdmin is the single admin rule: an admin role on a non-anonymous account.
+func isInstanceAdmin(user DatabaseUser) bool {
+	return user.InstanceRole == InstanceRoleAdmin && user.AccountType != common.Anonymous
+}
+
+func (service *Service) lookupError(span trace.Span, log *zap.SugaredLogger, userID uuid.UUID, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		otel.RecordErrorSpan(span, err, new(userNotFoundMessage))
+		return CreateUserError(NotFound, userNotFoundMessage, err)
+	}
+
+	otel.RecordErrorSpan(span, err, new("failed to get user"))
+	log.Errorw("unable to get user", "user", userID, "err", err)
+	return CreateUserError(Internal, "failed to get user", err)
 }
 
 func (service *Service) updatedUser(ctx context.Context, user DatabaseUser) {

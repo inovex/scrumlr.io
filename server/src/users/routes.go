@@ -15,9 +15,6 @@ type UsersApi interface {
 	Delete(w http.ResponseWriter, r *http.Request)
 
 	IsAccountOwner(next http.Handler) http.Handler
-	BoardAuthenticatedContext(next http.Handler) http.Handler
-	AnonymousBoardCreationContext(next http.Handler) http.Handler
-	AnonymousCustomTemplateCreationContext(next http.Handler) http.Handler
 }
 
 type Router struct {

@@ -1103,3 +1103,143 @@ func (_c *MockUserDatabase_UpdateUser_Call) RunAndReturn(run func(ctx context.Co
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetInstanceRole provides a mock function for the type MockUserDatabase
+func (_mock *MockUserDatabase) SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error) {
+	ret := _mock.Called(ctx, id, role)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetInstanceRole")
+	}
+
+	var r0 DatabaseUser
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, InstanceRole) (DatabaseUser, error)); ok {
+		return returnFunc(ctx, id, role)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, InstanceRole) DatabaseUser); ok {
+		r0 = returnFunc(ctx, id, role)
+	} else {
+		r0 = ret.Get(0).(DatabaseUser)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, InstanceRole) error); ok {
+		r1 = returnFunc(ctx, id, role)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserDatabase_SetInstanceRole_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetInstanceRole'
+type MockUserDatabase_SetInstanceRole_Call struct {
+	*mock.Call
+}
+
+// SetInstanceRole is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - role InstanceRole
+func (_e *MockUserDatabase_Expecter) SetInstanceRole(ctx any, id any, role any) *MockUserDatabase_SetInstanceRole_Call {
+	return &MockUserDatabase_SetInstanceRole_Call{Call: _e.mock.On("SetInstanceRole", ctx, id, role)}
+}
+
+func (_c *MockUserDatabase_SetInstanceRole_Call) Run(run func(ctx context.Context, id uuid.UUID, role InstanceRole)) *MockUserDatabase_SetInstanceRole_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 InstanceRole
+		if args[2] != nil {
+			arg2 = args[2].(InstanceRole)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserDatabase_SetInstanceRole_Call) Return(databaseUser DatabaseUser, err error) *MockUserDatabase_SetInstanceRole_Call {
+	_c.Call.Return(databaseUser, err)
+	return _c
+}
+
+func (_c *MockUserDatabase_SetInstanceRole_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error)) *MockUserDatabase_SetInstanceRole_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetUsersByInstanceRole provides a mock function for the type MockUserDatabase
+func (_mock *MockUserDatabase) GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error) {
+	ret := _mock.Called(ctx, role)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetUsersByInstanceRole")
+	}
+
+	var r0 []DatabaseUser
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, InstanceRole) ([]DatabaseUser, error)); ok {
+		return returnFunc(ctx, role)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, InstanceRole) []DatabaseUser); ok {
+		r0 = returnFunc(ctx, role)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]DatabaseUser)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, InstanceRole) error); ok {
+		r1 = returnFunc(ctx, role)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserDatabase_GetUsersByInstanceRole_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUsersByInstanceRole'
+type MockUserDatabase_GetUsersByInstanceRole_Call struct {
+	*mock.Call
+}
+
+// GetUsersByInstanceRole is a helper method to define mock.On call
+//   - ctx context.Context
+//   - role InstanceRole
+func (_e *MockUserDatabase_Expecter) GetUsersByInstanceRole(ctx any, role any) *MockUserDatabase_GetUsersByInstanceRole_Call {
+	return &MockUserDatabase_GetUsersByInstanceRole_Call{Call: _e.mock.On("GetUsersByInstanceRole", ctx, role)}
+}
+
+func (_c *MockUserDatabase_GetUsersByInstanceRole_Call) Run(run func(ctx context.Context, role InstanceRole)) *MockUserDatabase_GetUsersByInstanceRole_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 InstanceRole
+		if args[1] != nil {
+			arg1 = args[1].(InstanceRole)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserDatabase_GetUsersByInstanceRole_Call) Return(databaseUsers []DatabaseUser, err error) *MockUserDatabase_GetUsersByInstanceRole_Call {
+	_c.Call.Return(databaseUsers, err)
+	return _c
+}
+
+func (_c *MockUserDatabase_GetUsersByInstanceRole_Call) RunAndReturn(run func(ctx context.Context, role InstanceRole) ([]DatabaseUser, error)) *MockUserDatabase_GetUsersByInstanceRole_Call {
+	_c.Call.Return(run)
+	return _c
+}
