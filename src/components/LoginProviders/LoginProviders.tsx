@@ -1,44 +1,62 @@
 import {Auth} from "utils/auth";
 import {useTranslation} from "react-i18next";
 import {AppleIcon, AzureIcon, GitHubIcon, GoogleIcon, MicrosoftIcon, OpenIDIcon} from "components/Icon";
-import {useState, useRef, ReactNode, useEffect} from "react";
+import {useState, useRef, useEffect, FC, SVGProps} from "react";
 import {useSize} from "utils/hooks/useSize";
 import {useAppSelector} from "store";
+import {LoginProvider} from "store/features/view/types";
+import {TranslationKey} from "utils/i18n";
 import {Button} from "../Button";
 import "./LoginProviders.scss";
 
 export interface LoginProvidersProps {
   originURL?: string;
 }
-interface ProviderConfigEntry {
+
+type ProviderIcon = FC<SVGProps<SVGSVGElement>>;
+
+// label and icon of the provider types the server knows; other types are shown with their display name
+const PROVIDER_TYPES: Record<string, {labelKey: TranslationKey; icon: ProviderIcon}> = {
+  GOOGLE: {labelKey: "LoginProviders.signInWithGoogle", icon: GoogleIcon},
+  MICROSOFT: {labelKey: "LoginProviders.signInWithMicrosoft", icon: MicrosoftIcon},
+  AZURE_AD: {labelKey: "LoginProviders.signInWithAzureAd", icon: AzureIcon},
+  APPLE: {labelKey: "LoginProviders.signInWithApple", icon: AppleIcon},
+  OIDC: {labelKey: "LoginProviders.signInWithOIDC", icon: OpenIDIcon},
+  GITHUB: {labelKey: "LoginProviders.signInWithGitHub", icon: GitHubIcon},
+};
+
+type ProviderButton = {
+  id: string;
   label: string;
-  icon: ReactNode;
-  signInKey: string;
-}
+  // visible text of providers that cannot be told apart by their icon (custom providers); they are never shown icon-only
+  name?: string;
+  icon: ProviderIcon;
+};
 
 export const LoginProviders = ({originURL = window.location.href}: LoginProvidersProps) => {
   const {t} = useTranslation();
-  const providers = useAppSelector((state) => state.view.enabledAuthProvider);
+  const loginProviders = useAppSelector((state) => state.view.loginProviders);
 
   const [isCompact, setIsCompact] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLSpanElement>(null);
 
-  const signIn = (provider: string) => async () => {
-    await Auth.signInWithAuthProvider(provider, originURL);
+  // the id is a path segment of the login URL
+  const signIn = (providerId: string) => async () => {
+    await Auth.signInWithAuthProvider(encodeURIComponent(providerId), originURL);
   };
 
-  const providerConfig: Record<string, ProviderConfigEntry> = {
-    GOOGLE: {label: t("LoginProviders.signInWithGoogle"), icon: <GoogleIcon className="login-providers__icon" />, signInKey: "google"},
-    MICROSOFT: {label: t("LoginProviders.signInWithMicrosoft"), icon: <MicrosoftIcon className="login-providers__icon" />, signInKey: "microsoft"},
-    AZURE_AD: {label: t("LoginProviders.signInWithAzureAd"), icon: <AzureIcon className="login-providers__icon" />, signInKey: "azure_ad"},
-    APPLE: {label: t("LoginProviders.signInWithApple"), icon: <AppleIcon className="login-providers__icon" />, signInKey: "apple"},
-    OIDC: {label: t("LoginProviders.signInWithOIDC"), icon: <OpenIDIcon className="login-providers__icon" />, signInKey: "oidc"},
-    GITHUB: {label: t("LoginProviders.signInWithGitHub"), icon: <GitHubIcon className="login-providers__icon" />, signInKey: "github"},
-  } as const;
-
-  type ProviderKey = keyof typeof providerConfig;
-  const enabledProviders = providers.filter((provider): provider is ProviderKey => provider in providerConfig);
+  const buttons: ProviderButton[] = loginProviders.map((provider: LoginProvider) => {
+    const knownType = PROVIDER_TYPES[provider.type];
+    const name = provider.displayName || (knownType ? undefined : provider.id);
+    return {
+      id: provider.id,
+      // React escapes the text, so names like "R&D" must not be escaped by i18next as well
+      label: name ? t("LoginProviders.signInWith", {name, interpolation: {escapeValue: false}}) : t(knownType!.labelKey),
+      name,
+      icon: knownType?.icon ?? OpenIDIcon,
+    };
+  });
 
   const containerSize = useSize(containerRef);
   const ghostSize = useSize(ghostRef);
@@ -49,24 +67,53 @@ export const LoginProviders = ({originURL = window.location.href}: LoginProvider
     }
   }, [containerSize, ghostSize]);
 
-  if (enabledProviders.length === 0) return null;
+  if (buttons.length === 0) return null;
 
-  const [primaryProvider, ...secondaryProviders] = enabledProviders;
+  const [primaryProvider, ...secondaryProviders] = buttons;
 
-  const renderProviderButton = (provider: ProviderKey, compact: boolean) => {
-    const {label, icon, signInKey} = providerConfig[provider];
+  const renderProviderButton = ({id, label, name, icon: Icon}: ProviderButton, compact: boolean) => {
+    if (compact && name) {
+      return (
+        <Button
+          id={id}
+          key={id}
+          className="login-providers__named-button"
+          color="backlog-blue"
+          onClick={signIn(id)}
+          icon={<Icon className="login-providers__icon" aria-hidden />}
+          iconPosition="left"
+          variant="ghost"
+          title={label}
+        >
+          {name}
+        </Button>
+      );
+    }
     return compact ? (
-      <Button id={signInKey} key={provider} className="login-providers__button" color="backlog-blue" onClick={signIn(signInKey)} icon={icon} variant="ghost" hideLabel>
+      <Button
+        id={id}
+        key={id}
+        className="login-providers__button"
+        color="backlog-blue"
+        onClick={signIn(id)}
+        icon={<Icon className="login-providers__icon" />}
+        variant="ghost"
+        hideLabel
+      >
         {label}
       </Button>
     ) : (
       <Button
-        id={signInKey}
-        key={provider}
+        id={id}
+        key={id}
         className="login-providers__primary-button"
         color="backlog-blue"
-        onClick={signIn(signInKey)}
-        icon={<span className="login-providers__icon-circle">{icon}</span>}
+        onClick={signIn(id)}
+        icon={
+          <span className="login-providers__icon-circle">
+            <Icon className="login-providers__icon" />
+          </span>
+        }
         iconPosition="left"
       >
         <span className="login-providers__primary-label">{label}</span>
@@ -76,15 +123,13 @@ export const LoginProviders = ({originURL = window.location.href}: LoginProvider
 
   return (
     <div className="login-providers">
-      {primaryProvider && (
-        <div className="primary-provider-wrapper" ref={containerRef}>
-          {/* invisible measurer to decide whether the label fits */}
-          <span ref={ghostRef} className="ghost-measurer" aria-hidden="true">
-            {providerConfig[primaryProvider].label}
-          </span>
-          {renderProviderButton(primaryProvider, isCompact)}
-        </div>
-      )}
+      <div className="primary-provider-wrapper" ref={containerRef}>
+        {/* invisible measurer to decide whether the label fits */}
+        <span ref={ghostRef} className="ghost-measurer" aria-hidden="true">
+          {primaryProvider.label}
+        </span>
+        {renderProviderButton(primaryProvider, isCompact)}
+      </div>
 
       {secondaryProviders.map((provider) => renderProviderButton(provider, true))}
     </div>

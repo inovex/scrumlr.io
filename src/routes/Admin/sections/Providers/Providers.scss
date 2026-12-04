@@ -35,6 +35,115 @@
   font-weight: 700;
 }
 
+// switch of a provider: the icon of the row stands in front of it, the details below its label
+.admin-providers__body {
+  flex: 1;
+  min-width: 0;
+
+  .settings-option-button {
+    height: auto;
+    min-height: 40px;
+    padding: 0;
+    background: none;
+  }
+
+  .admin-section__error {
+    padding: 0;
+  }
+}
+
+.admin-providers__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px styles.$spacing--sm;
+  margin: 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.admin-providers__icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: styles.$icon--large;
+  height: styles.$icon--large;
+  padding: 0;
+  border: none;
+  border-radius: styles.$rounded--small;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  svg {
+    width: styles.$icon--medium;
+    height: styles.$icon--medium;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background-color: rgba(var(--accent-color--light-rgb), 0.1);
+  }
+}
+
+.admin-providers__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: styles.$spacing--sm;
+}
+
+// form to add a custom OpenID Connect provider
+.admin-oidc-form {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--base;
+  margin-top: styles.$spacing--sm;
+  padding: styles.$spacing--base styles.$spacing--lg;
+  color: styles.$navy--900;
+}
+
+.admin-oidc-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xs;
+}
+
+.admin-oidc-form__hint,
+.admin-oidc-form__test-result {
+  margin: 0;
+  font-size: styles.$text--xs;
+}
+
+.admin-oidc-form__test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--sm;
+
+  code {
+    word-break: break-all;
+  }
+}
+
+.admin-oidc-form__test-ok {
+  font-weight: 700;
+}
+
+.admin-oidc-form__checkbox {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--xs;
+  cursor: pointer;
+}
+
+.admin-oidc-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: styles.$spacing--sm;
+}
+
 .admin-providers__detail,
 .admin-providers__current {
   font-size: styles.$text--xs;
@@ -52,5 +161,10 @@
     & + .admin-providers__item {
       border-top-color: styles.$navy--600;
     }
+  }
+
+  .admin-providers__body .settings-option-button__label,
+  .admin-oidc-form {
+    color: styles.$gray--000;
   }
 }

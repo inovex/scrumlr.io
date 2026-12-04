@@ -41,8 +41,9 @@ export const LoginBoard = () => {
   const loginFeatures = t("LoginBoard.loginFeatures", {returnObjects: true});
 
   const anonymousLoginDisabled = useAppSelector((state) => state.view.anonymousLoginDisabled);
-  const enabledProviders = useAppSelector((state) => state.view.enabledAuthProvider);
-  const providersAvailable = enabledProviders.length > 0;
+  // all enabled providers including custom ones; the legacy `enabledAuthProvider` list does not contain custom providers
+  const loginProviders = useAppSelector((state) => state.view.loginProviders);
+  const providersAvailable = loginProviders.length > 0;
 
   const [displayName, setDisplayName] = useState(getRandomName());
   const [showAnonymousContent, setShowAnonymousContent] = useState(false);

@@ -61,8 +61,16 @@ $icon-circle-edge-gap: 3px;
   height: $icon-button-size;
 }
 
+// custom providers keep their name visible, otherwise several of them would look the same
+.login-providers__named-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: $icon-button-size;
+}
+
 // the primary provider fills the remaining space even in compact mode
-.primary-provider-wrapper .login-providers__button.button {
+.primary-provider-wrapper .login-providers__button.button,
+.primary-provider-wrapper .login-providers__named-button.button {
   width: 100%;
 }
 
@@ -73,6 +81,7 @@ $icon-circle-edge-gap: 3px;
 }
 
 .login-providers__button svg,
+.login-providers__named-button svg,
 .login-providers__primary-button svg {
   pointer-events: none;
 }
