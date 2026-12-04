@@ -28,7 +28,7 @@ type AdminService interface {
 // newAdminService builds the service from the global database flags of cmd.
 // Tests replace it to run without a database.
 var newAdminService = func(ctx context.Context, cmd *cli.Command) (AdminService, error) {
-	db, err := openDatabase(ctx, cmd)
+	db, err := sharedDatabase(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ var newAdminService = func(ctx context.Context, cmd *cli.Command) (AdminService,
 // newAuditWriter builds the audit log writer from the global database flags of cmd. Grant and revoke are recorded
 // with the command line as actor (best effort). Tests replace it to run without a database.
 var newAuditWriter = func(ctx context.Context, cmd *cli.Command) (auditlog.Writer, error) {
-	db, err := openDatabase(ctx, cmd)
+	db, err := sharedDatabase(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -47,15 +47,20 @@ var newAuditWriter = func(ctx context.Context, cmd *cli.Command) (auditlog.Write
 	return auditlog.NewWriter(auditlog.NewDatabase(db)), nil
 }
 
-// record writes an entry with the command line as actor after the change was made. If the audit log is not
-// available, the failure is logged and the change still succeeds.
+// record writes an entry with the command line as actor after the change was made. If it cannot be recorded, the
+// operator is told on the error output and the change still succeeds.
 func record(ctx context.Context, cmd *cli.Command, entry auditlog.Entry) {
 	writer, err := newAuditWriter(ctx, cmd)
-	if err != nil {
-		logger.FromContext(ctx).Errorw("unable to open the audit log", "action", entry.Action, "err", err)
-		return
+	if err == nil && writer == nil {
+		err = errors.New("no audit log configured")
 	}
-	auditlog.WriteBestEffort(ctx, writer, entry)
+	if err == nil {
+		_, err = writer.Write(ctx, entry)
+	}
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to write audit log entry", "action", entry.Action, "err", err)
+		_, _ = fmt.Fprintf(cmd.Root().ErrWriter, "warning: the change was made but could not be recorded in the audit log: %v\n", err)
+	}
 }
 
 // Command returns the "admin" command with the grant, revoke and list sub commands.
@@ -75,6 +80,8 @@ func Command() *cli.Command {
 }
 
 func grant(ctx context.Context, cmd *cli.Command) error {
+	defer closeDatabase(cmd)
+
 	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
 		return err
@@ -98,6 +105,8 @@ func grant(ctx context.Context, cmd *cli.Command) error {
 
 // revoke removes the admin role with the same rule as the admin area: the last admin is never removed.
 func revoke(ctx context.Context, cmd *cli.Command) error {
+	defer closeDatabase(cmd)
+
 	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
 		return err
@@ -119,6 +128,8 @@ func revoke(ctx context.Context, cmd *cli.Command) error {
 }
 
 func list(ctx context.Context, cmd *cli.Command) error {
+	defer closeDatabase(cmd)
+
 	service, err := newAdminService(ctx, cmd)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
@@ -164,13 +175,35 @@ func userAndService(ctx context.Context, cmd *cli.Command) (uuid.UUID, AdminServ
 	return userID, service, nil
 }
 
-// sharedDatabase returns the connection pool of the running command, opened on first use.
+// databaseKey is the key of the connection pool in the metadata of the root command.
+const databaseKey = "scrumlr.admin.database"
+
+// sharedDatabase returns the connection pool of the running command, opened on first use, so the admin service and
+// the audit log use the same pool.
 func sharedDatabase(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {
-	return openDatabase(ctx, cmd)
+	root := cmd.Root()
+	if db, ok := root.Metadata[databaseKey].(*bun.DB); ok {
+		return db, nil
+	}
+	db, err := openDatabase(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+	if root.Metadata == nil {
+		root.Metadata = map[string]any{}
+	}
+	root.Metadata[databaseKey] = db
+	return db, nil
 }
 
-// closeDatabase closes the connection pool of the running command, if any.
-func closeDatabase(cmd *cli.Command) {}
+// closeDatabase closes the connection pool of the running command, if one was opened.
+func closeDatabase(cmd *cli.Command) {
+	root := cmd.Root()
+	if db, ok := root.Metadata[databaseKey].(*bun.DB); ok {
+		_ = db.Close()
+		delete(root.Metadata, databaseKey)
+	}
+}
 
 // openDatabase opens a connection pool from the global database flags of cmd. Tests replace it.
 var openDatabase = func(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {

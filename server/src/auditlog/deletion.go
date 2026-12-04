@@ -50,7 +50,7 @@ type UserDeletedDetails struct {
 	Receipt DeletionReceipt `json:"receipt"`
 }
 
-func (UserDeletedDetails) allowedFor(action Action) bool { return false }
+func (UserDeletedDetails) allowedFor(action Action) bool { return action == ActionUserDeleted }
 
 // BoardDeletionCounts are the numbers of deleted objects of a board.
 type BoardDeletionCounts struct {
@@ -76,7 +76,7 @@ type BoardDeletedDetails struct {
 	CausedByUser *uuid.UUID           `json:"causedByUser"`
 }
 
-func (BoardDeletedDetails) allowedFor(action Action) bool { return false }
+func (BoardDeletedDetails) allowedFor(action Action) bool { return action == ActionBoardDeleted }
 
 // PreviousOwnerAction tells what happened to the previous owner of a transferred board.
 type PreviousOwnerAction string
@@ -94,19 +94,58 @@ type BoardOwnerTransferredDetails struct {
 	CausedByUser    *uuid.UUID           `json:"causedByUser"`
 }
 
-func (BoardOwnerTransferredDetails) allowedFor(action Action) bool { return false }
+func (BoardOwnerTransferredDetails) allowedFor(action Action) bool {
+	return action == ActionBoardOwnerTransferred
+}
 
-// UserDeleted records the deletion of a user.
+func (d BoardOwnerTransferredDetails) validate() error {
+	if d.PreviousOwner != nil && *d.PreviousOwner != PreviousOwnerDemoteToModerator && *d.PreviousOwner != PreviousOwnerRemove {
+		return invalid("unknown handling of the previous owner %q", *d.PreviousOwner)
+	}
+	return nil
+}
+
+// UserDeleted records the deletion of a user. actorLabel is the name of the admin at that time; the receipt is
+// stored without auditId, which is added when it is read.
 func UserDeleted(actor uuid.UUID, actorLabel string, userID uuid.UUID, reasonCode string, ticketRef *string, receipt DeletionReceipt) Entry {
-	return Entry{}
+	if receipt.BoardsDeleted == nil {
+		receipt.BoardsDeleted = []uuid.UUID{}
+	}
+	if receipt.BoardsTransferred == nil {
+		receipt.BoardsTransferred = []BoardTransfer{}
+	}
+	return Entry{
+		Action:     ActionUserDeleted,
+		Actor:      Actor{Type: ActorTypeAdmin, ID: &actor, Label: &actorLabel},
+		Target:     &Target{Type: TargetTypeUser, ID: userID.String()},
+		Outcome:    OutcomeSuccess,
+		ReasonCode: &reasonCode,
+		TicketRef:  ticketRef,
+		Details:    UserDeletedDetails{Receipt: receipt},
+	}
 }
 
-// BoardDeleted records the deletion of a board.
+// BoardDeleted records the deletion of a board. causedByUser is the deleted user whose last owned board it was.
 func BoardDeleted(actor uuid.UUID, actorLabel string, boardID uuid.UUID, reasonCode string, ticketRef *string, receipt BoardDeletionReceipt, causedByUser *uuid.UUID) Entry {
-	return Entry{}
+	return Entry{
+		Action:     ActionBoardDeleted,
+		Actor:      Actor{Type: ActorTypeAdmin, ID: &actor, Label: &actorLabel},
+		Target:     &Target{Type: TargetTypeBoard, ID: boardID.String()},
+		Outcome:    OutcomeSuccess,
+		ReasonCode: &reasonCode,
+		TicketRef:  ticketRef,
+		Details:    BoardDeletedDetails{Receipt: receipt, CausedByUser: causedByUser},
+	}
 }
 
-// BoardOwnerTransferred records handing a board over to a new owner.
+// BoardOwnerTransferred records handing a board over to a new owner, optionally with the ticket of the request.
 func BoardOwnerTransferred(actor uuid.UUID, boardID uuid.UUID, details BoardOwnerTransferredDetails, ticketRef *string) Entry {
-	return Entry{}
+	return Entry{
+		Action:    ActionBoardOwnerTransferred,
+		Actor:     AdminActor(actor),
+		Target:    &Target{Type: TargetTypeBoard, ID: boardID.String()},
+		Outcome:   OutcomeSuccess,
+		TicketRef: ticketRef,
+		Details:   details,
+	}
 }

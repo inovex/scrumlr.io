@@ -7,13 +7,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"scrumlr.io/server/auditlog"
+	"scrumlr.io/server/timeprovider"
 )
 
-// WithAuditWriter sets the writer used to record denied access to the admin area.
-// Without a writer nothing is recorded.
+// WithAuditWriter sets the writer used to record denied access to the admin area. Repeated denials are recorded
+// once per minute and the number of entries per minute is limited. Without a writer nothing is recorded.
 func WithAuditWriter(writer auditlog.Writer) Option {
 	return func(s *Server) {
-		s.auditWriter = writer
+		s.deniedAccess = auditlog.NewDeniedAccessRecorder(writer, timeprovider.NewClock())
 	}
 }
 
@@ -27,10 +28,10 @@ func WithAdminAuditLogRoutes(routes chi.Router) Option {
 // recordDeniedAccess writes access.denied for a signed-in user without the admin role (best effort). Only the
 // method and the route pattern are recorded, never the requested path with its ids or the query.
 func (s *Server) recordDeniedAccess(r *http.Request, userID uuid.UUID) {
-	if s.auditWriter == nil {
+	if s.deniedAccess == nil {
 		return
 	}
-	auditlog.WriteBestEffort(r.Context(), s.auditWriter, auditlog.AccessDenied(userID, r.Method, routePattern(r)))
+	s.deniedAccess.Record(r.Context(), userID, r.Method, routePattern(r))
 }
 
 // routePattern returns the full pattern of the route the request is for, e.g. /admin/users/{id}. Middlewares run

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"time"
 
 	"uuid"
 
@@ -21,11 +23,15 @@ var auditWriteFailuresCounter, _ = meter.Int64Counter(
 	metric.WithUnit("entries"),
 )
 
+// writeTimeout bounds Write, which runs detached from the cancellation of the request.
+const writeTimeout = 5 * time.Second
+
 // Writer appends entries to the audit log. Entries are validated before they are stored.
 type Writer interface {
 	// Write stores the entry with its own connection and returns the id of the stored entry.
 	Write(ctx context.Context, entry Entry) (uuid.UUID, error)
 	// WriteTx stores the entry within the transaction of the caller, so the entry and the change commit together.
+	// It uses the context of the caller unchanged: if that is cancelled, the transaction fails as a whole.
 	// It returns the id of the stored entry, e.g. for the receipt of a deletion.
 	WriteTx(ctx context.Context, tx bun.IDB, entry Entry) (uuid.UUID, error)
 }
@@ -44,6 +50,9 @@ func (w *writer) Write(ctx context.Context, entry Entry) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.UUID{}, err
 	}
+	// the change was already made: record it even if the request was cancelled meanwhile, but not forever
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
+	defer cancel()
 	stored, err := w.db.Insert(ctx, row)
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("unable to write audit log entry %s: %w", entry.Action, err)
@@ -65,6 +74,10 @@ func (w *writer) WriteTx(ctx context.Context, tx bun.IDB, entry Entry) (uuid.UUI
 
 // toRow validates the entry and converts it into a row; id and occurred_at are set by the database.
 func toRow(entry Entry) (DatabaseEntry, error) {
+	if entry.TicketRef != nil {
+		trimmed := strings.TrimSpace(*entry.TicketRef)
+		entry.TicketRef = &trimmed
+	}
 	if err := entry.Validate(); err != nil {
 		return DatabaseEntry{}, err
 	}

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"uuid"
@@ -252,6 +254,11 @@ func (e Entry) Validate() error {
 	if e.Details == nil || !e.Details.allowedFor(e.Action) {
 		return invalid("details %T are not allowed for %s", e.Details, e.Action)
 	}
+	if v, ok := e.Details.(interface{ validate() error }); ok {
+		if err := v.validate(); err != nil {
+			return err
+		}
+	}
 	if err := e.validateActor(); err != nil {
 		return err
 	}
@@ -261,11 +268,51 @@ func (e Entry) Validate() error {
 	if e.Outcome != "" && e.Outcome != OutcomeSuccess && e.Outcome != OutcomeDenied {
 		return invalid("unknown outcome %q", e.Outcome)
 	}
-	if e.ReasonCode != nil && !slices.Contains(reasonCodes, *e.ReasonCode) {
+	if err := e.validateReason(); err != nil {
+		return err
+	}
+	return e.validateTicketRef()
+}
+
+func isDeletion(action Action) bool {
+	return action == ActionUserDeleted || action == ActionBoardDeleted
+}
+
+// validateReason: deletions need a reason code (ABANDONED only for boards), all other actions have none.
+func (e Entry) validateReason() error {
+	if !isDeletion(e.Action) {
+		if e.ReasonCode != nil {
+			return invalid("%s has no reason code", e.Action)
+		}
+		return nil
+	}
+	if e.ReasonCode == nil {
+		return invalid("%s needs a reason code", e.Action)
+	}
+	if !slices.Contains(reasonCodes, *e.ReasonCode) {
 		return invalid("unknown reason code %q", *e.ReasonCode)
 	}
-	if e.TicketRef != nil && utf8.RuneCountInString(*e.TicketRef) > maxTextLength {
-		return invalid("ticket reference longer than %d characters", maxTextLength)
+	if *e.ReasonCode == ReasonAbandoned && e.Action != ActionBoardDeleted {
+		return invalid("only boards can be deleted as abandoned")
+	}
+	return nil
+}
+
+// validateTicketRef: deletions and owner transfers may carry a trimmed ticket reference of 1 to 64 characters
+// without control characters.
+func (e Entry) validateTicketRef() error {
+	if e.TicketRef == nil {
+		return nil
+	}
+	if !isDeletion(e.Action) && e.Action != ActionBoardOwnerTransferred {
+		return invalid("%s has no ticket reference", e.Action)
+	}
+	ref := *e.TicketRef
+	if ref == "" || strings.TrimSpace(ref) != ref || utf8.RuneCountInString(ref) > maxTextLength {
+		return invalid("the ticket reference must be trimmed and have 1 to %d characters", maxTextLength)
+	}
+	if strings.ContainsFunc(ref, unicode.IsControl) {
+		return invalid("the ticket reference contains control characters")
 	}
 	return nil
 }
@@ -290,8 +337,13 @@ func (e Entry) validateActor() error {
 	default:
 		return invalid("unknown actor type %q", e.Actor.Type)
 	}
-	if e.Actor.Label != nil && utf8.RuneCountInString(*e.Actor.Label) > maxTextLength {
-		return invalid("actor label longer than %d characters", maxTextLength)
+	if e.Actor.Label != nil {
+		if !isDeletion(e.Action) {
+			return invalid("only deletions store the name of the actor")
+		}
+		if utf8.RuneCountInString(*e.Actor.Label) > maxTextLength {
+			return invalid("actor label longer than %d characters", maxTextLength)
+		}
 	}
 	return nil
 }

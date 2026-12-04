@@ -77,6 +77,9 @@ func (a *API) PutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	actor, _ := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+	// The old values for the audit log come from Current(), i.e. the settings cache of this replica. If another
+	// replica changed a setting shortly before (or at the same time), the recorded old value can be outdated; the
+	// new value is always the stored one. Exact old values would need the update and the audit in one transaction.
 	var before Effective
 	if a.audit != nil {
 		before = a.service.Current(ctx)

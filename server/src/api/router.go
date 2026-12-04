@@ -80,8 +80,8 @@ type Server struct {
 	adminUsersRoutes  chi.Router
 	// adminAuditLogRoutes serves /admin/audit-log, only reachable for instance admins
 	adminAuditLogRoutes chi.Router
-	// auditWriter records denied access to the admin area; nil records nothing
-	auditWriter auditlog.Writer
+	// deniedAccess records denied access to the admin area; nil records nothing
+	deniedAccess *auditlog.DeniedAccessRecorder
 
 	// userExistence rejects signed-in users that do not exist anymore, by default with an uncached lookup
 	userExistence auth.UserExistenceChecker

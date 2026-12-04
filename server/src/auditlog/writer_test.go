@@ -437,10 +437,13 @@ func TestWriter_Write_RejectsTicketReferencesWithControlCharacters(t *testing.T)
 
 func TestWriter_Write_StoresEvenIfTheRequestWasCancelled(t *testing.T) {
 	db := NewMockDatabase(t)
-	var used context.Context
+	var usedErr error
+	var deadline time.Time
+	var hasDeadline bool
 	db.EXPECT().Insert(mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, row DatabaseEntry) (DatabaseEntry, error) {
-			used = ctx
+			usedErr = ctx.Err()
+			deadline, hasDeadline = ctx.Deadline()
 			return row, nil
 		}).Once()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -449,8 +452,7 @@ func TestWriter_Write_StoresEvenIfTheRequestWasCancelled(t *testing.T) {
 	_, err := NewWriter(db).Write(ctx, validEntry())
 
 	require.NoError(t, err)
-	assert.NoError(t, used.Err(), "a change that was made is recorded even if the client went away")
-	deadline, ok := used.Deadline()
-	require.True(t, ok, "writing is bounded in time")
+	assert.NoError(t, usedErr, "a change that was made is recorded even if the client went away")
+	require.True(t, hasDeadline, "writing is bounded in time")
 	assert.WithinDuration(t, time.Now().Add(5*time.Second), deadline, 2*time.Second)
 }
