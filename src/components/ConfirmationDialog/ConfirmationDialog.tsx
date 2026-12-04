@@ -35,12 +35,21 @@ type ConfirmationDialogProps = {
 
 export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
   const {t} = useTranslation();
+  const danger = props.variant === "danger";
+  // next to a destructive action, the other choices are neutral
+  const otherButtonClassName = classNames("confirmation-dialog__button", "confirmation-dialog__button--decline", {"confirmation-dialog__button--neutral": danger});
 
   return (
     <Portal onClose={props.onDecline} align="center" backdrop="blur">
       <Transition {...dialogTransitionConfig}>
         {(styles) => (
-          <animated.aside aria-modal="true" aria-label={props.title} className="confirmation-dialog" role="dialog" style={styles}>
+          <animated.aside
+            aria-modal="true"
+            aria-label={props.title}
+            className={classNames("confirmation-dialog", {"confirmation-dialog--danger": danger})}
+            role="dialog"
+            style={styles}
+          >
             <button aria-label="Close dialog" className="confirmation-dialog__close-button" onClick={() => props.onDecline()} type="button">
               <CloseIcon className="dialog__close-icon" />
             </button>
@@ -95,12 +104,7 @@ export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
                   </div>
                 )}
                 <div className="confirmation-dialog__buttons">
-                  <button
-                    aria-label={props.onDeclineLabel ?? t("ConfirmationDialog.no")}
-                    className="confirmation-dialog__button confirmation-dialog__button--decline"
-                    onClick={() => props.onDecline()}
-                    type="button"
-                  >
+                  <button aria-label={props.onDeclineLabel ?? t("ConfirmationDialog.no")} className={otherButtonClassName} onClick={() => props.onDecline()} type="button">
                     {props.onDeclineLabel ?? t("ConfirmationDialog.no")}
                   </button>
                   <button
@@ -114,12 +118,7 @@ export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
                     {props.onAcceptLabel ?? t("ConfirmationDialog.yes")}
                   </button>
                   {props.onExtraOption && props.onExtraOptionLabel && (
-                    <button
-                      aria-label={props.onExtraOptionLabel}
-                      className="confirmation-dialog__button confirmation-dialog__button--decline"
-                      onClick={() => props.onExtraOption!()}
-                      type="button"
-                    >
+                    <button aria-label={props.onExtraOptionLabel} className={otherButtonClassName} onClick={() => props.onExtraOption!()} type="button">
                       {props.onExtraOptionLabel}
                     </button>
                   )}

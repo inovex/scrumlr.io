@@ -318,3 +318,51 @@
     outline-offset: 2px;
   }
 }
+
+// destructive confirmation: wider, so the button labels stay on one line, with the icon in the danger color
+.confirmation-dialog--danger {
+  max-width: 640px;
+
+  .confirmation-dialog__icon,
+  .confirmation-dialog__warning > svg {
+    color: styles.$pink--600;
+  }
+
+  .confirmation-dialog__buttons {
+    flex-wrap: wrap;
+  }
+
+  .confirmation-dialog__button {
+    white-space: nowrap;
+  }
+}
+
+// the choices next to a destructive action (e.g. "Cancel", "Disable instead"): neutral and secondary
+.confirmation-dialog__button.confirmation-dialog__button--neutral {
+  border-color: styles.$gray--800;
+  color: styles.$navy--900;
+  background-color: styles.$gray--000;
+
+  &:hover {
+    box-shadow: 0 4px 10px 0 rgba($color: styles.$navy--900, $alpha: 0.12);
+  }
+}
+
+[data-theme="dark"] {
+  .confirmation-dialog--danger {
+    .confirmation-dialog__icon,
+    .confirmation-dialog__warning > svg {
+      color: styles.$pink--300;
+    }
+  }
+
+  .confirmation-dialog__button.confirmation-dialog__button--neutral {
+    border-color: styles.$navy--100;
+    color: styles.$gray--000;
+    background-color: transparent;
+
+    &:hover {
+      box-shadow: 0 4px 8px rgba($color: styles.$gray--000, $alpha: 0.12);
+    }
+  }
+}
