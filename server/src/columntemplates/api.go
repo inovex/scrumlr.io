@@ -99,7 +99,9 @@ func (api *API) GetColumnTemplate(w http.ResponseWriter, r *http.Request) {
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 	columnTemplateId := ctx.Value(identifiers.ColumnTemplateIdentifier).(uuid.UUID)
 
-	columTemplate, err := api.service.Get(ctx, boardTemplateId, columnTemplateId, uuid.Nil())
+	user := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+
+	columTemplate, err := api.service.Get(ctx, boardTemplateId, columnTemplateId, user)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get column template"))
 		log.Errorw("Unable to get column template", "err", err)
@@ -132,7 +134,9 @@ func (api *API) GetColumnTemplates(w http.ResponseWriter, r *http.Request) {
 
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 
-	columTemplates, err := api.service.GetAll(ctx, boardTemplateId, uuid.Nil())
+	user := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+
+	columTemplates, err := api.service.GetAll(ctx, boardTemplateId, user)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get column templates"))
 		log.Errorw("Unable to get column templates", "err", err)
@@ -177,12 +181,13 @@ func (api *API) UpdateColumnTemplate(w http.ResponseWriter, r *http.Request) {
 
 	body.BoardTemplate = boardTemplateId
 	body.ID = columnTemplateId
+	body.User = ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
 
 	tColumn, err := api.service.Update(ctx, body)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to update column template"))
 		log.Errorw("Unable to update column template", "err", err)
-		http.Error(w, "unable to update template column", http.StatusInternalServerError)
+		common.Throw(w, r, MapColumnTemplateError(err))
 		return
 	}
 
@@ -213,11 +218,13 @@ func (api *API) DeleteColumnTemplate(w http.ResponseWriter, r *http.Request) {
 	boardTemplateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 	columnTemplateId := ctx.Value(identifiers.ColumnTemplateIdentifier).(uuid.UUID)
 
-	err := api.service.Delete(ctx, boardTemplateId, columnTemplateId, uuid.Nil())
+	user := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+
+	err := api.service.Delete(ctx, boardTemplateId, columnTemplateId, user)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete column template"))
 		log.Errorw("Unable to delete column template", "err", err)
-		http.Error(w, "unable to delete column template", http.StatusInternalServerError)
+		common.Throw(w, r, MapColumnTemplateError(err))
 		return
 	}
 

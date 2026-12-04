@@ -134,6 +134,8 @@ func newColumnRoutesForUser(db ColumnTemplateDatabase, user uuid.UUID) http.Hand
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// clients send JSON bodies with this content type, which the request decoding relies on
+			r.Header.Set("Content-Type", "application/json")
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identifiers.UserIdentifier, user)))
 		})
 	})

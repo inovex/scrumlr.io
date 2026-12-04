@@ -2,7 +2,6 @@ package columntemplates
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"uuid"
@@ -144,6 +143,18 @@ func (db *DB) Delete(ctx context.Context, board, column uuid.UUID) error {
 	return err
 }
 
-func (db *DB) GetBoardTemplateCreator(_ context.Context, _ uuid.UUID) (*uuid.UUID, error) {
-	return nil, errors.New("not implemented")
+// GetBoardTemplateCreator returns the creator of the board template, nil for an instance template,
+// and sql.ErrNoRows if the board template does not exist.
+func (db *DB) GetBoardTemplateCreator(ctx context.Context, board uuid.UUID) (*uuid.UUID, error) {
+	var template struct {
+		bun.BaseModel `bun:"table:board_templates"`
+		Creator       *uuid.UUID
+	}
+	err := db.db.NewSelect().
+		Model(&template).
+		Column("creator").
+		Where("id = ?", board).
+		Scan(ctx)
+
+	return template.Creator, err
 }

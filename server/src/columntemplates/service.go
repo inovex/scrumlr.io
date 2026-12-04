@@ -35,6 +35,22 @@ func NewColumnTemplateService(db ColumnTemplateDatabase) ColumnTemplateService {
 	return service
 }
 
+// ensureOwnership returns a not found error unless the board template exists and was created by the user.
+// Instance templates have no creator and are therefore never reachable for a user.
+func (service *Service) ensureOwnership(ctx context.Context, boardTemplate, user uuid.UUID) error {
+	creator, err := service.database.GetBoardTemplateCreator(ctx, boardTemplate)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CreateColumnTemplateError(NotFound, "no board template found", err)
+		}
+		return CreateColumnTemplateError(Internal, "failed to get board template", err)
+	}
+	if creator == nil || *creator != user {
+		return CreateColumnTemplateError(NotFound, "no board template found", sql.ErrNoRows)
+	}
+	return nil
+}
+
 func (service *Service) Create(ctx context.Context, body ColumnTemplateRequest) (*ColumnTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.create")
@@ -45,6 +61,11 @@ func (service *Service) Create(ctx context.Context, body ColumnTemplateRequest) 
 		attribute.String("scrumlr.column_templates.service.create.user", body.User.String()),
 		attribute.String("scrumlr.column_templates.service.create.color", string(body.Color)),
 	)
+
+	if err := service.ensureOwnership(ctx, body.BoardTemplate, body.User); err != nil {
+		otel.RecordErrorSpan(span, err, new("board template not accessible"))
+		return nil, err
+	}
 
 	index, err := service.database.GetIndex(ctx, body.BoardTemplate)
 	if err != nil {
@@ -79,7 +100,7 @@ func (service *Service) Create(ctx context.Context, body ColumnTemplateRequest) 
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate, _ uuid.UUID) (*ColumnTemplate, error) {
+func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate, user uuid.UUID) (*ColumnTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.get")
 	defer span.End()
@@ -88,6 +109,11 @@ func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate, 
 		attribute.String("scrumlr.column_templates.service.get.boardtemplate", boardTemplate.String()),
 		attribute.String("scrumlr.column_templates.service.get.columntemplate", columnTemplate.String()),
 	)
+
+	if err := service.ensureOwnership(ctx, boardTemplate, user); err != nil {
+		otel.RecordErrorSpan(span, err, new("board template not accessible"))
+		return nil, err
+	}
 
 	column, err := service.database.Get(ctx, boardTemplate, columnTemplate)
 	if err != nil {
@@ -104,7 +130,7 @@ func (service *Service) Get(ctx context.Context, boardTemplate, columnTemplate, 
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) GetAll(ctx context.Context, boardTemplate, _ uuid.UUID) ([]*ColumnTemplate, error) {
+func (service *Service) GetAll(ctx context.Context, boardTemplate, user uuid.UUID) ([]*ColumnTemplate, error) {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.get.all")
 	defer span.End()
@@ -112,6 +138,11 @@ func (service *Service) GetAll(ctx context.Context, boardTemplate, _ uuid.UUID) 
 	span.SetAttributes(
 		attribute.String("scrumlr.column_templates.service.get.all.boardtemplate", boardTemplate.String()),
 	)
+
+	if err := service.ensureOwnership(ctx, boardTemplate, user); err != nil {
+		otel.RecordErrorSpan(span, err, new("board template not accessible"))
+		return nil, err
+	}
 
 	columns, err := service.database.GetAll(ctx, boardTemplate)
 	if err != nil {
@@ -133,6 +164,11 @@ func (service *Service) Update(ctx context.Context, body ColumnTemplateUpdateReq
 		attribute.String("scrumlr.column_templates.service.update.columntemplate", body.ID.String()),
 		attribute.String("scrumlr.column_templates.service.update.color", string(body.Color)),
 	)
+
+	if err := service.ensureOwnership(ctx, body.BoardTemplate, body.User); err != nil {
+		otel.RecordErrorSpan(span, err, new("board template not accessible"))
+		return nil, err
+	}
 
 	if body.Index < 0 {
 		body.Index = 0
@@ -158,7 +194,7 @@ func (service *Service) Update(ctx context.Context, body ColumnTemplateUpdateReq
 	return new(ColumnTemplate).From(column), err
 }
 
-func (service *Service) Delete(ctx context.Context, board, column, _ uuid.UUID) error {
+func (service *Service) Delete(ctx context.Context, board, column, user uuid.UUID) error {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.column_templates.service.delete")
 	defer span.End()
@@ -167,6 +203,11 @@ func (service *Service) Delete(ctx context.Context, board, column, _ uuid.UUID) 
 		attribute.String("scrumlr.column_templates.service.delete.boardtemplate", board.String()),
 		attribute.String("scrumlr.column_templates.service.delete.columntemplate", column.String()),
 	)
+
+	if err := service.ensureOwnership(ctx, board, user); err != nil {
+		otel.RecordErrorSpan(span, err, new("board template not accessible"))
+		return err
+	}
 
 	err := service.database.Delete(ctx, board, column)
 	if err != nil {
