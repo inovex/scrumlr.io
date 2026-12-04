@@ -201,6 +201,9 @@ func (r *redisClient) SubscribeToBoardEvents(ctx context.Context, subject string
 	return retChannel, nil
 }
 
+// patternChannelSize is the number of pattern messages go-redis buffers for a slow consumer.
+const patternChannelSize = 4096
+
 // SubscribePattern subscribes to all subjects matching the pattern with PSUBSCRIBE. The Redis glob "*" also matches
 // dots, so channels are additionally checked to match "*" with exactly one subject token, like NATS.
 func (r *redisClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
@@ -222,7 +225,11 @@ func (r *redisClient) SubscribePattern(ctx context.Context, pattern string) (cha
 		return nil, fmt.Errorf("failed to subscribe to pattern %s: %w", pattern, err)
 	}
 
-	messages := pubsub.Channel(redis.WithChannelHealthCheckInterval(10 * time.Second))
+	// a larger buffer than the default, so a slow consumer does not make go-redis drop revocations
+	messages := pubsub.Channel(
+		redis.WithChannelHealthCheckInterval(10*time.Second),
+		redis.WithChannelSize(patternChannelSize),
+	)
 	retChannel := make(chan []byte)
 	go func() {
 		defer func() {

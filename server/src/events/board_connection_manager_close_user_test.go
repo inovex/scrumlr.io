@@ -425,18 +425,20 @@ func TestBoardConnectionManager_RevocationTTLIsOneMinute(t *testing.T) {
 }
 
 // hangingConnection returns a connection whose close waits until the test ends, like a client that never answers
-// the close handshake.
-func hangingConnection(t *testing.T) *websocket.MockConnection {
+// the close handshake, and a channel that is closed when the close started.
+func hangingConnection(t *testing.T) (*websocket.MockConnection, chan struct{}) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 
+	started := make(chan struct{})
 	connection := websocket.NewMockConnection(t)
 	connection.EXPECT().CloseWithStatus(accountDeletedStatus, accountDeletedReason).
 		RunAndReturn(func(websocket.StatusCode, string) error {
+			close(started)
 			<-release
 			return nil
 		}).Once()
-	return connection
+	return connection, started
 }
 
 // signallingConnection returns a connection that reports when it is closed.
@@ -465,13 +467,15 @@ func TestBoardConnectionManager_HangingCloseDoesNotDelayOtherConnectionsOfTheUse
 	manager, _ := newBoardManagerForRevocation(t)
 
 	deletedUser := uuid.New()
-	require.NoError(t, manager.Register(ctx, hangingConnection(t), uuid.New(), deletedUser))
+	hanging, closeStarted := hangingConnection(t)
+	require.NoError(t, manager.Register(ctx, hanging, uuid.New(), deletedUser))
 	connection, closed := signallingConnection(t)
 	require.NoError(t, manager.Register(ctx, connection, uuid.New(), deletedUser))
 
 	go manager.CloseUser(ctx, deletedUser)
 
 	waitClosed(t, closed, "every connection of the user must be closed, also when another one hangs")
+	waitClosed(t, closeStarted, "the hanging connection must be closed too")
 }
 
 func TestBoardConnectionManager_HangingCloseDoesNotDelayClosingOtherUsers(t *testing.T) {
@@ -480,7 +484,8 @@ func TestBoardConnectionManager_HangingCloseDoesNotDelayClosingOtherUsers(t *tes
 
 	firstUser := uuid.New()
 	secondUser := uuid.New()
-	require.NoError(t, manager.Register(ctx, hangingConnection(t), uuid.New(), firstUser))
+	hanging, closeStarted := hangingConnection(t)
+	require.NoError(t, manager.Register(ctx, hanging, uuid.New(), firstUser))
 	connection, closed := signallingConnection(t)
 	require.NoError(t, manager.Register(ctx, connection, uuid.New(), secondUser))
 
@@ -494,6 +499,7 @@ func TestBoardConnectionManager_HangingCloseDoesNotDelayClosingOtherUsers(t *tes
 	case <-time.After(3 * time.Second):
 		t.Fatal("a hanging close must not block the revocations of other users")
 	}
+	waitClosed(t, closeStarted, "the connection of the first user must be closed")
 
 	go manager.CloseUser(ctx, secondUser)
 	waitClosed(t, closed, "the connection of the other user must be closed")

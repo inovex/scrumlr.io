@@ -281,7 +281,8 @@ func TestSessionRequestConnectionManager_HangingCloseDoesNotDelayClosingOtherUse
 
 	firstUser := uuid.New()
 	secondUser := uuid.New()
-	require.NoError(t, manager.Register(ctx, hangingConnection(t), uuid.New(), firstUser))
+	hanging, closeStarted := hangingConnection(t)
+	require.NoError(t, manager.Register(ctx, hanging, uuid.New(), firstUser))
 	connection, closed := signallingConnection(t)
 	require.NoError(t, manager.Register(ctx, connection, uuid.New(), secondUser))
 
@@ -295,6 +296,7 @@ func TestSessionRequestConnectionManager_HangingCloseDoesNotDelayClosingOtherUse
 	case <-time.After(3 * time.Second):
 		t.Fatal("a hanging close must not block the revocations of other users")
 	}
+	waitClosed(t, closeStarted, "the connection of the first user must be closed")
 
 	go manager.CloseUser(ctx, secondUser)
 	waitClosed(t, closed, "the connection of the other user must be closed")

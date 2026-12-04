@@ -18,6 +18,8 @@ type sessionRequestConnectionManager struct {
 
 	realtime *realtime.Broker
 	clock    timeprovider.TimeProvider
+	// revoked rejects connections of users shortly after their connections were closed
+	revoked revokedUsers
 
 	subscriptions map[uuid.UUID]*SessionRequestSubscription
 }
@@ -33,6 +35,7 @@ func NewSessionRequestConnectionManager(rt *realtime.Broker, clock timeprovider.
 	manager := new(sessionRequestConnectionManager)
 	manager.realtime = rt
 	manager.clock = clock
+	manager.revoked = newRevokedUsers()
 	manager.subscriptions = make(map[uuid.UUID]*SessionRequestSubscription)
 
 	return manager
@@ -44,6 +47,11 @@ func (manager *sessionRequestConnectionManager) Register(ctx context.Context, co
 	log := logger.FromContext(ctx)
 
 	manager.mux.Lock()
+	if manager.revoked.contains(manager.clock, userId) {
+		manager.mux.Unlock()
+		rejectRevokedConnection(ctx, connection, userId)
+		return nil
+	}
 	defer manager.mux.Unlock()
 
 	subscription, exists := manager.subscriptions[boardId]
@@ -154,16 +162,17 @@ func (manager *sessionRequestConnectionManager) getSessionRequestChannel(reqCtx 
 	return nil, errors.New("failed to subscribe to session request channel")
 }
 
-// CloseUser closes the connections of the user on all boards with websocket.StatusAccountDeleted and ends the user's
-// request subscriptions. The connections are removed under the lock and closed afterwards.
+// CloseUser closes the connections of the user on all boards with websocket.StatusAccountDeleted, ends the user's
+// request subscriptions and rejects new connections of the user for RevokedUserTTL. The connections are removed
+// under the lock and closed afterwards in parallel.
 func (manager *sessionRequestConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
 	ctx, span := tracer.Start(ctx, "scrumlr.events.session_request_connection_manager.close_user")
 	defer span.End()
-	log := logger.FromContext(ctx)
 
 	var connections []websocket.Connection
 
 	manager.mux.Lock()
+	manager.revoked.revoke(manager.clock, userId)
 	for boardId, subscription := range manager.subscriptions {
 		subscription.mux.Lock()
 		connection, exists := subscription.clients[userId]
@@ -183,10 +192,5 @@ func (manager *sessionRequestConnectionManager) CloseUser(ctx context.Context, u
 	}
 	manager.mux.Unlock()
 
-	for _, connection := range connections {
-		err := connection.CloseWithStatus(websocket.StatusAccountDeleted, AccountDeletedCloseReason)
-		if err != nil {
-			log.Debugw("unable to close session request connection of deleted user", "user", userId, "err", err)
-		}
-	}
+	closeRevokedConnections(ctx, userId, connections)
 }
