@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"scrumlr.io/server/logger"
 	"scrumlr.io/server/timeprovider"
+	"uuid"
 )
 
 // Service reads, caches, validates and stores the instance settings.
