@@ -1,6 +1,8 @@
 import {fireEvent, screen, waitFor} from "@testing-library/react";
 import {renderWithContext} from "testUtils";
 import getTestStore from "utils/test/getTestStore";
+import getTestApplicationState from "utils/test/getTestApplicationState";
+import {AccessPolicy} from "store/features";
 import {Provider} from "react-redux";
 import {BoardSettings} from "../BoardSettings";
 import * as boardThunks from "store/features/board/thunks";
@@ -186,6 +188,45 @@ describe("BoardSettings", () => {
       await waitFor(() => {
         expect(Toast.success).toHaveBeenCalledTimes(1);
       });
+    });
+  });
+
+  describe("Access policies allowed on this instance", () => {
+    const NO_LONGER_ALLOWED = /no longer allowed on this instance/i;
+
+    const renderWithPolicies = (allowedAccessPolicies: AccessPolicy[], boardPolicy: AccessPolicy) =>
+      renderBoardSettings({
+        view: {...getTestApplicationState().view, allowedAccessPolicies},
+        board: {
+          status: "ready",
+          data: {id: "id", name: "name", accessPolicy: boardPolicy, showAuthors: true, showNotesOfOtherUsers: true, showNoteReactions: true, allowStacking: true, isLocked: false},
+        },
+      });
+
+    test("offers only the access policies allowed on this instance", () => {
+      renderWithPolicies(["PUBLIC", "BY_INVITE"], "PUBLIC");
+
+      expect(screen.getByRole("radio", {name: "Open"})).toBeInTheDocument();
+      expect(screen.getByRole("radio", {name: "With Approval"})).toBeInTheDocument();
+      expect(screen.queryByRole("radio", {name: /password protected/i})).not.toBeInTheDocument();
+      expect(screen.queryByText(NO_LONGER_ALLOWED)).not.toBeInTheDocument();
+    });
+
+    test("keeps showing the policy of the board as selected when it is no longer allowed, with a hint", () => {
+      renderWithPolicies(["PUBLIC", "BY_PASSPHRASE"], "BY_INVITE");
+
+      const current = screen.getByRole("radio", {name: /with approval/i});
+      expect(current).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByText(NO_LONGER_ALLOWED)).toBeInTheDocument();
+      expect(current).toHaveAccessibleDescription(NO_LONGER_ALLOWED);
+    });
+
+    test("allows moving a board away from a policy that is no longer allowed", () => {
+      renderWithPolicies(["PUBLIC", "BY_PASSPHRASE"], "BY_INVITE");
+
+      fireEvent.click(screen.getByRole("radio", {name: "Open"}));
+
+      expect(boardThunks.editBoard).toHaveBeenCalledWith({accessPolicy: "PUBLIC"});
     });
   });
 
