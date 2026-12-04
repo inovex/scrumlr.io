@@ -12,6 +12,7 @@ import (
 
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/authproviders"
 	"scrumlr.io/server/boardtemplates"
 	"scrumlr.io/server/cache"
@@ -481,6 +482,16 @@ func main() {
 				Required: false,
 			},
 			&cli.IntFlag{
+				Name: "audit-retention-days",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_AUDIT_RETENTION_DAYS"),
+					toml.TOML("audit-retention-days", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "number of `days` audit log entries are kept, shown to instance admins (entries are not removed automatically yet)",
+				Value:    auditlog.DefaultRetentionDays,
+				Required: false,
+			},
+			&cli.IntFlag{
 				Name: "join-rate-limit",
 				Sources: cli.NewValueSourceChain(
 					cli.EnvVar("SCRUMLR_JOIN_RATE_LIMIT"),
@@ -646,11 +657,18 @@ func run(ctx context.Context, cli *cli.Command) error {
 	boardTemplateRoutes := routesInitializer.InitializeBoardTemplateRoutes(boardTemplateApi)
 	columnTemplateRoutes := routesInitializer.InitializeColumnTemplateRoutes(columnTemplateApi)
 	recommendedTemplateRoutes := boardtemplates.NewRecommendedTemplatesRouter(instanceTemplateService)
-	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService))
-	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService)
-	adminProviderRoutes := authproviders.NewRouter(authproviders.NewAPI(loginProviderService))
+	// changes of instance admins are recorded after they were made (best effort)
+	auditWriter := initializer.InitializeAuditWriter()
+	auditRetentionDays := cli.Int("audit-retention-days")
+	if auditRetentionDays < 1 {
+		return fmt.Errorf("audit-retention-days must be at least 1, got %d", auditRetentionDays)
+	}
+	adminAuditLogRoutes := auditlog.NewRouter(auditlog.NewAPI(initializer.InitializeAuditLogService(auditRetentionDays)))
+	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService, instancesettings.WithAuditWriter(auditWriter)))
+	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService, boardtemplates.WithAuditWriter(auditWriter))
+	adminProviderRoutes := authproviders.NewRouter(authproviders.NewAPI(loginProviderService, authproviders.WithAuditWriter(auditWriter)))
 	instanceAdminService := initializer.InitializeInstanceAdminService()
-	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService)
+	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService, users.WithAuditWriter(auditWriter))
 	adminUsersRoutes := users.NewAdminUsersRouter(instanceAdminService)
 
 	s := api.New(
@@ -694,6 +712,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 		api.WithAdminProviderRoutes(adminProviderRoutes),
 		api.WithAdminAdminsRoutes(adminAdminsRoutes),
 		api.WithAdminUsersRoutes(adminUsersRoutes),
+		api.WithAdminAuditLogRoutes(adminAuditLogRoutes),
+		api.WithAuditWriter(auditWriter),
 		api.WithUserExistenceChecker(userExistence),
 	)
 

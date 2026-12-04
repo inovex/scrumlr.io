@@ -1,6 +1,8 @@
 package instancesettings
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -32,6 +34,7 @@ type ErrorResponse struct {
 
 type API struct {
 	service SettingsService
+	audit   auditlog.Writer
 }
 
 // APIOption configures optional dependencies of the API.
@@ -40,7 +43,7 @@ type APIOption func(*API)
 // WithAuditWriter records every changed setting in the audit log after the change was stored (best effort).
 func WithAuditWriter(writer auditlog.Writer) APIOption {
 	return func(a *API) {
-		// not implemented yet
+		a.audit = writer
 	}
 }
 
@@ -74,6 +77,10 @@ func (a *API) PutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	actor, _ := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+	var before Effective
+	if a.audit != nil {
+		before = a.service.Current(ctx)
+	}
 	result, err := a.service.Update(ctx, body.Settings, actor)
 	if err != nil {
 		var settingsErr *SettingsError
@@ -86,8 +93,45 @@ func (a *API) PutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if a.audit != nil {
+		a.recordChanges(ctx, actor, before, result)
+	}
+
 	render.Status(r, http.StatusOK)
 	render.Respond(w, r, SettingsResponse{Settings: result})
+}
+
+// recordChanges writes one audit log entry per setting whose value changed (best effort); keys of the patch that
+// kept their value are not recorded.
+func (a *API) recordChanges(ctx context.Context, actor uuid.UUID, before, after Effective) {
+	oldValues, err := valuesByKey(before)
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to compare instance settings for the audit log", "err", err)
+		return
+	}
+	newValues, err := valuesByKey(after)
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to compare instance settings for the audit log", "err", err)
+		return
+	}
+	for _, key := range AllKeys() {
+		oldValue, newValue := oldValues[string(key)], newValues[string(key)]
+		if bytes.Equal(oldValue, newValue) {
+			continue
+		}
+		auditlog.WriteBestEffort(ctx, a.audit, auditlog.SettingsUpdated(actor, string(key), oldValue, newValue))
+	}
+}
+
+// valuesByKey returns the JSON value of every setting by its key.
+func valuesByKey(settings Effective) (map[string]json.RawMessage, error) {
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]json.RawMessage
+	err = json.Unmarshal(encoded, &values)
+	return values, err
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, status int, message string, code ErrorCode) {

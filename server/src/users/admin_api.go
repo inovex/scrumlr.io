@@ -32,6 +32,7 @@ type GrantInstanceAdminRequest struct {
 
 type instanceAdminAPI struct {
 	service InstanceAdminService
+	audit   auditlog.Writer
 }
 
 // AdminsRouterOption configures optional dependencies of the admins router.
@@ -40,7 +41,7 @@ type AdminsRouterOption func(*instanceAdminAPI)
 // WithAuditWriter records granted and revoked admin roles in the audit log after the change (best effort).
 func WithAuditWriter(writer auditlog.Writer) AdminsRouterOption {
 	return func(api *instanceAdminAPI) {
-		// not implemented yet
+		api.audit = writer
 	}
 }
 
@@ -204,6 +205,7 @@ func (api *instanceAdminAPI) grantAdmin(w http.ResponseWriter, r *http.Request) 
 	status := http.StatusOK
 	if granted {
 		status = http.StatusCreated
+		auditlog.WriteBestEffort(ctx, api.audit, auditlog.AdminGranted(auditlog.AdminActor(actor), id))
 	}
 	render.Status(r, status)
 	render.Respond(w, r, instanceAdminFrom(user, actor))
@@ -247,6 +249,7 @@ func (api *instanceAdminAPI) revokeAdmin(w http.ResponseWriter, r *http.Request)
 		common.Throw(w, r, mapInstanceAdminError(err))
 		return
 	}
+	auditlog.WriteBestEffort(ctx, api.audit, auditlog.AdminRevoked(auditlog.AdminActor(actor), id))
 
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -3,6 +3,7 @@ package serviceinitialize
 import (
 	"testing"
 
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/cache"
@@ -244,4 +245,16 @@ func TestInitializeEventListenerWithRevocation(t *testing.T) {
 
 	assert.NotNil(t, eventListener)
 	assert.NotNil(t, subscriber)
+}
+
+func TestInitializeAuditWriter(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	assert.NotNil(t, initializer.InitializeAuditWriter())
+}
+
+func TestInitializeAuditLogService(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	assert.NotNil(t, initializer.InitializeAuditLogService(auditlog.DefaultRetentionDays))
 }

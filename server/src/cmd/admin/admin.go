@@ -39,7 +39,23 @@ var newAdminService = func(ctx context.Context, cmd *cli.Command) (AdminService,
 // newAuditWriter builds the audit log writer from the global database flags of cmd. Grant and revoke are recorded
 // with the command line as actor (best effort). Tests replace it to run without a database.
 var newAuditWriter = func(ctx context.Context, cmd *cli.Command) (auditlog.Writer, error) {
-	return nil, errors.New("not implemented")
+	db, err := openDatabase(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+
+	return auditlog.NewWriter(auditlog.NewDatabase(db)), nil
+}
+
+// record writes an entry with the command line as actor after the change was made. If the audit log is not
+// available, the failure is logged and the change still succeeds.
+func record(ctx context.Context, cmd *cli.Command, entry auditlog.Entry) {
+	writer, err := newAuditWriter(ctx, cmd)
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to open the audit log", "action", entry.Action, "err", err)
+		return
+	}
+	auditlog.WriteBestEffort(ctx, writer, entry)
 }
 
 // Command returns the "admin" command with the grant, revoke and list sub commands.
@@ -74,6 +90,8 @@ func grant(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 
+	record(ctx, cmd, auditlog.AdminGranted(auditlog.CLIActor(), user.ID))
+
 	_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is now an instance admin\n", user.ID, user.Name)
 	return err
 }
@@ -93,6 +111,8 @@ func revoke(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return fmt.Errorf("failed to remove the instance admin role of user %s: %w", userID, err)
 	}
+
+	record(ctx, cmd, auditlog.AdminRevoked(auditlog.CLIActor(), user.ID))
 
 	_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is no longer an instance admin\n", user.ID, user.Name)
 	return err

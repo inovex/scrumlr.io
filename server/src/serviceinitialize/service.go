@@ -3,6 +3,7 @@ package serviceinitialize
 import (
 	"net/http"
 
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/cache"
@@ -154,6 +155,16 @@ func (init *ServiceInitializer) InitializeUserService(sessionService sessions.Se
 // InitializeInstanceAdminService creates the service that manages the instance admins.
 func (init *ServiceInitializer) InitializeInstanceAdminService() users.InstanceAdminService {
 	return users.NewInstanceAdminService(users.NewUserDatabase(init.db))
+}
+
+// InitializeAuditWriter creates the writer that records the changes of instance admins in the audit log.
+func (init *ServiceInitializer) InitializeAuditWriter() auditlog.Writer {
+	return auditlog.NewWriter(auditlog.NewDatabase(init.db))
+}
+
+// InitializeAuditLogService creates the service that reads the audit log; retentionDays is only shown to admins.
+func (init *ServiceInitializer) InitializeAuditLogService(retentionDays int) auditlog.Service {
+	return auditlog.NewService(auditlog.NewDatabase(init.db), retentionDays)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {

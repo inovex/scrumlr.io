@@ -215,6 +215,7 @@ func valueOrEmpty(value *string) string {
 
 type instanceTemplateAPI struct {
 	service InstanceTemplateService
+	audit   auditlog.Writer
 }
 
 // NewRecommendedTemplatesRouter serves the instance templates read-only (GET /) for every signed-in user.
@@ -232,7 +233,7 @@ type AdminTemplatesOption func(*instanceTemplateAPI)
 // (best effort). Template names and texts are never recorded.
 func WithAuditWriter(writer auditlog.Writer) AdminTemplatesOption {
 	return func(api *instanceTemplateAPI) {
-		// not implemented yet
+		api.audit = writer
 	}
 }
 
@@ -306,6 +307,10 @@ func (api *instanceTemplateAPI) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if actor, ok := actingAdmin(r); ok && created.Template != nil {
+		auditlog.WriteBestEffort(ctx, api.audit, auditlog.TemplateCreated(actor, created.Template.ID, len(created.ColumnTemplates)))
+	}
+
 	render.Status(r, http.StatusCreated)
 	render.Respond(w, r, created)
 }
@@ -343,6 +348,10 @@ func (api *instanceTemplateAPI) replace(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if actor, ok := actingAdmin(r); ok {
+		auditlog.WriteBestEffort(ctx, api.audit, auditlog.TemplateUpdated(actor, id, len(replaced.ColumnTemplates)))
+	}
+
 	render.Status(r, http.StatusOK)
 	render.Respond(w, r, replaced)
 }
@@ -362,6 +371,7 @@ func (api *instanceTemplateAPI) delete(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	id := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
+	columnCount := api.columnCountBeforeDeletion(ctx, id)
 
 	if err := api.service.DeleteInstanceTemplate(ctx, id); err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete instance template"))
@@ -369,5 +379,34 @@ func (api *instanceTemplateAPI) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if actor, ok := actingAdmin(r); ok {
+		auditlog.WriteBestEffort(ctx, api.audit, auditlog.TemplateDeleted(actor, id, columnCount))
+	}
+
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// columnCountBeforeDeletion reads the number of columns of an instance template for the audit log. Without audit
+// writer nothing is read; if the template cannot be read, 0 records the deletion without column count.
+func (api *instanceTemplateAPI) columnCountBeforeDeletion(ctx context.Context, id uuid.UUID) int {
+	if api.audit == nil {
+		return 0
+	}
+	templates, err := api.service.GetRecommended(ctx)
+	if err != nil {
+		logger.FromContext(ctx).Warnw("unable to read the instance template before deleting it", "template", id, "err", err)
+		return 0
+	}
+	for _, template := range templates {
+		if template != nil && template.Template != nil && template.Template.ID == id {
+			return len(template.ColumnTemplates)
+		}
+	}
+	return 0
+}
+
+// actingAdmin returns the signed-in admin; changes without one are not recorded.
+func actingAdmin(r *http.Request) (uuid.UUID, bool) {
+	actor, ok := r.Context().Value(identifiers.UserIdentifier).(uuid.UUID)
+	return actor, ok
 }
