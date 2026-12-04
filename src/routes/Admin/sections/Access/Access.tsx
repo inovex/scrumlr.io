@@ -24,6 +24,8 @@ const SAVE_ERROR_KEYS: Partial<Record<string, TranslationKey>> = {
   NO_LOGIN_METHOD: "Admin.Error.noLoginMethod",
 };
 
+const DEPENDENCY_HINT_ID = "admin-access-depends-on-anonymous";
+
 export const Access = () => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
@@ -46,6 +48,7 @@ export const Access = () => {
         checked={settings[key] === true}
         pending={!!pending[key]}
         inactive={withoutEffect}
+        describedById={withoutEffect ? DEPENDENCY_HINT_ID : undefined}
         error={errorCode ? t(SAVE_ERROR_KEYS[errorCode] ?? "Admin.Error.save") : undefined}
         onToggle={(value) => dispatch(updateInstanceSetting({key, value}))}
       />
@@ -69,7 +72,7 @@ export const Access = () => {
             {t("Admin.Access.anonymousMay")}
           </h3>
           {!anonymousLoginAllowed && (
-            <p className="admin-section__info">
+            <p id={DEPENDENCY_HINT_ID} className="admin-section__info">
               <InfoIcon aria-hidden />
               {t("Admin.Access.dependsOnAnonymous")}
             </p>

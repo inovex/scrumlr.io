@@ -175,6 +175,16 @@ describe("Access section", () => {
     });
   });
 
+  it("tells screen readers why the anonymous permissions are without effect while anonymous sign-in is off", async () => {
+    renderAccess({...serverSettings, anonymousLoginEnabled: false});
+
+    await screen.findByText(DEPENDENCY_HINT);
+    DEPENDENT_LABELS.forEach((label) => {
+      expect(switchNamed(label)).toHaveAccessibleDescription(DEPENDENCY_HINT);
+    });
+    expect(switchNamed(LABELS.anonymousLogin)).not.toHaveAccessibleDescription(DEPENDENCY_HINT);
+  });
+
   it("ignores clicks on the anonymous permissions while anonymous sign-in is off", async () => {
     renderAccess({...serverSettings, anonymousLoginEnabled: false});
 
