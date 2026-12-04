@@ -72,6 +72,7 @@ const TEXT = {
   anyMakeAdmin: /^make .* administrator$/i,
   added: (name: string) => new RegExp(`${name.replace(".", "\\.")} is now an administrator`, "i"),
   addFailed: /couldn.t add/i,
+  adding: /^adding/i,
 };
 
 const deferred = <T,>() => {
@@ -437,6 +438,32 @@ describe("Administrators section", () => {
         expect(liveRegions()[0]).toHaveTextContent(TEXT.notAnAdmin("Anna K."));
       });
 
+      it("moves the focus to the next row when the person was no administrator anymore", async () => {
+        (API.removeInstanceAdmin as Mock).mockRejectedValue(new ApiError("unable to remove instance admin", 404, "NOT_AN_ADMIN"));
+        respondWithAdmins(ANNA, BEN, ME);
+        renderAdministrators();
+
+        await userEvent.click(removeButtonOf(await findRowOf("Anna K.")));
+        respondWithAdmins(BEN, ME);
+        await userEvent.click(within(await removeDialog("Anna K.")).getByRole("button", {name: TEXT.removeAccept}));
+
+        await waitFor(() => expect(within(adminList()).queryByText("Anna K.")).not.toBeInTheDocument());
+        await waitFor(() => expect(rowOf("Ben L.").contains(document.activeElement)).toBe(true));
+      });
+
+      it("moves the focus to the heading when the person in the last row was no administrator anymore", async () => {
+        (API.removeInstanceAdmin as Mock).mockRejectedValue(new ApiError("unable to remove instance admin", 404, "NOT_AN_ADMIN"));
+        respondWithAdmins(ME, BEN);
+        renderAdministrators();
+
+        await userEvent.click(removeButtonOf(await findRowOf("Ben L.")));
+        respondWithAdmins(ME);
+        await userEvent.click(within(await removeDialog("Ben L.")).getByRole("button", {name: TEXT.removeAccept}));
+
+        await waitFor(() => expect(within(adminList()).queryByText("Ben L.")).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole("heading", {level: 1, name: TEXT.title})).toHaveFocus());
+      });
+
       it("keeps the row and shows an error in it when removing fails for another reason", async () => {
         (API.removeInstanceAdmin as Mock).mockRejectedValue(new ApiError("unable to remove instance admin", 500));
         renderAdministrators();
@@ -510,6 +537,19 @@ describe("Administrators section", () => {
       await waitFor(() => expect(userIdField()).toHaveAccessibleDescription(TEXT.invalidId));
       expect(userIdField()).toHaveAttribute("aria-invalid", "true");
       expect(API.getAdminUserPreview).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an invalid user id", "not-a-user-id"],
+      ["an empty user id", "   "],
+    ])("moves the focus into the field after looking up %s", async (_name, input) => {
+      renderAdministrators(ADD_PATH);
+
+      await screen.findByRole("heading", {level: 1, name: TEXT.addTitle});
+      await lookUp(input);
+
+      await waitFor(() => expect(userIdField()).toHaveFocus());
+      expect(userIdField()).toHaveAttribute("aria-invalid", "true");
     });
 
     it("does not ask the server when the user id is empty", async () => {
@@ -703,6 +743,43 @@ describe("Administrators section", () => {
       request.resolve(LENA);
     });
 
+    it("shows that adding is in progress while the request is running", async () => {
+      const request = deferred<InstanceAdminDto>();
+      (API.addInstanceAdmin as Mock).mockReturnValue(request.promise);
+      renderAdministrators(ADD_PATH);
+
+      await screen.findByRole("heading", {level: 1, name: TEXT.addTitle});
+      await lookUp(LENA.id);
+      await userEvent.click(await screen.findByRole("checkbox", {name: TEXT.confirmCheck}));
+      await userEvent.click(screen.getByRole("button", {name: TEXT.makeAdmin("Lena S.")}));
+
+      const busy = await screen.findByRole("button", {name: TEXT.adding});
+      expect(busy).toHaveAttribute("aria-busy", "true");
+      expectUnavailable(busy);
+      request.resolve(LENA);
+    });
+
+    it("drops the answer of adding when the user id was changed in the meantime", async () => {
+      const request = deferred<InstanceAdminDto>();
+      (API.addInstanceAdmin as Mock).mockReturnValue(request.promise);
+      renderAdministrators(ADD_PATH);
+
+      await screen.findByRole("heading", {level: 1, name: TEXT.addTitle});
+      await lookUp(LENA.id);
+      await userEvent.click(await screen.findByRole("checkbox", {name: TEXT.confirmCheck}));
+      await userEvent.click(screen.getByRole("button", {name: TEXT.makeAdmin("Lena S.")}));
+      await userEvent.type(userIdField(), "0");
+
+      request.reject(new ApiError("unable to add instance admin", 500));
+
+      // give the rejected request a chance to show its error
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(screen.queryByText(TEXT.addFailed)).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: TEXT.addTitle})).toBeInTheDocument();
+    });
+
     it("stays on the page and explains when the person turned out to be a guest", async () => {
       (API.addInstanceAdmin as Mock).mockRejectedValue(new ApiError("unable to add instance admin", 422, "ANONYMOUS_USER"));
       renderAdministrators(ADD_PATH);
@@ -760,6 +837,15 @@ describe("Administrators section", () => {
       expect(await screen.findByRole("heading", {level: 1, name: TEXT.title})).toBeInTheDocument();
       expect(API.addInstanceAdmin).not.toHaveBeenCalled();
     });
+  });
+
+  it("opens the list for an unknown page below the administrators", async () => {
+    renderAdministrators(`${LIST_PATH}/unknown`);
+
+    expect(await screen.findByRole("heading", {level: 1, name: TEXT.title})).toBeInTheDocument();
+    const breadcrumb = screen.getByRole("navigation", {name: "Breadcrumb"});
+    expect(breadcrumb.querySelector('[aria-current="page"]')).toHaveTextContent(TEXT.title);
+    expect(within(breadcrumb).queryByText(TEXT.addTitle)).not.toBeInTheDocument();
   });
 
   it("provides the texts of the page in English, German, French and Spanish", () => {
