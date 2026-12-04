@@ -28,8 +28,8 @@ func TestRouter_AdminManagementRoutesAreMountedForInstanceAdmins(t *testing.T) {
 	userID := uuid.New().String()
 	paths := map[string]string{
 		"/admin/admins":           "admin-admins",
-		"/admin/users/" + userID:  "admin-users:/" + userID,
-		"/admin/admins/" + userID: "admin-admins:/" + userID,
+		"/admin/users/" + userID:  "admin-users:/admin/users/" + userID,
+		"/admin/admins/" + userID: "admin-admins:/admin/admins/" + userID,
 	}
 
 	for path, marker := range paths {
