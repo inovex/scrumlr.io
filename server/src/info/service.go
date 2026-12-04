@@ -8,6 +8,7 @@ import (
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/feedback"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
 )
 
@@ -17,20 +18,13 @@ type Service struct {
 	clock           timeprovider.TimeProvider
 	authService     auth.Auth
 	feedbackService feedback.FeedbackService
-	serverConfig    ServerConfig
+	settings        instancesettings.Reader
 }
 
-type ServerConfig struct {
-	AnonymousLoginDisabled        bool
-	AllowAnonymousCustomTemplates bool
-	AllowAnonymousBoardCreation   bool
-	AllowAnonymousHistory         bool
-}
-
-func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, serverConfig ServerConfig) InfoService {
+func NewInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, clock timeprovider.TimeProvider, settings instancesettings.Reader) InfoService {
 	service := new(Service)
 	service.clock = clock
-	service.serverConfig = serverConfig
+	service.settings = settings
 
 	service.authService = authService
 	service.feedbackService = feedbackService
@@ -42,11 +36,8 @@ func (service *Service) Get(ctx context.Context) *Info {
 	_, span := tracer.Start(ctx, "scrumlr.info.service.get")
 	defer span.End()
 
+	// not implemented yet: values of the instance settings and the login providers
 	info := new(Info)
-	info.AnonymousLoginDisabled = service.serverConfig.AnonymousLoginDisabled
-	info.AllowAnonymousCustomTemplates = service.serverConfig.AllowAnonymousCustomTemplates
-	info.AllowAnonymousBoardCreation = service.serverConfig.AllowAnonymousBoardCreation
-	info.AllowAnonymousHistory = service.serverConfig.AllowAnonymousHistory
 
 	info.AuthProvider = make([]common.AccountType, 0, 6)
 	for _, provider := range []common.AccountType{common.Google, common.GitHub, common.Microsoft, common.AzureAd, common.Apple, common.TypeOIDC} {

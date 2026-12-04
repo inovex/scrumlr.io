@@ -10,6 +10,7 @@ import (
 	"scrumlr.io/server/eventfilter"
 	"scrumlr.io/server/events"
 	"scrumlr.io/server/info"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/sessions"
 	"scrumlr.io/server/timeprovider"
 	"scrumlr.io/server/users"
@@ -54,9 +55,9 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 	return *initializer
 }
 
-func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService) boards.BoardService {
+func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService, settings instancesettings.Reader) boards.BoardService {
 	boardDB := boards.NewBoardDatabase(init.db, init.clock)
-	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder)
+	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings)
 
 	return boardService
 }
@@ -103,9 +104,15 @@ func (init *ServiceInitializer) InitializeHealthService() health.HealthService {
 	return healthService
 }
 
-func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, serverConfig info.ServerConfig) info.InfoService {
-	infoService := info.NewInfoService(authService, feedbackService, init.clock, serverConfig)
+func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, feedbackService feedback.FeedbackService, settings instancesettings.Reader) info.InfoService {
+	infoService := info.NewInfoService(authService, feedbackService, init.clock, settings)
 	return infoService
+}
+
+// InitializeInstanceSettingsService creates the service that stores and caches the instance settings.
+func (init *ServiceInitializer) InitializeInstanceSettingsService(loginMethods instancesettings.LoginMethodChecker) *instancesettings.Service {
+	// not implemented yet
+	return nil
 }
 
 func (init *ServiceInitializer) InitializeReactionService() reactions.ReactionService {

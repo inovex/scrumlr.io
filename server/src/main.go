@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 	"scrumlr.io/server/api"
 	"scrumlr.io/server/cache"
@@ -573,10 +574,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 	sessionService := initializer.InitializeSessionService(columnService, noteService)
 	sessionRequestService := initializer.InitializeSessionRequestService(sessionService)
 	userService := initializer.InitializeUserService(sessionService, noteService)
-	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService)
-
-	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
-	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
 
 	keyWithNewlines := strings.ReplaceAll(cli.String("key"), "\\n", "\n")
 	unsafeKeyWithNewlines := strings.ReplaceAll(cli.String("unsafe-key"), "\\n", "\n")
@@ -585,21 +582,21 @@ func run(ctx context.Context, cli *cli.Command) error {
 		return fmt.Errorf("unable to setup authentication: %w", err)
 	}
 
-	serverconfig := info.ServerConfig{
-		AnonymousLoginDisabled:        cli.Bool("disable-anonymous-login"),
-		AllowAnonymousCustomTemplates: cli.Bool("allow-anonymous-custom-templates"),
-		AllowAnonymousBoardCreation:   cli.Bool("allow-anonymous-board-creation"),
-		AllowAnonymousHistory:         cli.Bool("allow-anonymous-history"),
-	}
+	settingsService := initializer.InitializeInstanceSettingsService(info.NewLoginMethodChecker(authConfig))
 
-	infoService := initializer.InitializeInfoService(authConfig, feedbackService, serverconfig)
+	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, settingsService)
+
+	eventFilter := initializer.InitializeEventFilter(boardService, columnService, sessionService)
+	eventListener := initializer.InitializeEventListener(websocket, eventFilter, sessionService, noteService)
+
+	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService)
 
 	apiInitializer := serviceinitialize.NewApiInitializer(basePath)
 	healthApi := apiInitializer.InitializeHealthApi(healthService)
 	feedbackApi := apiInitializer.InitializeFeedbackApi(feedbackService)
 	infoApi := apiInitializer.InitializeInfoApi(infoService)
 	sessionApi := apiInitializer.InitializeSessionApi(sessionService)
-	userApi := apiInitializer.InitializeUserApi(userService, sessionService, serverconfig.AllowAnonymousBoardCreation, serverconfig.AllowAnonymousCustomTemplates)
+	userApi := apiInitializer.InitializeUserApi(userService, sessionService, cli.Bool("allow-anonymous-board-creation"), cli.Bool("allow-anonymous-custom-templates"))
 	boardTemplateApi := apiInitializer.InitializeBoardTemplateApi(boardTemplateService)
 	columnTemplateApi := apiInitializer.InitializeColumnTemplateApi(columnTemplateService)
 
@@ -626,6 +623,9 @@ func run(ctx context.Context, cli *cli.Command) error {
 		swaggerRoutes,
 		boardTemplateRoutes,
 		columnTemplateRoutes,
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
 		boardService,
 		columnService,
 		votingService,
@@ -637,12 +637,10 @@ func run(ctx context.Context, cli *cli.Command) error {
 		boardReactionService,
 		eventListener,
 
+		settingsService,
+
 		logger.GetLogLevel() == zap.DebugLevel,
 		!cli.Bool("disable-check-origin"),
-		serverconfig.AnonymousLoginDisabled,
-		serverconfig.AllowAnonymousCustomTemplates,
-		serverconfig.AllowAnonymousBoardCreation,
-		serverconfig.AllowAnonymousHistory,
 		cli.Bool("auth-enable-experimental-file-system-store"),
 		cli.Bool("enable-swagger"),
 		cli.Int("join-rate-limit"),

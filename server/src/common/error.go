@@ -12,6 +12,8 @@ type APIError struct {
 	StatusCode int    `json:"-"`
 	StatusText string `json:"status"`
 	ErrorText  string `json:"error,omitempty"`
+	// Code is an optional machine readable error code, e.g. ANONYMOUS_JOIN_DISABLED.
+	Code string `json:"code,omitempty"`
 }
 
 func (e APIError) Error() string {
@@ -48,6 +50,26 @@ func ConflictError(err error) *APIError {
 		StatusText: "Conflict",
 		ErrorText:  err.Error(),
 	}
+}
+
+// BadRequestErrorWithCode returns a 400 error carrying a machine readable code.
+func BadRequestErrorWithCode(err error, code string) *APIError {
+	return notImplementedError(err)
+}
+
+// ForbiddenErrorWithCode returns a 403 error carrying a machine readable code.
+func ForbiddenErrorWithCode(err error, code string) *APIError {
+	return notImplementedError(err)
+}
+
+// UnprocessableEntityErrorWithCode returns a 422 error carrying a machine readable code.
+func UnprocessableEntityErrorWithCode(err error, code string) *APIError {
+	return notImplementedError(err)
+}
+
+// notImplementedError is a placeholder until the coded error helpers are implemented.
+func notImplementedError(err error) *APIError {
+	return &APIError{Err: err, StatusCode: http.StatusNotImplemented, StatusText: "not implemented"}
 }
 
 var NotFoundError = &APIError{StatusCode: http.StatusNotFound, StatusText: "Resource not found."}

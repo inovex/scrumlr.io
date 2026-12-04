@@ -8,6 +8,7 @@ import (
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/feedback"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
 )
 
@@ -37,14 +38,13 @@ func TestGetInfo(t *testing.T) {
 	mockClock.EXPECT().Now().
 		Return(dateTime)
 
-	serverConfig := ServerConfig{
-		AnonymousLoginDisabled:        false,
-		AllowAnonymousBoardCreation:   true,
-		AllowAnonymousCustomTemplates: false,
-		AllowAnonymousHistory:         false,
-	}
+	settings := instancesettings.Defaults()
+	settings.AnonymousLoginEnabled = true
+	settings.AnonymousBoardCreationEnabled = true
+	settings.AnonymousCustomTemplatesEnabled = false
+	settings.AnonymousHistoryEnabled = false
 
-	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, serverConfig)
+	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, newStaticSettings(settings))
 
 	info := infoService.Get(ctx)
 
@@ -86,14 +86,13 @@ func TestGetInfoAllAuthProviders(t *testing.T) {
 	mockClock.EXPECT().Now().
 		Return(dateTime)
 
-	serverConfig := ServerConfig{
-		AnonymousLoginDisabled:        false,
-		AllowAnonymousBoardCreation:   true,
-		AllowAnonymousCustomTemplates: true,
-		AllowAnonymousHistory:         true,
-	}
+	settings := instancesettings.Defaults()
+	settings.AnonymousLoginEnabled = true
+	settings.AnonymousBoardCreationEnabled = true
+	settings.AnonymousCustomTemplatesEnabled = true
+	settings.AnonymousHistoryEnabled = true
 
-	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, serverConfig)
+	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, newStaticSettings(settings))
 
 	info := infoService.Get(ctx)
 
@@ -133,14 +132,13 @@ func TestGetInfoNoAuthProviders(t *testing.T) {
 	mockClock.EXPECT().Now().
 		Return(dateTime)
 
-	serverConfig := ServerConfig{
-		AnonymousLoginDisabled:        false,
-		AllowAnonymousBoardCreation:   true,
-		AllowAnonymousCustomTemplates: true,
-		AllowAnonymousHistory:         true,
-	}
+	settings := instancesettings.Defaults()
+	settings.AnonymousLoginEnabled = true
+	settings.AnonymousBoardCreationEnabled = true
+	settings.AnonymousCustomTemplatesEnabled = true
+	settings.AnonymousHistoryEnabled = true
 
-	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, serverConfig)
+	infoService := NewInfoService(mockAuthService, mockFeedbackService, mockClock, newStaticSettings(settings))
 
 	info := infoService.Get(ctx)
 

@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
-	"uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/sessions"
 	"scrumlr.io/server/users"
+	"uuid"
 )
 
 func TestAnonymousBoardCreationContext(t *testing.T) {
@@ -68,9 +69,11 @@ func TestAnonymousBoardCreationContext(t *testing.T) {
 			}, nil)
 
 			// Create server with test configuration
+			settings := instancesettings.Defaults()
+			settings.AnonymousBoardCreationEnabled = tt.allowAnonymousBoardCreation
 			server := &Server{
-				users:                       mockUsers,
-				allowAnonymousBoardCreation: tt.allowAnonymousBoardCreation,
+				users:    mockUsers,
+				settings: newStaticSettings(settings),
 			}
 
 			// Create test request with user context
@@ -111,8 +114,8 @@ func TestAnonymousBoardCreationContext_UserNotFound(t *testing.T) {
 	mockUsers.EXPECT().Get(mock.Anything, userID).Return(nil, assert.AnError)
 
 	server := &Server{
-		users:                       mockUsers,
-		allowAnonymousBoardCreation: true,
+		users:    mockUsers,
+		settings: newStaticSettings(instancesettings.Defaults()),
 	}
 
 	req := httptest.NewRequest("POST", "/boards", nil)

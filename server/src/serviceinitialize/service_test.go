@@ -11,7 +11,7 @@ import (
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/eventfilter"
 	"scrumlr.io/server/feedback"
-	"scrumlr.io/server/info"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/reactions"
 	"scrumlr.io/server/realtime"
@@ -51,7 +51,9 @@ func TestInitializeBoardService(t *testing.T) {
 	votingService := votings.NewMockVotingService(t)
 	reactionService := reactions.NewMockReactionService(t)
 
-	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userSession)
+	settings := instancesettings.NewMockSettingsService(t)
+
+	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userSession, settings)
 
 	assert.NotNil(t, boardService)
 }
@@ -170,9 +172,19 @@ func TestInitializeInfoService(t *testing.T) {
 	auth := auth.NewMockAuth(t)
 	feedbackService := feedback.NewMockFeedbackService(t)
 
-	infoService := initializer.InitializeInfoService(auth, feedbackService, info.ServerConfig{})
+	settings := instancesettings.NewMockSettingsService(t)
+
+	infoService := initializer.InitializeInfoService(auth, feedbackService, settings)
 
 	assert.NotNil(t, infoService)
+}
+
+func TestInitializeInstanceSettingsService(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	settingsService := initializer.InitializeInstanceSettingsService(instancesettings.NewMockLoginMethodChecker(t))
+
+	assert.NotNil(t, settingsService)
 }
 
 func TestInitializeWebsocketService(t *testing.T) {

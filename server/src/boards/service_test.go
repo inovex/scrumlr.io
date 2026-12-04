@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	"scrumlr.io/server/columns"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/reactions"
 	"scrumlr.io/server/timeprovider"
@@ -40,6 +41,7 @@ type BoardServiceTestSuite struct {
 	reactionMock       *reactions.MockReactionService
 	votingMock         *votings.MockVotingService
 	userService        *users.MockUserService
+	settings           *staticSettings
 
 	broker              *realtime.Broker
 	mockBroker          *realtime.MockClient
@@ -77,7 +79,9 @@ func (suite *BoardServiceTestSuite) SetupTest() {
 	suite.mockClock = timeprovider.NewMockTimeProvider(suite.T())
 	suite.mockPasswordEncoder = encoder.NewMockPasswordEncoder(suite.T())
 
-	suite.service = NewBoardService(suite.mockBoardDatabase, suite.broker, suite.sessionsMock, suite.sessionRequestMock, suite.columnMock, suite.noteMock, suite.reactionMock, suite.votingMock, suite.userService, suite.mockClock, suite.mockPasswordEncoder)
+	suite.settings = newStaticSettings(instancesettings.Defaults())
+
+	suite.service = NewBoardService(suite.mockBoardDatabase, suite.broker, suite.sessionsMock, suite.sessionRequestMock, suite.columnMock, suite.noteMock, suite.reactionMock, suite.votingMock, suite.userService, suite.mockClock, suite.mockPasswordEncoder, suite.settings)
 
 	suite.boardID = uuid.New()
 	suite.userID = uuid.New()
@@ -611,7 +615,7 @@ func (suite *BoardServiceTestSuite) TestCreate() {
 	index := 0
 	columnDescription := "Test Column Description"
 
-	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy}).
+	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy, ShowAuthors: true, ShowNotesOfOtherUsers: true, ShowNoteReactions: true, AllowStacking: true}).
 		Return(DatabaseBoard{ID: suite.boardID, Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy}, nil)
 
 	suite.columnMock.EXPECT().Create(mock.Anything,
@@ -663,7 +667,7 @@ func (suite *BoardServiceTestSuite) TestCreate_ByPassphrase() {
 	index := 0
 	columnDescription := "Test Column Description"
 
-	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy, Passphrase: &passPhrase, Salt: &salt}).
+	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy, Passphrase: &passPhrase, Salt: &salt, ShowAuthors: true, ShowNotesOfOtherUsers: true, ShowNoteReactions: true, AllowStacking: true}).
 		Return(DatabaseBoard{ID: suite.boardID, Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: accessPolicy, Passphrase: &passPhrase, Salt: &salt}, nil)
 
 	suite.columnMock.EXPECT().Create(mock.Anything,
@@ -1158,6 +1162,7 @@ func (suite *BoardServiceTestSuite) TestUpdateLastModified_DatabaseError() {
 
 func (suite *BoardServiceTestSuite) TestCreateImportedBoard() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1186,9 +1191,13 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard() {
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{
 		ID:           suite.boardID,
 		Name:         &suite.boardName,
@@ -1224,6 +1233,7 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard() {
 
 func (suite *BoardServiceTestSuite) TestCreateImportedBoard_CreateFails() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1251,9 +1261,13 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard_CreateFails() {
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{}, errors.New("create failed"))
 
 	board, _, err := service.createImportedBoard(ctx, owner, body)
@@ -1264,6 +1278,7 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard_CreateFails() {
 
 func (suite *BoardServiceTestSuite) TestCreateImportedBoard_MapsColumnsByIndexNotByReturnedOrder() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1303,9 +1318,13 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard_MapsColumnsByIndexNo
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{ID: suite.boardID, Name: &suite.boardName, Description: &suite.boardDescription, AccessPolicy: Public}, nil)
 
 	suite.columnMock.EXPECT().Create(mock.Anything, columns.ColumnRequest{
@@ -1343,6 +1362,7 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard_MapsColumnsByIndexNo
 
 func (suite *BoardServiceTestSuite) TestImportSuccess() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1374,9 +1394,13 @@ func (suite *BoardServiceTestSuite) TestImportSuccess() {
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{
 		ID:           suite.boardID,
 		Name:         &suite.boardName,
@@ -1409,6 +1433,7 @@ func (suite *BoardServiceTestSuite) TestImportSuccess() {
 
 func (suite *BoardServiceTestSuite) TestImport_FailsWhenCreateImportedBoardFails() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1434,9 +1459,13 @@ func (suite *BoardServiceTestSuite) TestImport_FailsWhenCreateImportedBoardFails
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{}, errors.New("create failed"))
 
 	board, err := service.Import(ctx, owner, body)
@@ -1447,6 +1476,7 @@ func (suite *BoardServiceTestSuite) TestImport_FailsWhenCreateImportedBoardFails
 
 func (suite *BoardServiceTestSuite) TestImport_FailsWhenProcessImportedNotesFails() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1488,9 +1518,13 @@ func (suite *BoardServiceTestSuite) TestImport_FailsWhenProcessImportedNotesFail
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{
 		ID:           suite.boardID,
 		Name:         &suite.boardName,
@@ -1764,6 +1798,7 @@ func (suite *BoardServiceTestSuite) TestProcessImportedNotes_Failure() {
 
 func (suite *BoardServiceTestSuite) TestCreateImportedBoard_DuplicateSourceColumnID() {
 	service := &Service{
+		settings:       suite.settings,
 		database:       suite.mockBoardDatabase,
 		columnService:  suite.columnMock,
 		sessionService: suite.sessionsMock,
@@ -1802,9 +1837,13 @@ func (suite *BoardServiceTestSuite) TestCreateImportedBoard_DuplicateSourceColum
 	}
 
 	suite.mockBoardDatabase.EXPECT().CreateBoard(mock.Anything, DatabaseBoardInsert{
-		Name:         &suite.boardName,
-		Description:  &suite.boardDescription,
-		AccessPolicy: Public,
+		Name:                  &suite.boardName,
+		Description:           &suite.boardDescription,
+		AccessPolicy:          Public,
+		ShowAuthors:           true,
+		ShowNotesOfOtherUsers: true,
+		ShowNoteReactions:     true,
+		AllowStacking:         true,
 	}).Return(DatabaseBoard{
 		ID:           suite.boardID,
 		Name:         &suite.boardName,

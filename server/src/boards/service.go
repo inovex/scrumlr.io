@@ -14,6 +14,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"scrumlr.io/server/identifiers"
+	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/role"
 	"scrumlr.io/server/sessionrequests"
@@ -52,6 +53,8 @@ type Service struct {
 	reactionService       reactions.ReactionService
 	votingService         votings.VotingService
 	userService           users.UserService
+
+	settings instancesettings.Reader
 }
 
 type LastModifiedUpdater struct {
@@ -85,6 +88,7 @@ func NewBoardService(
 	userService users.UserService,
 	clock timeprovider.TimeProvider,
 	passwordEncoder encoder.PasswordEncoder,
+	settings instancesettings.Reader,
 ) BoardService {
 	b := new(Service)
 	b.clock = clock
@@ -98,6 +102,7 @@ func NewBoardService(
 	b.reactionService = reactionService
 	b.votingService = votingService
 	b.userService = userService
+	b.settings = settings
 	b.boardLastModifiedUpdater = NewLastModifiedUpdater(db, clock)
 
 	return b

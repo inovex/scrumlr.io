@@ -30,12 +30,16 @@ type DatabaseBoard struct {
 }
 
 type DatabaseBoardInsert struct {
-	bun.BaseModel `bun:"table:boards"`
-	Name          *string
-	Description   *string
-	AccessPolicy  AccessPolicy
-	Passphrase    *string
-	Salt          *string
+	bun.BaseModel         `bun:"table:boards"`
+	Name                  *string
+	Description           *string
+	AccessPolicy          AccessPolicy
+	Passphrase            *string
+	Salt                  *string
+	ShowAuthors           bool
+	ShowNotesOfOtherUsers bool
+	ShowNoteReactions     bool
+	AllowStacking         bool
 }
 
 type DatabaseBoardTimerUpdate struct {
