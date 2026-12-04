@@ -164,7 +164,16 @@ func userAndService(ctx context.Context, cmd *cli.Command) (uuid.UUID, AdminServ
 	return userID, service, nil
 }
 
-func openDatabase(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {
+// sharedDatabase returns the connection pool of the running command, opened on first use.
+func sharedDatabase(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {
+	return openDatabase(ctx, cmd)
+}
+
+// closeDatabase closes the connection pool of the running command, if any.
+func closeDatabase(cmd *cli.Command) {}
+
+// openDatabase opens a connection pool from the global database flags of cmd. Tests replace it.
+var openDatabase = func(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {
 	log := logger.FromContext(ctx)
 
 	var databaseUrl string

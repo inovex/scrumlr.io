@@ -251,3 +251,17 @@ func TestInstanceAdminContext_DeniedAccessIsRecordedWithTheUserAsActor(t *testin
 	require.Equal(t, http.StatusForbidden, rr.Code)
 	assert.Equal(t, auditlog.ActorTypeUser, recorded.Actor.Type, "the denied caller is no admin")
 }
+
+func TestInstanceAdminContext_RepeatedDenialsAreRecordedOnce(t *testing.T) {
+	userID := uuid.New()
+	writer := auditlog.NewMockWriter(t)
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.New(), nil).Once()
+	server := auditedInstanceAdminServer(t, users.DatabaseUser{ID: userID, Name: "Someone", AccountType: common.Google, InstanceRole: users.InstanceRoleUser}, nil, writer)
+	router, _ := adminAreaRouter(server, &userID)
+
+	for i := 0; i < 100; i++ {
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequest(http.MethodPut, "/admin/users/"+uuid.New().String(), nil))
+		require.Equal(t, http.StatusForbidden, rr.Code)
+	}
+}

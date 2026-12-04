@@ -204,9 +204,10 @@ func TestEntryValidate_AcceptsAValidEntryWithDefaultOutcome(t *testing.T) {
 }
 
 func TestEntryValidate_AcceptsKnownReasonCodesAndShortTicketReferences(t *testing.T) {
+	// reason codes and ticket references belong to deletions; ABANDONED only to boards
 	for _, reason := range []string{ReasonDataSubjectRequest, ReasonAbuse, ReasonOther, ReasonAbandoned} {
 		t.Run(reason, func(t *testing.T) {
-			entry := validEntry()
+			entry := validBoardDeletion()
 			entry.ReasonCode = new(reason)
 			entry.TicketRef = new(strings.Repeat("x", 64))
 
@@ -290,4 +291,95 @@ func TestTemplateDetails_UnknownColumnCountIsLeftOut(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{}`, string(serialized), "templates have at least one column, so 0 means the count is unknown")
 	assert.NoError(t, entry.Validate())
+}
+
+func validBoardDeletion() Entry {
+	board := uuid.New()
+	return BoardDeleted(uuid.New(), "Ada", board, ReasonDataSubjectRequest, nil,
+		BoardDeletionReceipt{BoardID: board, DeletedAt: baseTime, ActorLabel: "Ada", ReasonCode: ReasonDataSubjectRequest}, nil)
+}
+
+func validUserDeletion() Entry {
+	user := uuid.New()
+	return UserDeleted(uuid.New(), "Ada", user, ReasonDataSubjectRequest, new("DSR-118"),
+		DeletionReceipt{UserID: user, AccountType: "GOOGLE", DeletedAt: baseTime, ActorLabel: "Ada", ReasonCode: ReasonDataSubjectRequest})
+}
+
+func validOwnerTransfer() Entry {
+	previous := uuid.New()
+	return BoardOwnerTransferred(uuid.New(), uuid.New(), BoardOwnerTransferredDetails{
+		NewOwnerID: uuid.New(), PreviousOwnerID: &previous, PreviousOwner: new(PreviousOwnerDemoteToModerator),
+	}, nil)
+}
+
+func TestDeletionAndTransferConstructors_BuildValidEntries(t *testing.T) {
+	user := validUserDeletion()
+	board := validBoardDeletion()
+	transfer := validOwnerTransfer()
+
+	for _, entry := range []Entry{user, board, transfer} {
+		assert.NoError(t, entry.Validate(), entry.Action)
+		assert.Equal(t, ActorTypeAdmin, entry.Actor.Type)
+	}
+	assert.Equal(t, ActionUserDeleted, user.Action)
+	assert.Equal(t, TargetTypeUser, user.Target.Type)
+	assert.Equal(t, new("Ada"), user.Actor.Label, "deletions keep the name of the admin at that time")
+	assert.Equal(t, new(ReasonDataSubjectRequest), user.ReasonCode)
+	assert.Equal(t, new("DSR-118"), user.TicketRef)
+	assert.Equal(t, ActionBoardDeleted, board.Action)
+	assert.Equal(t, TargetTypeBoard, board.Target.Type)
+	assert.Equal(t, ActionBoardOwnerTransferred, transfer.Action)
+	assert.Equal(t, TargetTypeBoard, transfer.Target.Type)
+	assert.Nil(t, transfer.Actor.Label)
+	assert.Nil(t, transfer.ReasonCode)
+}
+
+func TestEntryValidate_LabelsAndReasonCodesBelongToDeletions(t *testing.T) {
+	tests := []struct {
+		name   string
+		entry  func() Entry
+		change func(e *Entry)
+	}{
+		{name: "label at a role change", entry: validEntry, change: func(e *Entry) { e.Actor.Label = new("Ada") }},
+		{name: "label at an owner transfer", entry: validOwnerTransfer, change: func(e *Entry) { e.Actor.Label = new("Ada") }},
+		{name: "reason code at a role change", entry: validEntry, change: func(e *Entry) { e.ReasonCode = new(ReasonAbuse) }},
+		{name: "reason code at an owner transfer", entry: validOwnerTransfer, change: func(e *Entry) { e.ReasonCode = new(ReasonOther) }},
+		{name: "ticket reference at a role change", entry: validEntry, change: func(e *Entry) { e.TicketRef = new("DSR-1") }},
+		{name: "abandoned user", entry: validUserDeletion, change: func(e *Entry) { e.ReasonCode = new(ReasonAbandoned) }},
+		{name: "user deletion without reason", entry: validUserDeletion, change: func(e *Entry) { e.ReasonCode = nil }},
+		{name: "board deletion without reason", entry: validBoardDeletion, change: func(e *Entry) { e.ReasonCode = nil }},
+		{name: "unknown handling of the previous owner", entry: validOwnerTransfer, change: func(e *Entry) {
+			details := e.Details.(BoardOwnerTransferredDetails)
+			details.PreviousOwner = new(PreviousOwnerAction("KEEP"))
+			e.Details = details
+		}},
+		{name: "receipt of a user at a board deletion", entry: validBoardDeletion, change: func(e *Entry) { e.Details = UserDeletedDetails{} }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := tt.entry()
+			tt.change(&entry)
+
+			assert.ErrorIs(t, entry.Validate(), ErrInvalidEntry)
+		})
+	}
+}
+
+func TestEntryValidate_TicketReferencesMayAccompanyOwnerTransfers(t *testing.T) {
+	entry := validOwnerTransfer()
+	entry.TicketRef = new("DSR-7")
+
+	assert.NoError(t, entry.Validate(), "the owner transfer request carries an optional ticket reference")
+}
+
+func TestEntryValidate_RejectsControlCharactersAndBlankTicketReferences(t *testing.T) {
+	for name, ref := range map[string]string{"nul": "DSR\x00118", "line break inside": "DSR\n118", "tab": "DSR\t1", "blank": "   ", "empty": ""} {
+		t.Run(name, func(t *testing.T) {
+			entry := validUserDeletion()
+			entry.TicketRef = new(ref)
+
+			assert.ErrorIs(t, entry.Validate(), ErrInvalidEntry)
+		})
+	}
 }

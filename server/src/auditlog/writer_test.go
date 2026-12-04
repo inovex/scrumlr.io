@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"uuid"
 
@@ -34,13 +35,14 @@ func TestWriter_Write_StoresAllFieldsOfTheEntry(t *testing.T) {
 	stored := captureInsert(db)
 	actor := uuid.New()
 	target := uuid.New()
+	// labels, reason codes and ticket references are only allowed for deletions
 	entry := Entry{
-		Action:     ActionAdminGranted,
+		Action:     ActionUserDeleted,
 		Actor:      Actor{Type: ActorTypeAdmin, ID: &actor, Label: new("Ada")},
 		Target:     &Target{Type: TargetTypeUser, ID: target.String()},
 		ReasonCode: new(ReasonAbuse),
 		TicketRef:  new("DSR-118"),
-		Details:    NoDetails{},
+		Details:    UserDeletedDetails{Receipt: DeletionReceipt{UserID: target}},
 	}
 
 	_, err := NewWriter(db).Write(t.Context(), entry)
@@ -49,7 +51,7 @@ func TestWriter_Write_StoresAllFieldsOfTheEntry(t *testing.T) {
 	assert.Equal(t, ActorTypeAdmin, stored.ActorType)
 	assert.Equal(t, &actor, stored.ActorID)
 	assert.Equal(t, new("Ada"), stored.ActorLabel)
-	assert.Equal(t, ActionAdminGranted, stored.Action)
+	assert.Equal(t, ActionUserDeleted, stored.Action)
 	require.NotNil(t, stored.TargetType)
 	assert.Equal(t, TargetTypeUser, *stored.TargetType)
 	require.NotNil(t, stored.TargetID)
@@ -346,4 +348,109 @@ func TestWriter_Write_StoresTheSignedInUserOfADeniedAccess(t *testing.T) {
 	assert.Equal(t, ActorTypeUser, stored.ActorType)
 	assert.Equal(t, &user, stored.ActorID)
 	assert.Equal(t, OutcomeDenied, stored.Outcome)
+}
+
+func TestWriter_WriteTx_StoresDeletionsAndTransfersWithTypedReceiptsWithoutAuditId(t *testing.T) {
+	tests := []struct {
+		entry    Entry
+		expected map[string]any
+	}{
+		{entry: validUserDeletion(), expected: map[string]any{"receipt": map[string]any{
+			"userId": "", "accountType": "GOOGLE", "providerName": nil, "deletedAt": "2026-12-04T10:00:00.123456Z", "actorLabel": "Ada",
+			"reasonCode": "DATA_SUBJECT_REQUEST", "ticketRef": nil,
+			"counts":        map[string]any{"notes": 0.0, "votes": 0.0, "reactions": 0.0, "templates": 0.0, "foreignVotesOnNotes": 0.0, "foreignReactionsOnNotes": 0.0},
+			"boardsDeleted": []any{}, "boardsTransferred": []any{}, "boardsLeft": 0.0,
+			"backupNotice": map[string]any{"key": "", "days": nil},
+		}}},
+		{entry: validBoardDeletion(), expected: map[string]any{"causedByUser": nil, "receipt": map[string]any{
+			"boardId": "", "deletedAt": "2026-12-04T10:00:00.123456Z", "actorLabel": "Ada", "reasonCode": "DATA_SUBJECT_REQUEST", "ticketRef": nil,
+			"counts":       map[string]any{"notes": 0.0, "participants": 0.0},
+			"backupNotice": map[string]any{"key": "", "days": nil},
+		}}},
+		{entry: validOwnerTransfer(), expected: map[string]any{
+			"newOwnerId": "", "previousOwnerId": "", "previousOwner": "DEMOTE_TO_MODERATOR", "causedByUser": nil,
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(string(tt.entry.Action), func(t *testing.T) {
+			db := NewMockDatabase(t)
+			var stored DatabaseEntry
+			db.EXPECT().InsertTx(mock.Anything, mock.Anything, mock.Anything).
+				RunAndReturn(func(_ context.Context, _ bun.IDB, row DatabaseEntry) (DatabaseEntry, error) {
+					stored = row
+					return row, nil
+				}).Once()
+
+			_, err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, tt.entry)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.entry.Action, stored.Action)
+			var details map[string]any
+			require.NoError(t, json.Unmarshal(stored.Details, &details))
+			fillIDs(tt.expected, details)
+			assert.Equal(t, tt.expected, details)
+			if receipt, ok := details["receipt"].(map[string]any); ok {
+				assert.NotContains(t, receipt, "auditId", "the id of the entry is added when the receipt is read")
+			}
+		})
+	}
+}
+
+// fillIDs copies generated ids from actual into the empty string placeholders of expected.
+func fillIDs(expected, actual map[string]any) {
+	for key, value := range expected {
+		switch v := value.(type) {
+		case string:
+			if v == "" {
+				expected[key] = actual[key]
+			}
+		case map[string]any:
+			if nested, ok := actual[key].(map[string]any); ok {
+				fillIDs(v, nested)
+			}
+		}
+	}
+}
+
+func TestWriter_Write_TrimsTicketReferences(t *testing.T) {
+	db := NewMockDatabase(t)
+	stored := captureInsert(db)
+	entry := validUserDeletion()
+	entry.TicketRef = new("  DSR-118 \n")
+
+	_, err := NewWriter(db).Write(t.Context(), entry)
+
+	require.NoError(t, err)
+	assert.Equal(t, new("DSR-118"), stored.TicketRef)
+}
+
+func TestWriter_Write_RejectsTicketReferencesWithControlCharacters(t *testing.T) {
+	db := NewMockDatabase(t)
+	entry := validUserDeletion()
+	entry.TicketRef = new(" DSR\x00118 ")
+
+	_, err := NewWriter(db).Write(t.Context(), entry)
+
+	assert.ErrorIs(t, err, ErrInvalidEntry)
+}
+
+func TestWriter_Write_StoresEvenIfTheRequestWasCancelled(t *testing.T) {
+	db := NewMockDatabase(t)
+	var used context.Context
+	db.EXPECT().Insert(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, row DatabaseEntry) (DatabaseEntry, error) {
+			used = ctx
+			return row, nil
+		}).Once()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := NewWriter(db).Write(ctx, validEntry())
+
+	require.NoError(t, err)
+	assert.NoError(t, used.Err(), "a change that was made is recorded even if the client went away")
+	deadline, ok := used.Deadline()
+	require.True(t, ok, "writing is bounded in time")
+	assert.WithinDuration(t, time.Now().Add(5*time.Second), deadline, 2*time.Second)
 }

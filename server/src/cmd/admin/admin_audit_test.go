@@ -3,6 +3,8 @@ package admin
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"testing"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/urfave/cli/v3"
 	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/common"
@@ -150,4 +154,102 @@ func TestRevoke_SucceedsWhenTheAuditLogIsUnavailable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "is no longer an instance admin")
 	assert.True(t, writerRequested, "the change is attempted to be recorded")
+}
+
+// runAdminSeparateErr runs "admin <args...>" and returns standard output and error output separately.
+func runAdminSeparateErr(t *testing.T, service AdminService, writer func() (auditlog.Writer, error), args ...string) (string, string, error) {
+	t.Helper()
+	originalService, originalWriter := newAdminService, newAuditWriter
+	t.Cleanup(func() { newAdminService, newAuditWriter = originalService, originalWriter })
+	newAdminService = func(context.Context, *cli.Command) (AdminService, error) { return service, nil }
+	newAuditWriter = func(context.Context, *cli.Command) (auditlog.Writer, error) { return writer() }
+
+	var out, errOut bytes.Buffer
+	command := Command()
+	command.Writer = &out
+	command.ErrWriter = &errOut
+	command.ExitErrHandler = func(context.Context, *cli.Command, error) {}
+	err := command.Run(t.Context(), append([]string{"admin"}, args...))
+	return out.String(), errOut.String(), err
+}
+
+func TestRoleChanges_TellTheOperatorWhenTheyCouldNotBeRecorded(t *testing.T) {
+	id := uuid.New()
+	failingWriter := func() (auditlog.Writer, error) {
+		writer := auditlog.NewMockWriter(t)
+		writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.Nil(), errors.New("connection lost")).Once()
+		return writer, nil
+	}
+	unavailable := func() (auditlog.Writer, error) { return nil, errors.New("no database") }
+
+	for name, writer := range map[string]func() (auditlog.Writer, error){"write fails": failingWriter, "audit log unavailable": unavailable} {
+		t.Run(name, func(t *testing.T) {
+			service := NewMockAdminService(t)
+			service.EXPECT().GrantInstanceAdmin(mock.Anything, id).
+				Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleAdmin}, true, nil)
+
+			out, errOut, err := runAdminSeparateErr(t, service, writer, "grant", id.String())
+
+			require.NoError(t, err, "the role change was made")
+			assert.Contains(t, out, "is now an instance admin")
+			assert.Contains(t, errOut, "audit log")
+		})
+	}
+}
+
+func TestRoleChanges_RecordedSilentlyWhenTheAuditLogWorks(t *testing.T) {
+	id := uuid.New()
+	service := NewMockAdminService(t)
+	service.EXPECT().RevokeInstanceAdmin(mock.Anything, id).
+		Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleUser}, nil)
+	writer := func() (auditlog.Writer, error) {
+		w := auditlog.NewMockWriter(t)
+		w.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.New(), nil).Once()
+		return w, nil
+	}
+
+	_, errOut, err := runAdminSeparateErr(t, service, writer, "revoke", id.String())
+
+	require.NoError(t, err)
+	assert.Empty(t, errOut)
+}
+
+// fakeConnector lets sql.DB exist without a database; connecting fails.
+type fakeConnector struct{}
+
+func (fakeConnector) Connect(context.Context) (driver.Conn, error) {
+	return nil, errors.New("no database")
+}
+func (fakeConnector) Driver() driver.Driver { return nil }
+
+func TestDatabase_IsOpenedOncePerCommandAndClosedAfterwards(t *testing.T) {
+	original := openDatabase
+	t.Cleanup(func() { openDatabase = original })
+	opened := 0
+	var sqlDB *sql.DB
+	openDatabase = func(context.Context, *cli.Command) (*bun.DB, error) {
+		opened++
+		sqlDB = sql.OpenDB(fakeConnector{})
+		return bun.NewDB(sqlDB, pgdialect.New()), nil
+	}
+
+	var first, second *bun.DB
+	command := &cli.Command{
+		Name: "admin",
+		Action: func(ctx context.Context, cmd *cli.Command) error {
+			defer closeDatabase(cmd)
+			var err error
+			if first, err = sharedDatabase(ctx, cmd); err != nil {
+				return err
+			}
+			second, err = sharedDatabase(ctx, cmd)
+			return err
+		},
+	}
+
+	require.NoError(t, command.Run(t.Context(), []string{"admin"}))
+
+	assert.Equal(t, 1, opened, "the admin service and the audit log share one connection pool")
+	assert.Same(t, first, second)
+	assert.ErrorContains(t, sqlDB.PingContext(t.Context()), "database is closed")
 }
