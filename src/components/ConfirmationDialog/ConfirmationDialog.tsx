@@ -1,4 +1,5 @@
-import {FC} from "react";
+import {FC, useCallback} from "react";
+import classNames from "classnames";
 import {useTranslation} from "react-i18next";
 import {animated, Transition} from "@react-spring/web";
 import {dialogTransitionConfig} from "utils/transitionConfig";
@@ -23,6 +24,10 @@ type ConfirmationDialogProps = {
   onExtraOptionLabel?: string;
   icon?: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
   warning?: boolean;
+  // "danger": the accept button confirms a destructive action and is shown in the danger color (light and dark theme)
+  variant?: "default" | "danger";
+  // button focused when the dialog opens, e.g. "decline" for destructive actions; by default no button is focused
+  initialFocus?: "decline";
   text?: string;
   items?: string;
   textAfterItems?: string;
@@ -32,6 +37,7 @@ type ConfirmationDialogProps = {
 
 export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
   const {t} = useTranslation();
+  const focusOnMount = useCallback((element: HTMLButtonElement | null) => element?.focus(), []);
 
   return (
     <Portal onClose={props.onDecline} align="center" backdrop="blur">
@@ -97,12 +103,15 @@ export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
                     className="confirmation-dialog__button confirmation-dialog__button--decline"
                     onClick={() => props.onDecline()}
                     type="button"
+                    ref={props.initialFocus === "decline" ? focusOnMount : undefined}
                   >
                     {props.onDeclineLabel ?? t("ConfirmationDialog.no")}
                   </button>
                   <button
                     aria-label={props.onAcceptLabel ?? t("ConfirmationDialog.yes")}
-                    className="confirmation-dialog__button confirmation-dialog__button--accept"
+                    className={classNames("confirmation-dialog__button", "confirmation-dialog__button--accept", {
+                      "confirmation-dialog__button--danger": props.variant === "danger",
+                    })}
                     onClick={() => props.onAccept()}
                     type="button"
                   >
