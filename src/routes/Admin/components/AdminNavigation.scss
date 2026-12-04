@@ -1,0 +1,156 @@
+@use "constants/styles";
+
+.admin-nav {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--lg;
+  padding: styles.$spacing--lg styles.$spacing--sm;
+}
+
+.admin-nav__group {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+}
+
+.admin-nav__group-label {
+  padding: 0 styles.$spacing--sm styles.$spacing--xxs;
+  font-size: styles.$text--xs;
+  font-weight: 600;
+  letter-spacing: styles.$letter-spacing--large;
+  text-transform: uppercase;
+  color: var(--admin-text-muted);
+}
+
+.admin-nav__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-nav__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--sm;
+  min-height: 36px;
+  padding: 0 styles.$spacing--sm;
+  border-radius: styles.$rounded--small;
+  font-size: styles.$text--sm;
+  font-weight: 500;
+  color: var(--admin-text);
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--admin-surface-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: -2px;
+  }
+
+  &[aria-current="page"] {
+    background-color: rgba(var(--accent-color--light-rgb), 0.1);
+    font-weight: 600;
+    color: var(--admin-accent-text);
+
+    // accent bar of the current section
+    &::before {
+      content: "";
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 0;
+      width: 3px;
+      border-radius: 2px;
+      background-color: var(--accent-color--light);
+    }
+  }
+}
+
+.admin-nav__icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.admin-nav__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-nav__badge {
+  flex-shrink: 0;
+}
+
+// small screens: one horizontal, scrollable bar of links below the top bar
+@media #{styles.$smartphone} {
+  .admin-nav {
+    flex-direction: row;
+    gap: styles.$spacing--xxs;
+    padding: 0 styles.$spacing--xs;
+    overflow-x: auto;
+    scrollbar-width: none;
+    // fade at the edges hints at more entries
+    mask-image: linear-gradient(90deg, transparent 0, rgb(0 0 0) 12px, rgb(0 0 0) calc(100% - 12px), transparent 100%);
+  }
+
+  .admin-nav__group,
+  .admin-nav__list {
+    flex-direction: row;
+    gap: styles.$spacing--xxs;
+  }
+
+  // the groups are still announced, but not shown in the bar
+  .admin-nav__group-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin-nav__link {
+    min-height: 44px;
+    padding: 0 styles.$spacing--sm;
+    border-radius: 0;
+    white-space: nowrap;
+
+    &[aria-current="page"] {
+      background: none;
+
+      // the accent bar is shown below the current link
+      &::before {
+        top: auto;
+        right: styles.$spacing--xs;
+        bottom: 0;
+        left: styles.$spacing--xs;
+        width: auto;
+        height: 3px;
+      }
+    }
+  }
+
+  .admin-nav__icon {
+    display: none;
+  }
+
+  .admin-nav__label {
+    overflow: visible;
+  }
+}
+
+@media #{styles.$tablet} and (max-width: 1023px) {
+  .admin-nav {
+    padding: styles.$spacing--base styles.$spacing--xs;
+  }
+}

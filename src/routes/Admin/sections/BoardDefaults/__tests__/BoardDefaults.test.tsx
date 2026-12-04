@@ -59,6 +59,8 @@ const FLAG_LABELS = {
 
 const renderBoardDefaults = (settings: InstanceSettings = serverSettings, overwrite: Partial<InstanceSettingsState> = {}) => {
   (API.getSettings as Mock).mockResolvedValue({settings});
+  // the navigation of the page loads the providers to warn about providers that don't work
+  (API.getProviders as Mock).mockResolvedValue({customProvidersAvailable: true, redirectUriBase: "https://scrumlr.example.com/api/login/", providers: []});
   const store = getTestStore({
     auth: {user: {id: "admin-id", name: "Admin", isAnonymous: false, instanceRole: "ADMIN"}, initializationSucceeded: true},
     instanceSettings: {...initialInstanceSettingsState, status: "loaded", settings, ...overwrite},

@@ -10,7 +10,7 @@ import {TextInputAdornment} from "components/TextInputAdornment";
 import {TextInputLabel} from "components/TextInputLabel";
 import {ValidationError} from "components/ValidationError";
 import {TranslationKey} from "utils/i18n";
-import {ADMIN_SECTIONS} from "../../sections";
+import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {deriveProviderId, isValidProviderId, PROVIDER_ID_MAX_LENGTH} from "./providerId";
 
 type FieldName = "name" | "id" | "discoveryUrl" | "clientId" | "clientSecret";
@@ -256,7 +256,7 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
       </div>
 
       <div className="admin-oidc-form__test">
-        <Button color={ADMIN_SECTIONS.Providers.color} variant="secondary" small onClick={testConnection}>
+        <Button color={ADMIN_ACCENT_COLOR} variant="secondary" small onClick={testConnection}>
           {t("Admin.Providers.Form.test")}
         </Button>
         <p className="admin-oidc-form__test-result" role="status">
@@ -278,10 +278,10 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
       {formError && <ValidationError>{formError}</ValidationError>}
 
       <div className="admin-oidc-form__actions">
-        <Button color={ADMIN_SECTIONS.Providers.color} variant="secondary" onClick={onCancel}>
+        <Button color={ADMIN_ACCENT_COLOR} variant="secondary" onClick={onCancel}>
           {t("Admin.Providers.Form.cancel")}
         </Button>
-        <Button color={ADMIN_SECTIONS.Providers.color} onClick={save}>
+        <Button color={ADMIN_ACCENT_COLOR} onClick={save}>
           {t("Admin.Providers.Form.save")}
         </Button>
       </div>

@@ -1,5 +1,3 @@
-import {useEffect, useRef} from "react";
-import classNames from "classnames";
 import {useTranslation} from "react-i18next";
 import {Link, useNavigate, useParams} from "react-router";
 import {isEqual} from "underscore";
@@ -9,11 +7,10 @@ import {isTranslatedTemplateText, translateTemplateText} from "store/features/te
 import {EditableTemplateColumn} from "store/features/templateColumns";
 import {InstanceTemplateRequest} from "store/features/instanceSettings/types";
 import {DEFAULT_TEMPLATE} from "constants/templates";
-import {getColorClassName} from "constants/colors";
 import {InfoIcon, PlusIcon} from "components/Icon";
 import {Toast} from "utils/Toast";
 import {EditorShell, EditorSubmitPayload} from "routes/Boards/Editor/EditorShell";
-import {ADMIN_SECTIONS} from "../../sections";
+import {AdminPageHeader} from "../../components/AdminPageHeader";
 import {INSTANCE_TEMPLATES_PATH} from "./InstanceTemplateList";
 
 const NEW_TEMPLATE_EDITOR_ID = "new-instance-template";
@@ -33,14 +30,9 @@ export const InstanceTemplateEditor = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const {id} = useParams();
-  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const template = useAppSelector((state) => (id ? state.templates.find((candidate) => candidate.id === id && candidate.type === "RECOMMENDED") : undefined));
   const columns = useAppSelector((state) => (id ? state.templateColumns.filter((column) => column.template === id).toSorted((a, b) => a.index - b.index) : []), isEqual);
-
-  useEffect(() => {
-    headingRef.current?.focus();
-  }, []);
 
   const backToList = () => navigate(INSTANCE_TEMPLATES_PATH);
 
@@ -101,15 +93,8 @@ export const InstanceTemplateEditor = () => {
   };
 
   return (
-    <section
-      className={classNames("settings-dialog__container", "instance-template-editor", getColorClassName(ADMIN_SECTIONS.Templates.color))}
-      aria-labelledby="admin-instance-template-editor-title"
-    >
-      <header className="settings-dialog__header">
-        <h2 id="admin-instance-template-editor-title" className="settings-dialog__header-text admin-section__title" tabIndex={-1} ref={headingRef}>
-          {title}
-        </h2>
-      </header>
+    <section className="instance-template-editor" aria-labelledby="admin-instance-template-editor-title">
+      <AdminPageHeader title={title} titleId="admin-instance-template-editor-title" />
       {renderEditor()}
     </section>
   );

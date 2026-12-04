@@ -10,7 +10,7 @@ import {TranslationKey} from "utils/i18n";
 import {AdminSection} from "../../components/AdminSection";
 import {AdminLoadError, AdminLoading} from "../../components/LoadState";
 import {AdminSwitch} from "../../components/AdminSwitch";
-import {ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
+import {ADMIN_ACCENT_COLOR, ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
 import {AddOidcProviderForm} from "./AddOidcProviderForm";
 import "./Providers.scss";
 
@@ -167,7 +167,7 @@ export const Providers = () => {
     }
     return (
       <div className="admin-providers__actions">
-        <Button id={ADD_BUTTON_ID} color={ADMIN_SECTIONS.Providers.color} icon={<PlusIcon />} iconPosition="left" onClick={() => setFormOpen(true)}>
+        <Button id={ADD_BUTTON_ID} color={ADMIN_ACCENT_COLOR} icon={<PlusIcon />} iconPosition="left" onClick={() => setFormOpen(true)}>
           {t("Admin.Providers.add")}
         </Button>
       </div>

@@ -1,23 +1,9 @@
 @use "constants/styles";
+@use "routes/Admin/tokens";
 
 .admin-section {
-  max-width: 640px;
   width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  padding: 0 styles.$spacing--lg styles.$spacing--2xl;
-  box-sizing: border-box;
-}
-
-.admin-section__title:focus {
-  outline: none;
-}
-
-.admin-section__description,
-.admin-section__hint {
-  margin: 0 0 styles.$spacing--lg;
-  color: styles.$navy--900;
-  font-size: styles.$text--sm;
+  max-width: tokens.$admin__content-max-width;
 }
 
 .admin-section__content {
@@ -26,36 +12,46 @@
   gap: styles.$spacing--lg;
 }
 
+.admin-section__description,
+.admin-section__hint {
+  margin: 0 0 styles.$spacing--sm;
+  color: var(--admin-text-muted);
+  font-size: styles.$text--sm;
+}
+
 .admin-section__group-title {
   margin: 0 0 styles.$spacing--xs;
   font-size: styles.$text--base;
+  font-weight: 700;
+  color: var(--admin-text);
 }
 
 .admin-section__option-hint {
   margin: 0;
-  padding: 0 styles.$spacing--lg styles.$spacing--sm;
-  font-size: styles.$text--xs;
-  color: styles.$navy--900;
+  padding: 0 styles.$spacing--md styles.$spacing--sm;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
 }
 
 .admin-section__error {
   display: block;
-  padding: 0 styles.$spacing--lg styles.$spacing--sm;
+  padding: 0 styles.$spacing--md styles.$spacing--sm;
 }
 
 .admin-section__info {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: styles.$spacing--xs;
   margin: 0 0 styles.$spacing--xs;
   font-size: styles.$text--sm;
-  color: styles.$navy--900;
+  color: var(--admin-text);
 
   svg {
-    width: styles.$icon--medium;
-    height: styles.$icon--medium;
+    width: styles.$icon--small;
+    height: styles.$icon--small;
+    margin-top: 2px;
     flex-shrink: 0;
-    color: var(--accent-color--light);
+    color: var(--admin-text-muted);
   }
 }
 
@@ -66,15 +62,5 @@
   align-items: center;
   gap: styles.$spacing--base;
   padding: styles.$spacing--xl 0;
-}
-
-[data-theme="dark"] {
-  .admin-section__description,
-  .admin-section__hint,
-  .admin-section__option-hint,
-  .admin-section__info,
-  .admin-section__group-title,
-  .admin-section__load-error {
-    color: styles.$gray--000;
-  }
+  color: var(--admin-text);
 }

@@ -67,6 +67,8 @@ describe("Templates section of the administration", () => {
     document.body.appendChild(portal);
     // other sections are not part of these tests, but the page may load the settings
     (API.getSettings as Mock).mockResolvedValue({settings: {}});
+    // the navigation of the page loads the providers to warn about providers that don't work
+    (API.getProviders as Mock).mockResolvedValue({customProvidersAvailable: true, redirectUriBase: "https://scrumlr.example.com/api/login/", providers: []});
     (API.getInstanceTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
     (API.getRecommendedTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
   });

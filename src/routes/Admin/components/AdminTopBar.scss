@@ -1,0 +1,239 @@
+@use "constants/styles";
+@use "routes/Admin/tokens";
+
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: styles.$base-z-index;
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--sm;
+  height: tokens.$admin__topbar-height;
+  padding: 0 styles.$spacing--md;
+  border-bottom: 1px solid var(--admin-border);
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
+}
+
+.admin-topbar__logo {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 4px;
+
+  .scrumlr-logo {
+    height: 24px;
+  }
+
+  .scrumlr-logo--mobile {
+    min-width: 0;
+    width: 22px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 4px;
+  }
+}
+
+.admin-topbar__divider {
+  width: 1px;
+  height: 24px;
+  flex-shrink: 0;
+  background-color: var(--admin-border);
+}
+
+.admin-topbar__breadcrumb {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-topbar__crumbs {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: styles.$text--sm;
+  white-space: nowrap;
+}
+
+.admin-topbar__crumb {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+
+  & + &::before {
+    content: "/";
+    margin: 0 styles.$spacing--xs;
+    color: var(--admin-text-muted);
+  }
+}
+
+.admin-topbar__crumb-link {
+  color: var(--admin-text-muted);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--admin-text);
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}
+
+.admin-topbar__crumb-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.admin-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--base;
+  flex-shrink: 0;
+}
+
+.admin-topbar__back {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  min-height: 32px;
+  padding: 0 styles.$spacing--xs;
+  border-radius: styles.$rounded--small;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-text);
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--admin-surface-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+.admin-topbar__back-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+}
+
+// compact version of the user pill of the header bar; the selector outweighs the states of the user pill
+.admin .admin-topbar .admin-topbar__user.user-pill {
+  height: 36px;
+  padding: 2px styles.$spacing--sm 2px 2px;
+  border: none;
+  border-radius: styles.$rounded--full;
+  background-color: var(--admin-surface-subtle);
+
+  &:hover {
+    box-shadow: none;
+    background-color: var(--admin-border);
+  }
+
+  &:focus,
+  &:focus-within,
+  &:active {
+    padding: 2px styles.$spacing--sm 2px 2px;
+    border: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+
+  .user-pill__avatar-container,
+  .user-pill__avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .user-pill__container {
+    gap: styles.$spacing--xs;
+  }
+
+  .user-pill__name {
+    display: block;
+    font-size: styles.$text--sm;
+    font-weight: 600;
+    color: var(--admin-text);
+  }
+}
+
+@media #{styles.$smartphone} {
+  .admin-topbar {
+    gap: styles.$spacing--xs;
+    padding: 0 styles.$spacing--sm;
+  }
+
+  // only the current page is shown in the breadcrumb
+  .admin-topbar__crumb:not(:last-child) {
+    display: none;
+  }
+
+  .admin-topbar__crumb + .admin-topbar__crumb::before {
+    content: none;
+  }
+
+  .admin-topbar__crumbs {
+    font-size: styles.$text--base;
+  }
+
+  .admin-topbar__actions {
+    gap: styles.$spacing--xxs;
+  }
+
+  // icon only, the label stays the accessible name
+  .admin-topbar__back {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .admin-topbar__back-icon {
+    width: styles.$icon--medium;
+    height: styles.$icon--medium;
+  }
+
+  .admin-topbar__back-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .admin .admin-topbar .admin-topbar__user.user-pill {
+    height: 44px;
+    padding: 4px;
+    background: none;
+
+    &:focus,
+    &:focus-within,
+    &:active {
+      padding: 4px;
+    }
+
+    .user-pill__avatar-container,
+    .user-pill__avatar {
+      width: 36px;
+      height: 36px;
+    }
+
+    .user-pill__name {
+      display: none;
+    }
+  }
+}
