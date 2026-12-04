@@ -218,6 +218,7 @@ exports[`Appearance > should render all Settings correctly with Snowfall 1`] = `
         </span>
         <div
           class="toggle"
+          data-state="off"
         />
       </button>
     </section>
@@ -236,6 +237,7 @@ exports[`Appearance > should render all Settings correctly with Snowfall 1`] = `
         </span>
         <div
           class="toggle toggle--active"
+          data-state="on"
         />
       </button>
     </section>
@@ -254,6 +256,7 @@ exports[`Appearance > should render all Settings correctly with Snowfall 1`] = `
         </span>
         <div
           class="toggle toggle--active"
+          data-state="on"
         />
       </button>
     </section>
@@ -816,6 +819,7 @@ exports[`Appearance > should render all Settings correctly without Snowfall 1`] 
         </span>
         <div
           class="toggle toggle--active"
+          data-state="on"
         />
       </button>
     </section>
@@ -834,6 +838,7 @@ exports[`Appearance > should render all Settings correctly without Snowfall 1`] 
         </span>
         <div
           class="toggle toggle--active"
+          data-state="on"
         />
       </button>
     </section>

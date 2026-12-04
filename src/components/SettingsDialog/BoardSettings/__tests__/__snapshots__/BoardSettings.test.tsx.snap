@@ -220,6 +220,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle toggle--active"
+              data-state="on"
             />
           </div>
         </button>
@@ -240,6 +241,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle toggle--active"
+              data-state="on"
             />
           </div>
         </button>
@@ -265,6 +267,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle toggle--active"
+              data-state="on"
             />
           </div>
         </button>
@@ -289,6 +292,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle toggle--active"
+              data-state="on"
             />
           </div>
         </button>
@@ -313,6 +317,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle toggle--active"
+              data-state="on"
             />
           </div>
         </button>
@@ -337,6 +342,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           >
             <div
               class="toggle"
+              data-state="off"
             />
           </div>
         </button>
@@ -356,6 +362,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           </span>
           <div
             class="toggle toggle--active"
+            data-state="on"
           />
         </button>
         <a
