@@ -227,3 +227,21 @@ func TestInitializeEventListener(t *testing.T) {
 
 	assert.NotNil(t, eventListener)
 }
+
+func TestInitializeUserExistenceChecker(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	checker := initializer.InitializeUserExistenceChecker(users.NewMockUserService(t))
+
+	assert.NotNil(t, checker)
+}
+
+func TestInitializeEventListenerWithRevocation(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	checker := initializer.InitializeUserExistenceChecker(users.NewMockUserService(t))
+	eventListener, subscriber := initializer.InitializeEventListenerWithRevocation(websocket.NewMockUpgrader(t), eventfilter.NewMockEventFilter(t), sessions.NewMockSessionService(t), notes.NewMockNotesService(t), checker)
+
+	assert.NotNil(t, eventListener)
+	assert.NotNil(t, subscriber)
+}

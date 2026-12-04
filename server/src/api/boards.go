@@ -15,9 +15,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
-	"uuid"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/logger"
+	"uuid"
 )
 
 //var tracer trace.Tracer = otel.Tracer("scrumlr.io/server/api")
@@ -148,6 +148,7 @@ func (s *Server) getBoards(w http.ResponseWriter, r *http.Request) {
 //	@Produce		json
 //	@Success		200	{object}	boards.Board
 //	@Failure		400	{object}	common.APIError
+//	@Failure		401	{object}	common.APIError	"USER_DELETED: the signed-in user does not exist anymore, also before a websocket upgrade"
 //	@Failure		403	{object}	common.APIError
 //	@Failure		404	{object}	common.APIError
 //	@Failure		500	{object}	common.APIError
