@@ -884,6 +884,22 @@
     "menuEntryDescription": "Instanz-Einstellungen",
     "backToBoards": "Zurück zu den Boards",
     "loading": "Wird geladen …",
+    "Navigation": {
+      "signIn": "Anmeldung & Zugang",
+      "boards": "Boards",
+      "problem_one": "{{count}} Problem",
+      "problem_other": "{{count}} Probleme"
+    },
+    "TopBar": {
+      "breadcrumb": "Brotkrumennavigation"
+    },
+    "Status": {
+      "saving": "Speichert …",
+      "saved": "Gespeichert",
+      "savedOn": "{{label}}: eingeschaltet und gespeichert.",
+      "savedOff": "{{label}}: ausgeschaltet und gespeichert.",
+      "failed": "{{label}}: {{error}}"
+    },
     "Error": {
       "load": "Einstellungen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
@@ -894,8 +910,7 @@
       "selfLockout": "Den Anbieter, mit dem du angemeldet bist, kannst du nicht abschalten oder entfernen."
     },
     "Access": {
-      "title": "Zugang",
-      "menuDescription": "Anonyme Nutzer",
+      "title": "Anonymer Zugang",
       "description": "Wer diese Instanz ohne Konto nutzen darf.",
       "allowAnonymousLogin": "Anonyme Anmeldung erlauben",
       "allowAnonymousLoginHint": "Man kann nur mit einem Anzeigenamen teilnehmen.",
@@ -903,13 +918,15 @@
       "createBoards": "Boards erstellen",
       "joinBoards": "Boards beitreten",
       "joinBoardsHint": "Laufende Sessions sind nicht betroffen.",
-      "customTemplates": "eigene Vorlagen erstellen",
-      "history": "ihren Board-Verlauf sehen",
-      "dependsOnAnonymous": "Diese Einstellungen gelten nur, solange die anonyme Anmeldung erlaubt ist."
+      "customTemplates": "Eigene Vorlagen erstellen",
+      "history": "Ihren Board-Verlauf sehen",
+      "dependsOnAnonymous": "Diese Einstellungen gelten nur, solange die anonyme Anmeldung erlaubt ist.",
+      "turnOffTitle": "Anonyme Anmeldung abschalten?",
+      "turnOffText": "Personen ohne Konto können keinen Boards mehr beitreten und sich nicht mehr anonym anmelden. Laufende Sessions sind nicht betroffen.",
+      "turnOffAccept": "Anonyme Anmeldung abschalten"
     },
     "Providers": {
       "title": "Anmeldeanbieter",
-      "menuDescription": "Google, OIDC, …",
       "description": "Wie man sich bei dieser Instanz anmelden kann.",
       "configuredByDeployment": "Im Deployment konfiguriert",
       "youUseThis": "Du bist hiermit angemeldet",
@@ -917,7 +934,7 @@
       "anonymous": "Anonyme Anmeldung",
       "anonymousAllowed": "Erlaubt",
       "anonymousNotAllowed": "Nicht erlaubt",
-      "changeInAccess": "unter Zugang ändern",
+      "changeInAccess": "unter Anonymer Zugang ändern",
       "empty": "Keine Anmeldeanbieter konfiguriert. Teilnahme ist nur anonym möglich.",
       "builtIn": "Integrierte Anbieter",
       "custom": "Eigene OpenID-Connect-Anbieter",
@@ -962,7 +979,6 @@
     },
     "BoardDefaults": {
       "title": "Board-Standards",
-      "menuDescription": "Zugang, Sichtbarkeit",
       "description": "Gilt beim Erstellen eines Boards. Bestehende und importierte Boards behalten ihre Einstellungen.",
       "defaultAccess": "Standardzugang",
       "allowedAccess": "Erlaubter Zugang",
@@ -973,7 +989,6 @@
     },
     "Templates": {
       "title": "Vorlagen",
-      "menuDescription": "Empfohlen für alle",
       "description": "Empfohlene Vorlagen, die alle beim Erstellen eines Boards sehen.",
       "new": "Neue Vorlage",
       "empty": "Keine empfohlenen Vorlagen. Boards lassen sich weiterhin aus eigenen Vorlagen erstellen.",

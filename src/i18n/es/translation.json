@@ -879,6 +879,22 @@
     "menuEntryDescription": "Configuración de la instancia",
     "backToBoards": "Volver a los tableros",
     "loading": "Cargando …",
+    "Navigation": {
+      "signIn": "Inicio de sesión y acceso",
+      "boards": "Tableros",
+      "problem_one": "{{count}} problema",
+      "problem_other": "{{count}} problemas"
+    },
+    "TopBar": {
+      "breadcrumb": "Ruta de navegación"
+    },
+    "Status": {
+      "saving": "Guardando …",
+      "saved": "Guardado",
+      "savedOn": "{{label}}: activado y guardado.",
+      "savedOff": "{{label}}: desactivado y guardado.",
+      "failed": "{{label}}: {{error}}"
+    },
     "Error": {
       "load": "No se pudo cargar la configuración.",
       "retry": "Reintentar",
@@ -889,22 +905,23 @@
       "selfLockout": "No puedes desactivar ni eliminar el proveedor con el que has iniciado sesión."
     },
     "Access": {
-      "title": "Acceso",
-      "menuDescription": "Usuarios anónimos",
+      "title": "Acceso anónimo",
       "description": "Quién puede usar esta instancia sin iniciar sesión con una cuenta.",
       "allowAnonymousLogin": "Permitir inicio de sesión anónimo",
       "allowAnonymousLoginHint": "Se puede participar solo con un nombre visible.",
       "anonymousMay": "Los usuarios anónimos pueden …",
-      "createBoards": "crear tableros",
-      "joinBoards": "unirse a tableros",
+      "createBoards": "Crear tableros",
+      "joinBoards": "Unirse a tableros",
       "joinBoardsHint": "Las sesiones en curso no se ven afectadas.",
-      "customTemplates": "crear plantillas propias",
-      "history": "ver el historial de sus tableros",
-      "dependsOnAnonymous": "Estos ajustes solo se aplican mientras el inicio de sesión anónimo esté permitido."
+      "customTemplates": "Crear plantillas propias",
+      "history": "Ver el historial de sus tableros",
+      "dependsOnAnonymous": "Estos ajustes solo se aplican mientras el inicio de sesión anónimo esté permitido.",
+      "turnOffTitle": "¿Desactivar el inicio de sesión anónimo?",
+      "turnOffText": "Las personas sin cuenta ya no pueden unirse a tableros ni iniciar sesión de forma anónima. Las sesiones en curso no se ven afectadas.",
+      "turnOffAccept": "Desactivar el inicio de sesión anónimo"
     },
     "Providers": {
       "title": "Proveedores de inicio de sesión",
-      "menuDescription": "Google, OIDC, …",
       "description": "Formas de iniciar sesión en esta instancia.",
       "configuredByDeployment": "Configurado en el despliegue",
       "youUseThis": "Has iniciado sesión con este",
@@ -912,7 +929,7 @@
       "anonymous": "Inicio de sesión anónimo",
       "anonymousAllowed": "Permitido",
       "anonymousNotAllowed": "No permitido",
-      "changeInAccess": "cambiar en Acceso",
+      "changeInAccess": "cambiar en Acceso anónimo",
       "empty": "No hay proveedores de inicio de sesión configurados. Solo se puede participar de forma anónima.",
       "builtIn": "Proveedores integrados",
       "custom": "Proveedores OpenID Connect propios",
@@ -957,7 +974,6 @@
     },
     "BoardDefaults": {
       "title": "Valores predeterminados de tableros",
-      "menuDescription": "Acceso, visibilidad",
       "description": "Se usan al crear un tablero. Los tableros existentes e importados conservan su configuración.",
       "defaultAccess": "Acceso predeterminado",
       "allowedAccess": "Accesos permitidos",
@@ -968,7 +984,6 @@
     },
     "Templates": {
       "title": "Plantillas",
-      "menuDescription": "Recomendadas para todos",
       "description": "Plantillas recomendadas que todos ven al crear un tablero.",
       "new": "Nueva plantilla",
       "empty": "No hay plantillas recomendadas. Se pueden seguir creando tableros a partir de plantillas propias.",

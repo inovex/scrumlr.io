@@ -884,6 +884,22 @@
     "menuEntryDescription": "Paramètres de l'instance",
     "backToBoards": "Retour aux tableaux",
     "loading": "Chargement …",
+    "Navigation": {
+      "signIn": "Connexion et accès",
+      "boards": "Tableaux",
+      "problem_one": "{{count}} problème",
+      "problem_other": "{{count}} problèmes"
+    },
+    "TopBar": {
+      "breadcrumb": "Fil d'Ariane"
+    },
+    "Status": {
+      "saving": "Enregistrement …",
+      "saved": "Enregistré",
+      "savedOn": "{{label}} : activé et enregistré.",
+      "savedOff": "{{label}} : désactivé et enregistré.",
+      "failed": "{{label}} : {{error}}"
+    },
     "Error": {
       "load": "Impossible de charger les paramètres.",
       "retry": "Réessayer",
@@ -894,22 +910,23 @@
       "selfLockout": "Vous ne pouvez pas désactiver ni supprimer le fournisseur avec lequel vous êtes connecté."
     },
     "Access": {
-      "title": "Accès",
-      "menuDescription": "Utilisateurs anonymes",
+      "title": "Accès anonyme",
       "description": "Qui peut utiliser cette instance sans se connecter avec un compte.",
       "allowAnonymousLogin": "Autoriser la connexion anonyme",
       "allowAnonymousLoginHint": "Il suffit d'un nom d'affichage pour participer.",
       "anonymousMay": "Les utilisateurs anonymes peuvent …",
-      "createBoards": "créer des tableaux",
-      "joinBoards": "rejoindre des tableaux",
+      "createBoards": "Créer des tableaux",
+      "joinBoards": "Rejoindre des tableaux",
       "joinBoardsHint": "Les sessions déjà en cours ne sont pas concernées.",
-      "customTemplates": "créer leurs propres modèles",
-      "history": "voir l'historique de leurs tableaux",
-      "dependsOnAnonymous": "Ces paramètres ne s'appliquent que tant que la connexion anonyme est autorisée."
+      "customTemplates": "Créer leurs propres modèles",
+      "history": "Voir l'historique de leurs tableaux",
+      "dependsOnAnonymous": "Ces paramètres ne s'appliquent que tant que la connexion anonyme est autorisée.",
+      "turnOffTitle": "Désactiver la connexion anonyme ?",
+      "turnOffText": "Les personnes sans compte ne peuvent plus rejoindre de tableaux ni se connecter anonymement. Les sessions déjà en cours ne sont pas concernées.",
+      "turnOffAccept": "Désactiver la connexion anonyme"
     },
     "Providers": {
       "title": "Fournisseurs de connexion",
-      "menuDescription": "Google, OIDC, …",
       "description": "Les moyens de se connecter à cette instance.",
       "configuredByDeployment": "Configuré par le déploiement",
       "youUseThis": "Vous êtes connecté avec celui-ci",
@@ -917,7 +934,7 @@
       "anonymous": "Connexion anonyme",
       "anonymousAllowed": "Autorisée",
       "anonymousNotAllowed": "Non autorisée",
-      "changeInAccess": "modifier dans Accès",
+      "changeInAccess": "modifier dans Accès anonyme",
       "empty": "Aucun fournisseur de connexion n'est configuré. La participation n'est possible qu'en anonyme.",
       "builtIn": "Fournisseurs intégrés",
       "custom": "Fournisseurs OpenID Connect personnalisés",
@@ -962,7 +979,6 @@
     },
     "BoardDefaults": {
       "title": "Paramètres par défaut des tableaux",
-      "menuDescription": "Accès, visibilité",
       "description": "Utilisés lors de la création d'un tableau. Les tableaux existants et importés conservent leurs paramètres.",
       "defaultAccess": "Accès par défaut",
       "allowedAccess": "Accès autorisés",
@@ -973,7 +989,6 @@
     },
     "Templates": {
       "title": "Modèles",
-      "menuDescription": "Recommandés pour tous",
       "description": "Modèles recommandés que tout le monde voit lors de la création d'un tableau.",
       "new": "Nouveau modèle",
       "empty": "Aucun modèle recommandé. Il reste possible de créer des tableaux à partir de ses propres modèles.",

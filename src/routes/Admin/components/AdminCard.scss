@@ -1,0 +1,33 @@
+@use "constants/styles";
+
+.admin-card {
+  border: 1px solid var(--admin-border);
+  border-radius: styles.$rounded--small;
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
+  overflow: hidden;
+
+  // rows of a card are separated by lines instead of single bubbles
+  > * + * {
+    border-top: 1px solid var(--admin-border);
+  }
+}
+
+.admin-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+  padding: styles.$spacing--base styles.$spacing--md;
+}
+
+.admin-card__title {
+  margin: 0;
+  font-size: styles.$text--base;
+  font-weight: 700;
+}
+
+.admin-card__description {
+  margin: 0;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
+}

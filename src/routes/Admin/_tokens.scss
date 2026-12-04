@@ -1,0 +1,31 @@
+@use "constants/styles";
+
+// dimensions of the administration shell
+$admin__topbar-height: 56px;
+$admin__sidebar-width: 240px;
+$admin__sidebar-width--tablet: 200px;
+$admin__content-max-width: 880px;
+$admin__mobile-nav-height: 52px;
+
+// neutral surfaces and one accent color; set on the root of the administration
+@mixin light {
+  --admin-bg: #{styles.$gray--200};
+  --admin-surface: #{styles.$gray--000};
+  --admin-surface-subtle: #{styles.$gray--100};
+  --admin-border: #{styles.$gray--500};
+  --admin-text: #{styles.$navy--900};
+  --admin-text-muted: #{styles.$navy--200};
+  --admin-accent-text: #{styles.$blue--500};
+  --admin-danger: #{styles.$pink--600};
+}
+
+@mixin dark {
+  --admin-bg: #{styles.$navy--800};
+  --admin-surface: #{styles.$navy--700};
+  --admin-surface-subtle: #{styles.$navy--600};
+  --admin-border: #{styles.$navy--400};
+  --admin-text: #{styles.$gray--000};
+  --admin-text-muted: #{styles.$gray--700};
+  --admin-accent-text: #{styles.$blue--300};
+  --admin-danger: #{styles.$pink--300};
+}
