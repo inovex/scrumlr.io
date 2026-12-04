@@ -1,5 +1,8 @@
 import {
   AdminProviderDto,
+  AdminUserPreviewDto,
+  InstanceAdminDto,
+  InstanceAdminListDto,
   AdminProvidersDto,
   AdminSettingsDto,
   CreateAuthProviderRequest,
@@ -70,4 +73,16 @@ export const AdminAPI = {
 
   /** DELETE /admin/templates/{id} */
   deleteInstanceTemplate: (id: string): Promise<void> => request("DELETE", `./admin/templates/${encodeURIComponent(id)}`, 204, "unable to delete instance template"),
+
+  /** GET /admin/admins */
+  getInstanceAdmins: (): Promise<InstanceAdminListDto> => Promise.reject(new Error("not implemented")),
+
+  /** GET /admin/users/{id} */
+  getAdminUserPreview: (_userId: string): Promise<AdminUserPreviewDto> => Promise.reject(new Error("not implemented")),
+
+  /** POST /admin/admins with body `{userId}`; resolves for a new admin (201) and for an existing admin (200) */
+  addInstanceAdmin: (_userId: string): Promise<InstanceAdminDto> => Promise.reject(new Error("not implemented")),
+
+  /** DELETE /admin/admins/{id} */
+  removeInstanceAdmin: (_userId: string): Promise<void> => Promise.reject(new Error("not implemented")),
 };
