@@ -239,3 +239,11 @@ func (db *DB) DeleteUser(ctx context.Context, id uuid.UUID) error {
 
 	return err
 }
+
+func (db *DB) SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error) {
+	panic("not implemented")
+}
+
+func (db *DB) GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error) {
+	panic("not implemented")
+}

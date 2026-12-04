@@ -40,6 +40,9 @@ type UserDatabase interface {
 	IsUserAnonymous(ctx context.Context, id uuid.UUID) (bool, error)
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
 	SetKeyMigration(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
+
+	SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error)
+	GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error)
 }
 
 type Service struct {
@@ -272,6 +275,18 @@ func (service *Service) SetKeyMigration(ctx context.Context, id uuid.UUID) (*Use
 	}
 
 	return new(User).From(user), nil
+}
+
+func (service *Service) SetInstanceRole(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (service *Service) ListAdmins(ctx context.Context) ([]*User, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (service *Service) IsInstanceAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return false, errors.New("not implemented")
 }
 
 func (service *Service) updatedUser(ctx context.Context, user DatabaseUser) {

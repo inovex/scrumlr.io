@@ -596,3 +596,205 @@ func (_c *MockUserService_Update_Call) RunAndReturn(run func(ctx context.Context
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetInstanceRole provides a mock function for the type MockUserService
+func (_mock *MockUserService) SetInstanceRole(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error) {
+	ret := _mock.Called(ctx, userID, role)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetInstanceRole")
+	}
+
+	var r0 *User
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, InstanceRole) (*User, error)); ok {
+		return returnFunc(ctx, userID, role)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, InstanceRole) *User); ok {
+		r0 = returnFunc(ctx, userID, role)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*User)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, InstanceRole) error); ok {
+		r1 = returnFunc(ctx, userID, role)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_SetInstanceRole_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetInstanceRole'
+type MockUserService_SetInstanceRole_Call struct {
+	*mock.Call
+}
+
+// SetInstanceRole is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+//   - role InstanceRole
+func (_e *MockUserService_Expecter) SetInstanceRole(ctx any, userID any, role any) *MockUserService_SetInstanceRole_Call {
+	return &MockUserService_SetInstanceRole_Call{Call: _e.mock.On("SetInstanceRole", ctx, userID, role)}
+}
+
+func (_c *MockUserService_SetInstanceRole_Call) Run(run func(ctx context.Context, userID uuid.UUID, role InstanceRole)) *MockUserService_SetInstanceRole_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 InstanceRole
+		if args[2] != nil {
+			arg2 = args[2].(InstanceRole)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_SetInstanceRole_Call) Return(user *User, err error) *MockUserService_SetInstanceRole_Call {
+	_c.Call.Return(user, err)
+	return _c
+}
+
+func (_c *MockUserService_SetInstanceRole_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error)) *MockUserService_SetInstanceRole_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListAdmins provides a mock function for the type MockUserService
+func (_mock *MockUserService) ListAdmins(ctx context.Context) ([]*User, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAdmins")
+	}
+
+	var r0 []*User
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]*User, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []*User); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*User)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_ListAdmins_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAdmins'
+type MockUserService_ListAdmins_Call struct {
+	*mock.Call
+}
+
+// ListAdmins is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockUserService_Expecter) ListAdmins(ctx any) *MockUserService_ListAdmins_Call {
+	return &MockUserService_ListAdmins_Call{Call: _e.mock.On("ListAdmins", ctx)}
+}
+
+func (_c *MockUserService_ListAdmins_Call) Run(run func(ctx context.Context)) *MockUserService_ListAdmins_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_ListAdmins_Call) Return(users []*User, err error) *MockUserService_ListAdmins_Call {
+	_c.Call.Return(users, err)
+	return _c
+}
+
+func (_c *MockUserService_ListAdmins_Call) RunAndReturn(run func(ctx context.Context) ([]*User, error)) *MockUserService_ListAdmins_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// IsInstanceAdmin provides a mock function for the type MockUserService
+func (_mock *MockUserService) IsInstanceAdmin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsInstanceAdmin")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (bool, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) bool); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_IsInstanceAdmin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsInstanceAdmin'
+type MockUserService_IsInstanceAdmin_Call struct {
+	*mock.Call
+}
+
+// IsInstanceAdmin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserService_Expecter) IsInstanceAdmin(ctx any, userID any) *MockUserService_IsInstanceAdmin_Call {
+	return &MockUserService_IsInstanceAdmin_Call{Call: _e.mock.On("IsInstanceAdmin", ctx, userID)}
+}
+
+func (_c *MockUserService_IsInstanceAdmin_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserService_IsInstanceAdmin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_IsInstanceAdmin_Call) Return(b bool, err error) *MockUserService_IsInstanceAdmin_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockUserService_IsInstanceAdmin_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) (bool, error)) *MockUserService_IsInstanceAdmin_Call {
+	_c.Call.Return(run)
+	return _c
+}

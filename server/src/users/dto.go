@@ -21,6 +21,9 @@ type User struct {
 
 	// The user's account type configuration
 	AccountType common.AccountType `json:"accountType"`
+
+	// The user's instance role. Never serialized here, only the current user sees it (see CurrentUser).
+	InstanceRole InstanceRole `json:"-"`
 }
 
 type UserUpdateRequest struct {

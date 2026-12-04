@@ -16,6 +16,7 @@ type DatabaseUser struct {
 	Avatar        *common.Avatar `bun:"type:jsonb,nullzero"`
 	Name          string
 	AccountType   common.AccountType
+	InstanceRole  InstanceRole
 	KeyMigration  *time.Time
 	CreatedAt     time.Time
 }
