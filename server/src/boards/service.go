@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -119,7 +120,7 @@ func (service *Service) Create(ctx context.Context, body CreateBoardRequest) (*B
 		attribute.Int("scrumlr.boards.service.create.columns.count", len(body.Columns)),
 	)
 
-	board, err := service.mapCreateBoardInsert(body)
+	board, err := service.mapCreateBoardInsert(ctx, body)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("invalid board create request"))
 		return nil, err
@@ -194,6 +195,11 @@ func (service *Service) Join(ctx context.Context, board *Board, user uuid.UUID, 
 		}
 
 		return true, fmt.Sprintf("/boards/%s/participants/%s", board.ID, user), http.StatusSeeOther, nil
+	}
+
+	if err := service.checkAnonymousJoin(ctx, user); err != nil {
+		otel.RecordErrorSpan(span, err, new("anonymous join not allowed"))
+		return false, "", 0, err
 	}
 
 	switch board.AccessPolicy {
@@ -458,6 +464,11 @@ func (service *Service) Update(ctx context.Context, body BoardUpdateRequest) (*B
 	}
 
 	if body.AccessPolicy != nil {
+		if err := service.checkAccessPolicyChange(ctx, body.ID, *body.AccessPolicy); err != nil {
+			otel.RecordErrorSpan(span, err, new("access policy not allowed"))
+			return nil, err
+		}
+
 		update.AccessPolicy = body.AccessPolicy
 		switch *body.AccessPolicy {
 		case ByInvite, Public:
@@ -778,6 +789,24 @@ func (service *Service) resolveAuthorName(ctx context.Context, authorID uuid.UUI
 	}
 }
 
+// checkAnonymousJoin rejects anonymous users while joining boards is disabled for them on this instance.
+// The user is only loaded when anonymous joining is disabled.
+func (service *Service) checkAnonymousJoin(ctx context.Context, userID uuid.UUID) error {
+	if service.settings.Current(ctx).AnonymousJoinEnabled {
+		return nil
+	}
+
+	user, err := service.userService.Get(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if user.AccountType == common.Anonymous {
+		return CreateBoardError(Forbidden, ErrAnonymousJoinDisabled.Error(), ErrAnonymousJoinDisabled)
+	}
+	return nil
+}
+
 func (service *Service) joinPublic(ctx context.Context, board *Board, user uuid.UUID) (bool, string, int, error) {
 	ctx, span := tracer.Start(ctx, "scrumlr.boards.service.join_public")
 	defer span.End()
@@ -870,39 +899,80 @@ func (service *Service) joinByInvite(ctx context.Context, board *Board, user uui
 	return false, fmt.Sprintf("/boards/%s/requests/%s", board.ID, user), http.StatusSeeOther, nil
 }
 
-func (service *Service) mapCreateBoardInsert(body CreateBoardRequest) (DatabaseBoardInsert, error) {
-	var board DatabaseBoardInsert
+func (service *Service) mapCreateBoardInsert(ctx context.Context, body CreateBoardRequest) (DatabaseBoardInsert, error) {
+	settings := service.settings.Current(ctx)
 
-	switch body.AccessPolicy {
+	accessPolicy := body.AccessPolicy
+	if accessPolicy == "" {
+		accessPolicy = AccessPolicy(settings.BoardDefaultAccessPolicy)
+	}
+	if !accessPolicyAllowed(settings, accessPolicy) {
+		return DatabaseBoardInsert{}, accessPolicyNotAllowedError(accessPolicy)
+	}
+
+	board := DatabaseBoardInsert{
+		Name:                  body.Name,
+		Description:           body.Description,
+		AccessPolicy:          accessPolicy,
+		ShowAuthors:           settings.BoardDefaultShowAuthors,
+		ShowNotesOfOtherUsers: settings.BoardDefaultShowNotesOfOtherUsers,
+		ShowNoteReactions:     settings.BoardDefaultShowNoteReactions,
+		AllowStacking:         settings.BoardDefaultAllowStacking,
+	}
+
+	switch accessPolicy {
 	case Public, ByInvite:
 		if body.Passphrase != nil {
 			err := CreateBoardError(BadRequest, byPassphrasePolicyMessage, errors.New(byPassphrasePolicyMessage))
-			return board, err
+			return DatabaseBoardInsert{}, err
 		}
-
-		board = DatabaseBoardInsert{Name: body.Name, Description: body.Description, AccessPolicy: body.AccessPolicy}
 
 	case ByPassphrase:
 		if body.Passphrase == nil || len(*body.Passphrase) == 0 {
 			err := CreateBoardError(BadRequest, "passphrase must be set on access policy 'BY_PASSPHRASE'", errors.New("passphrase must be set on access policy 'BY_PASSPHRASE'"))
-			return board, err
+			return DatabaseBoardInsert{}, err
 		}
 
 		encodedPassphrase, salt, err := service.passwordEncoder.Encode(*body.Passphrase)
 		if err != nil {
-			return board, CreateBoardError(Internal, "failed to encode passphrase", err)
+			return DatabaseBoardInsert{}, CreateBoardError(Internal, "failed to encode passphrase", err)
 		}
 
-		board = DatabaseBoardInsert{
-			Name:         body.Name,
-			Description:  body.Description,
-			AccessPolicy: body.AccessPolicy,
-			Passphrase:   encodedPassphrase,
-			Salt:         salt,
-		}
+		board.Passphrase = encodedPassphrase
+		board.Salt = salt
 	}
 
 	return board, nil
+}
+
+// accessPolicyAllowed reports whether boards may use the access policy on this instance.
+func accessPolicyAllowed(settings instancesettings.Effective, policy AccessPolicy) bool {
+	return slices.Contains(settings.AllowedAccessPolicies, string(policy))
+}
+
+func accessPolicyNotAllowedError(policy AccessPolicy) error {
+	return CreateBoardError(BadRequest, fmt.Sprintf("access policy '%s' is not allowed on this instance", policy), ErrAccessPolicyNotAllowed)
+}
+
+// checkAccessPolicyChange rejects a change to an access policy that is not allowed on this instance.
+// Boards that already use a policy which is no longer allowed may keep it.
+func (service *Service) checkAccessPolicyChange(ctx context.Context, boardID uuid.UUID, requested AccessPolicy) error {
+	if accessPolicyAllowed(service.settings.Current(ctx), requested) {
+		return nil
+	}
+
+	current, err := service.database.GetBoard(ctx, boardID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CreateBoardError(NotFound, "no board found", err)
+		}
+		return CreateBoardError(Internal, getBoardFailureMessage, err)
+	}
+
+	if current.AccessPolicy != requested {
+		return accessPolicyNotAllowedError(requested)
+	}
+	return nil
 }
 
 func (service *Service) createColumnsOnBoard(ctx context.Context, boardID uuid.UUID, owner uuid.UUID, columnsToCreate []columns.ColumnRequest) (map[uuid.UUID]uuid.UUID, error) {
@@ -1066,7 +1136,7 @@ func (service *Service) createImportedBoard(ctx context.Context, owner uuid.UUID
 		Owner:        owner,
 	}
 
-	boardInsert, err := service.mapCreateBoardInsert(createRequest)
+	boardInsert, err := service.mapCreateBoardInsert(ctx, createRequest)
 	if err != nil {
 		return nil, nil, err
 	}
