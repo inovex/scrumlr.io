@@ -47,7 +47,7 @@ func recordTemplateWrites(writer *auditlog.MockWriter, err error) *[]auditlog.En
 	var entries []auditlog.Entry
 	writer.EXPECT().Write(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, entry auditlog.Entry) { entries = append(entries, entry) }).
-		Return(err)
+		Return(uuid.New(), err)
 	return &entries
 }
 
@@ -188,4 +188,60 @@ func TestAdminTemplates_ChangeSucceedsWhenRecordingFails(t *testing.T) {
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
 	assert.Equal(t, id, result.Template.ID)
 	assert.Len(t, *entries, 1)
+}
+
+func TestAdminTemplates_DeleteIsRecordedWithTheColumnCountReadBeforeDeleting(t *testing.T) {
+	actor := uuid.New()
+	id := uuid.New()
+	service := NewMockInstanceTemplateService(t)
+	deleted := false
+	service.EXPECT().GetRecommended(mock.Anything).
+		RunAndReturn(func(context.Context) ([]*BoardTemplateFull, error) {
+			assert.False(t, deleted, "the template is read before it is deleted")
+			return []*BoardTemplateFull{templateWithColumns(uuid.New(), 5), templateWithColumns(id, 2)}, nil
+		}).Once()
+	service.EXPECT().DeleteInstanceTemplate(mock.Anything, id).
+		RunAndReturn(func(context.Context, uuid.UUID) error {
+			deleted = true
+			return nil
+		}).Once()
+	writer := auditlog.NewMockWriter(t)
+	entries := recordTemplateWrites(writer, nil)
+
+	response := serveAsAdmin(NewAdminTemplatesRouter(service, WithAuditWriter(writer)), actor, http.MethodDelete, "/"+id.String(), "")
+
+	require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+	entry := requireTemplateEntry(t, *entries, auditlog.ActionTemplateDeleted, actor, id)
+	assert.Equal(t, auditlog.TemplateDetails{ColumnCount: 2}, entry.Details)
+}
+
+func TestAdminTemplates_DeleteIsRecordedWithoutColumnCountWhenTheTemplateCannotBeRead(t *testing.T) {
+	tests := []struct {
+		name    string
+		listing []*BoardTemplateFull
+		listErr error
+	}{
+		{name: "reading fails", listErr: errors.New("connection lost")},
+		{name: "template is not listed", listing: []*BoardTemplateFull{templateWithColumns(uuid.New(), 3)}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			actor := uuid.New()
+			id := uuid.New()
+			service := NewMockInstanceTemplateService(t)
+			service.EXPECT().GetRecommended(mock.Anything).Return(tt.listing, tt.listErr).Once()
+			service.EXPECT().DeleteInstanceTemplate(mock.Anything, id).Return(nil).Once()
+			writer := auditlog.NewMockWriter(t)
+			entries := recordTemplateWrites(writer, nil)
+
+			response := serveAsAdmin(NewAdminTemplatesRouter(service, WithAuditWriter(writer)), actor, http.MethodDelete, "/"+id.String(), "")
+
+			require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+			entry := requireTemplateEntry(t, *entries, auditlog.ActionTemplateDeleted, actor, id)
+			serialized, err := json.Marshal(entry.Details)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{}`, string(serialized), "the deletion is recorded without a column count")
+		})
+	}
 }

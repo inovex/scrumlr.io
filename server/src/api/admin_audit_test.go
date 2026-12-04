@@ -70,7 +70,7 @@ func TestInstanceAdminContext_RecordsDeniedAccessWithRoutePatternOnly(t *testing
 			var recorded auditlog.Entry
 			writer.EXPECT().Write(mock.Anything, mock.Anything).
 				Run(func(_ context.Context, entry auditlog.Entry) { recorded = entry }).
-				Return(nil).Once()
+				Return(uuid.New(), nil).Once()
 			server := auditedInstanceAdminServer(t, users.DatabaseUser{ID: userID, Name: "Someone", AccountType: tt.accountType, InstanceRole: tt.role}, nil, writer)
 			router, reached := adminAreaRouter(server, &userID)
 
@@ -97,7 +97,7 @@ func TestInstanceAdminContext_RecordsDeniedAccessWithRoutePatternOnly(t *testing
 func TestInstanceAdminContext_DeniedAccessStaysForbiddenWhenRecordingFails(t *testing.T) {
 	userID := uuid.New()
 	writer := auditlog.NewMockWriter(t)
-	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(errors.New("connection lost")).Once()
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.Nil(), errors.New("connection lost")).Once()
 	server := auditedInstanceAdminServer(t, users.DatabaseUser{ID: userID, Name: "Someone", AccountType: common.Google, InstanceRole: users.InstanceRoleUser}, nil, writer)
 	router, reached := adminAreaRouter(server, &userID)
 
@@ -214,7 +214,7 @@ func TestRouter_DeniedAccessToTheAdminAreaIsRecorded(t *testing.T) {
 	var recorded auditlog.Entry
 	writer.EXPECT().Write(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, entry auditlog.Entry) { recorded = entry }).
-		Return(nil).Once()
+		Return(uuid.New(), nil).Once()
 	f := newRouterFixture(t, func(e *instancesettings.Effective) {},
 		WithAdminAuditLogRoutes(markerRouter("admin-audit-log")),
 		WithAuditWriter(writer),
@@ -233,4 +233,21 @@ func TestRouter_DeniedAccessToTheAdminAreaIsRecorded(t *testing.T) {
 	assert.Equal(t, http.MethodGet, details.Method)
 	assert.Contains(t, details.Route, "/admin/audit-log")
 	assert.NotContains(t, details.Route, "actorId")
+}
+
+func TestInstanceAdminContext_DeniedAccessIsRecordedWithTheUserAsActor(t *testing.T) {
+	userID := uuid.New()
+	writer := auditlog.NewMockWriter(t)
+	var recorded auditlog.Entry
+	writer.EXPECT().Write(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, entry auditlog.Entry) { recorded = entry }).
+		Return(uuid.New(), nil).Once()
+	server := auditedInstanceAdminServer(t, users.DatabaseUser{ID: userID, Name: "Someone", AccountType: common.Google, InstanceRole: users.InstanceRoleUser}, nil, writer)
+	router, _ := adminAreaRouter(server, &userID)
+
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, httptest.NewRequest(http.MethodPut, "/admin/users/"+uuid.New().String(), nil))
+
+	require.Equal(t, http.StatusForbidden, rr.Code)
+	assert.Equal(t, auditlog.ActorTypeUser, recorded.Actor.Type, "the denied caller is no admin")
 }

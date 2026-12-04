@@ -23,7 +23,7 @@ import (
 func runAdmin(t *testing.T, service AdminService, args ...string) (string, error) {
 	t.Helper()
 	writer := auditlog.NewMockWriter(t)
-	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(nil).Maybe()
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.New(), nil).Maybe()
 	return runAdminWithAudit(t, service, writer, args...)
 }
 

@@ -422,3 +422,19 @@ func TestServiceGet_DeletionEntriesCarryTheStoredReceiptWithTheAuditId(t *testin
 		})
 	}
 }
+
+func TestServiceList_ResolvesTheNameOfADeniedUser(t *testing.T) {
+	user := uuid.New()
+	row := DatabaseEntry{ID: uuid.New(), OccurredAt: baseTime, ActorType: ActorTypeUser, ActorID: &user, Action: ActionAccessDenied,
+		Outcome: OutcomeDenied, Details: json.RawMessage(`{"method":"GET","route":"/admin/settings"}`)}
+	db := NewMockDatabase(t)
+	db.EXPECT().List(mock.Anything, mock.Anything).Return([]DatabaseEntry{row}, nil)
+	db.EXPECT().UserNames(mock.Anything, sameIDs(user)).Return(map[uuid.UUID]string{user: "Eve"}, nil).Once()
+
+	page, err := NewService(db, 365).List(t.Context(), ListQuery{Limit: 50})
+
+	require.NoError(t, err)
+	require.Len(t, page.Entries, 1)
+	assert.Equal(t, ActorTypeUser, page.Entries[0].Actor.Type)
+	assert.Equal(t, new("Eve"), page.Entries[0].Actor.Label)
+}

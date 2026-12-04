@@ -31,7 +31,7 @@ func recordWrites(writer *auditlog.MockWriter, err error) *[]auditlog.Entry {
 	var entries []auditlog.Entry
 	writer.EXPECT().Write(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, entry auditlog.Entry) { entries = append(entries, entry) }).
-		Return(err)
+		Return(uuid.New(), err)
 	return &entries
 }
 
@@ -131,4 +131,41 @@ func TestPutSettings_StoredChangeSucceedsWhenRecordingFails(t *testing.T) {
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	assert.JSONEq(t, `true`, string(decodeSettingsBody(t, rr)["anonymousHistoryEnabled"]))
 	assert.Len(t, *entries, 1, "the change was attempted to be recorded")
+}
+
+func TestPutSettings_UnchangedKeysOfThePatchAreNotRecorded(t *testing.T) {
+	actor := uuid.New()
+	before := Defaults()
+	before.AnonymousJoinEnabled = true
+	before.AnonymousHistoryEnabled = false
+	after := before.clone()
+	after.AnonymousHistoryEnabled = true
+	service := NewMockSettingsService(t)
+	service.EXPECT().Current(mock.Anything).Return(before)
+	service.EXPECT().Update(mock.Anything, mock.Anything, actor).Return(after, nil).Once()
+	writer := auditlog.NewMockWriter(t)
+	entries := recordWrites(writer, nil)
+
+	rr := putSettings(NewAPI(service, WithAuditWriter(writer)), actor,
+		`{"settings":{"anonymousJoinEnabled":true,"anonymousHistoryEnabled":true}}`)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	require.Len(t, *entries, 1, "only the changed key is recorded")
+	assert.Equal(t, "anonymousHistoryEnabled", (*entries)[0].Target.ID)
+}
+
+func TestPutSettings_PatchWithoutChangeRecordsNothing(t *testing.T) {
+	actor := uuid.New()
+	before := Defaults()
+	before.AllowedAccessPolicies = []string{AccessPolicyPublic, AccessPolicyByInvite}
+	service := NewMockSettingsService(t)
+	service.EXPECT().Current(mock.Anything).Return(before)
+	service.EXPECT().Update(mock.Anything, mock.Anything, actor).Return(before.clone(), nil).Once()
+	// the writer mock has no expectations: recording anything fails the test
+	writer := auditlog.NewMockWriter(t)
+
+	rr := putSettings(NewAPI(service, WithAuditWriter(writer)), actor,
+		`{"settings":{"allowedAccessPolicies":["PUBLIC","BY_INVITE"]}}`)
+
+	assert.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 }

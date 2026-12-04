@@ -41,6 +41,8 @@ const (
 	ActorTypeAdmin  ActorType = "ADMIN"
 	ActorTypeCLI    ActorType = "CLI"
 	ActorTypeSystem ActorType = "SYSTEM"
+	// ActorTypeUser is a signed-in user without the admin role; only used for access.denied.
+	ActorTypeUser ActorType = "USER"
 )
 
 // CLIActorLabel is the label shown for changes made with the server command line.

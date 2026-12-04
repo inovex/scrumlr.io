@@ -259,3 +259,35 @@ func TestEntryValidate_RejectsEntriesBreakingTheRules(t *testing.T) {
 		})
 	}
 }
+
+func TestAccessDenied_ActorIsTheSignedInUserWithoutAdminRole(t *testing.T) {
+	user := uuid.New()
+
+	entry := AccessDenied(user, "GET", "/admin/settings")
+
+	assert.Equal(t, ActorTypeUser, entry.Actor.Type, "the denied caller is no admin")
+	assert.Nil(t, entry.Actor.Label)
+}
+
+func TestEntryValidate_UserActorIsOnlyAllowedForDeniedAccess(t *testing.T) {
+	user := uuid.New()
+
+	granted := validEntry()
+	granted.Actor = Actor{Type: ActorTypeUser, ID: &user}
+	withoutID := AccessDenied(user, "GET", "/admin/settings")
+	withoutID.Actor.ID = nil
+
+	assert.ErrorIs(t, granted.Validate(), ErrInvalidEntry, "users without admin role change nothing")
+	assert.ErrorIs(t, withoutID.Validate(), ErrInvalidEntry, "a denied user is always known")
+	assert.NoError(t, AccessDenied(user, "GET", "/admin/settings").Validate())
+}
+
+func TestTemplateDetails_UnknownColumnCountIsLeftOut(t *testing.T) {
+	entry := TemplateDeleted(uuid.New(), uuid.New(), 0)
+
+	serialized, err := json.Marshal(entry.Details)
+
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(serialized), "templates have at least one column, so 0 means the count is unknown")
+	assert.NoError(t, entry.Validate())
+}

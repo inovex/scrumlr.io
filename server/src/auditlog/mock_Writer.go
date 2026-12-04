@@ -7,6 +7,8 @@ package auditlog
 import (
 	"context"
 
+	"uuid"
+
 	"github.com/uptrace/bun"
 
 	mock "github.com/stretchr/testify/mock"
@@ -49,20 +51,29 @@ func (_m *MockWriter) EXPECT() *MockWriter_Expecter {
 }
 
 // Write provides a mock function for the type MockWriter
-func (_mock *MockWriter) Write(ctx context.Context, entry Entry) error {
+func (_mock *MockWriter) Write(ctx context.Context, entry Entry) (uuid.UUID, error) {
 	ret := _mock.Called(ctx, entry)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Write")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, Entry) error); ok {
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Entry) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, entry)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Entry) uuid.UUID); ok {
 		r0 = returnFunc(ctx, entry)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(uuid.UUID)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, Entry) error); ok {
+		r1 = returnFunc(ctx, entry)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockWriter_Write_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Write'
@@ -87,36 +98,48 @@ func (_c *MockWriter_Write_Call) Run(run func(ctx context.Context, entry Entry))
 		if args[1] != nil {
 			arg1 = args[1].(Entry)
 		}
-		run(arg0, arg1)
+		run(
+			arg0,
+			arg1,
+		)
 	})
 	return _c
 }
 
-func (_c *MockWriter_Write_Call) Return(err error) *MockWriter_Write_Call {
-	_c.Call.Return(err)
+func (_c *MockWriter_Write_Call) Return(id uuid.UUID, err error) *MockWriter_Write_Call {
+	_c.Call.Return(id, err)
 	return _c
 }
 
-func (_c *MockWriter_Write_Call) RunAndReturn(run func(ctx context.Context, entry Entry) error) *MockWriter_Write_Call {
+func (_c *MockWriter_Write_Call) RunAndReturn(run func(ctx context.Context, entry Entry) (uuid.UUID, error)) *MockWriter_Write_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // WriteTx provides a mock function for the type MockWriter
-func (_mock *MockWriter) WriteTx(ctx context.Context, tx bun.IDB, entry Entry) error {
+func (_mock *MockWriter) WriteTx(ctx context.Context, tx bun.IDB, entry Entry) (uuid.UUID, error) {
 	ret := _mock.Called(ctx, tx, entry)
 
 	if len(ret) == 0 {
 		panic("no return value specified for WriteTx")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, bun.IDB, Entry) error); ok {
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, bun.IDB, Entry) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, tx, entry)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, bun.IDB, Entry) uuid.UUID); ok {
 		r0 = returnFunc(ctx, tx, entry)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(uuid.UUID)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, bun.IDB, Entry) error); ok {
+		r1 = returnFunc(ctx, tx, entry)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockWriter_WriteTx_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WriteTx'
@@ -146,17 +169,21 @@ func (_c *MockWriter_WriteTx_Call) Run(run func(ctx context.Context, tx bun.IDB,
 		if args[2] != nil {
 			arg2 = args[2].(Entry)
 		}
-		run(arg0, arg1, arg2)
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
 	})
 	return _c
 }
 
-func (_c *MockWriter_WriteTx_Call) Return(err error) *MockWriter_WriteTx_Call {
-	_c.Call.Return(err)
+func (_c *MockWriter_WriteTx_Call) Return(id uuid.UUID, err error) *MockWriter_WriteTx_Call {
+	_c.Call.Return(id, err)
 	return _c
 }
 
-func (_c *MockWriter_WriteTx_Call) RunAndReturn(run func(ctx context.Context, tx bun.IDB, entry Entry) error) *MockWriter_WriteTx_Call {
+func (_c *MockWriter_WriteTx_Call) RunAndReturn(run func(ctx context.Context, tx bun.IDB, entry Entry) (uuid.UUID, error)) *MockWriter_WriteTx_Call {
 	_c.Call.Return(run)
 	return _c
 }

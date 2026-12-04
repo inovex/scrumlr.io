@@ -26,7 +26,7 @@ func recordAdminWrites(writer *auditlog.MockWriter, err error) *[]auditlog.Entry
 	var entries []auditlog.Entry
 	writer.EXPECT().Write(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, entry auditlog.Entry) { entries = append(entries, entry) }).
-		Return(err)
+		Return(uuid.New(), err)
 	return &entries
 }
 

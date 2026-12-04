@@ -43,7 +43,7 @@ func TestWriter_Write_StoresAllFieldsOfTheEntry(t *testing.T) {
 		Details:    NoDetails{},
 	}
 
-	err := NewWriter(db).Write(t.Context(), entry)
+	_, err := NewWriter(db).Write(t.Context(), entry)
 
 	require.NoError(t, err)
 	assert.Equal(t, ActorTypeAdmin, stored.ActorType)
@@ -62,7 +62,8 @@ func TestWriter_Write_OutcomeDefaultsToSuccess(t *testing.T) {
 	db := NewMockDatabase(t)
 	stored := captureInsert(db)
 
-	require.NoError(t, NewWriter(db).Write(t.Context(), validEntry()))
+	_, err := NewWriter(db).Write(t.Context(), validEntry())
+	require.NoError(t, err)
 
 	assert.Equal(t, OutcomeSuccess, stored.Outcome)
 }
@@ -78,7 +79,8 @@ func TestWriter_Write_KeepsDeniedOutcome(t *testing.T) {
 		Details: AccessDeniedDetails{Method: "GET", Route: "/admin/settings"},
 	}
 
-	require.NoError(t, NewWriter(db).Write(t.Context(), entry))
+	_, err := NewWriter(db).Write(t.Context(), entry)
+	require.NoError(t, err)
 
 	assert.Equal(t, OutcomeDenied, stored.Outcome)
 	assert.Nil(t, stored.TargetType, "entries without target store neither type nor id")
@@ -95,7 +97,8 @@ func TestWriter_Write_CommandLineActorHasNoId(t *testing.T) {
 		Details: NoDetails{},
 	}
 
-	require.NoError(t, NewWriter(db).Write(t.Context(), entry))
+	_, err := NewWriter(db).Write(t.Context(), entry)
+	require.NoError(t, err)
 
 	assert.Equal(t, ActorTypeCLI, stored.ActorType)
 	assert.Nil(t, stored.ActorID)
@@ -165,7 +168,8 @@ func TestWriter_Write_StoresOnlyTheTypedDetailsOfTheAction(t *testing.T) {
 			db := NewMockDatabase(t)
 			stored := captureInsert(db)
 
-			require.NoError(t, NewWriter(db).Write(t.Context(), tt.entry))
+			_, err := NewWriter(db).Write(t.Context(), tt.entry)
+			require.NoError(t, err)
 
 			assert.JSONEq(t, tt.expected, string(stored.Details))
 		})
@@ -178,7 +182,7 @@ func TestWriter_Write_RejectsInvalidEntriesWithoutStoringThem(t *testing.T) {
 	entry := validEntry()
 	entry.Details = ProviderDetails{Slug: "company-sso", Type: "OIDC"}
 
-	err := NewWriter(db).Write(t.Context(), entry)
+	_, err := NewWriter(db).Write(t.Context(), entry)
 
 	assert.ErrorIs(t, err, ErrInvalidEntry)
 }
@@ -188,7 +192,7 @@ func TestWriter_Write_ReturnsStorageErrors(t *testing.T) {
 	dbErr := errors.New("connection lost")
 	db.EXPECT().Insert(mock.Anything, mock.Anything).Return(DatabaseEntry{}, dbErr)
 
-	err := NewWriter(db).Write(t.Context(), validEntry())
+	_, err := NewWriter(db).Write(t.Context(), validEntry())
 
 	assert.ErrorIs(t, err, dbErr)
 }
@@ -206,7 +210,7 @@ func TestWriter_WriteTx_StoresWithinTheTransactionOfTheCaller(t *testing.T) {
 		}).Once()
 	entry := validEntry()
 
-	err := NewWriter(db).WriteTx(t.Context(), tx, entry)
+	_, err := NewWriter(db).WriteTx(t.Context(), tx, entry)
 
 	require.NoError(t, err)
 	assert.Same(t, tx, used, "the entry must be written with the transaction of the caller")
@@ -219,7 +223,7 @@ func TestWriter_WriteTx_RejectsInvalidEntriesWithoutStoringThem(t *testing.T) {
 	entry := validEntry()
 	entry.Action = "user.anonymized"
 
-	err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, entry)
+	_, err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, entry)
 
 	assert.ErrorIs(t, err, ErrInvalidEntry)
 }
@@ -229,7 +233,7 @@ func TestWriter_WriteTx_ReturnsStorageErrors(t *testing.T) {
 	dbErr := errors.New("serialization failure")
 	db.EXPECT().InsertTx(mock.Anything, mock.Anything, mock.Anything).Return(DatabaseEntry{}, dbErr)
 
-	err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, validEntry())
+	_, err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, validEntry())
 
 	assert.ErrorIs(t, err, dbErr)
 }
@@ -237,14 +241,14 @@ func TestWriter_WriteTx_ReturnsStorageErrors(t *testing.T) {
 func TestWriteBestEffort_WritesTheEntry(t *testing.T) {
 	writer := NewMockWriter(t)
 	entry := validEntry()
-	writer.EXPECT().Write(mock.Anything, entry).Return(nil).Once()
+	writer.EXPECT().Write(mock.Anything, entry).Return(uuid.New(), nil).Once()
 
 	WriteBestEffort(t.Context(), writer, entry)
 }
 
 func TestWriteBestEffort_SwallowsWriteFailures(t *testing.T) {
 	writer := NewMockWriter(t)
-	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(errors.New("connection lost")).Once()
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.Nil(), errors.New("connection lost")).Once()
 
 	assert.NotPanics(t, func() { WriteBestEffort(t.Context(), writer, validEntry()) })
 }
@@ -260,7 +264,7 @@ func TestWriteBestEffort_CountsFailuresInAuditWriteFailures(t *testing.T) {
 	otel.SetMeterProvider(provider)
 
 	writer := NewMockWriter(t)
-	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(errors.New("connection lost")).Twice()
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.Nil(), errors.New("connection lost")).Twice()
 
 	WriteBestEffort(t.Context(), writer, validEntry())
 	WriteBestEffort(t.Context(), writer, validEntry())
@@ -284,4 +288,62 @@ func TestWriteBestEffort_CountsFailuresInAuditWriteFailures(t *testing.T) {
 	}
 	require.True(t, found, "no metric named audit_write_failures was recorded")
 	assert.Equal(t, int64(2), total)
+}
+
+func TestWriter_Write_ReturnsTheIdOfTheStoredEntry(t *testing.T) {
+	db := NewMockDatabase(t)
+	storedID := uuid.New()
+	db.EXPECT().Insert(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, row DatabaseEntry) (DatabaseEntry, error) {
+			row.ID = storedID
+			return row, nil
+		}).Once()
+
+	id, err := NewWriter(db).Write(t.Context(), validEntry())
+
+	require.NoError(t, err)
+	assert.Equal(t, storedID, id, "the receipt of a deletion refers to this id")
+}
+
+func TestWriter_WriteTx_ReturnsTheIdOfTheStoredEntry(t *testing.T) {
+	db := NewMockDatabase(t)
+	storedID := uuid.New()
+	db.EXPECT().InsertTx(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, _ bun.IDB, row DatabaseEntry) (DatabaseEntry, error) {
+			row.ID = storedID
+			return row, nil
+		}).Once()
+
+	id, err := NewWriter(db).WriteTx(t.Context(), &bun.Tx{}, validEntry())
+
+	require.NoError(t, err)
+	assert.Equal(t, storedID, id)
+}
+
+func TestWriter_FailedWritesReturnNoId(t *testing.T) {
+	db := NewMockDatabase(t)
+	db.EXPECT().Insert(mock.Anything, mock.Anything).Return(DatabaseEntry{ID: uuid.New()}, errors.New("connection lost")).Once()
+	invalid := validEntry()
+	invalid.Details = nil
+
+	failedID, err := NewWriter(db).Write(t.Context(), validEntry())
+	require.Error(t, err)
+	invalidID, err := NewWriter(db).Write(t.Context(), invalid)
+	require.Error(t, err)
+
+	assert.Equal(t, uuid.UUID{}, failedID)
+	assert.Equal(t, uuid.UUID{}, invalidID)
+}
+
+func TestWriter_Write_StoresTheSignedInUserOfADeniedAccess(t *testing.T) {
+	db := NewMockDatabase(t)
+	stored := captureInsert(db)
+	user := uuid.New()
+
+	_, err := NewWriter(db).Write(t.Context(), AccessDenied(user, "GET", "/admin/settings"))
+
+	require.NoError(t, err)
+	assert.Equal(t, ActorTypeUser, stored.ActorType)
+	assert.Equal(t, &user, stored.ActorID)
+	assert.Equal(t, OutcomeDenied, stored.Outcome)
 }

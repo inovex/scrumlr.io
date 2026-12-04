@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"testing"
 
+	"uuid"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -27,7 +29,7 @@ func recordProviderWrites(writer *auditlog.MockWriter, err error) *[]auditlog.En
 	var entries []auditlog.Entry
 	writer.EXPECT().Write(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, entry auditlog.Entry) { entries = append(entries, entry) }).
-		Return(err)
+		Return(uuid.New(), err)
 	return &entries
 }
 
