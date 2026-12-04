@@ -300,10 +300,59 @@ func (db *DB) GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]
 	return users, nil
 }
 
-func (db *DB) RevokeInstanceAdmin(_ context.Context, _ uuid.UUID) (DatabaseUser, error) {
-	return DatabaseUser{}, errNotImplemented
+// RevokeInstanceAdmin sets the role of an admin to USER. All admin rows are locked first, so concurrent revocations
+// are serialized and can never remove the last non-anonymous admin.
+func (db *DB) RevokeInstanceAdmin(ctx context.Context, id uuid.UUID) (DatabaseUser, error) {
+	var user DatabaseUser
+	err := db.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var admins []DatabaseUser
+		err := tx.NewSelect().
+			Model(&admins).
+			Where("instance_role = ?", InstanceRoleAdmin).
+			Order("id").
+			For("UPDATE").
+			Scan(ctx)
+		if err != nil {
+			return err
+		}
+
+		found := false
+		otherAdmins := 0
+		for _, admin := range admins {
+			switch {
+			case admin.ID == id:
+				found = true
+			case admin.AccountType != common.Anonymous:
+				otherAdmins++
+			}
+		}
+		if !found {
+			return sql.ErrNoRows
+		}
+		if otherAdmins == 0 {
+			return ErrLastInstanceAdmin
+		}
+
+		_, err = tx.NewUpdate().
+			Table("users").
+			Set("instance_role = ?", InstanceRoleUser).
+			Where("id = ?", id).
+			Returning("*").
+			Exec(ctx, &user)
+		return err
+	})
+	if err != nil {
+		return DatabaseUser{}, err
+	}
+
+	return user, nil
 }
 
-func (db *DB) CountBoardSessions(_ context.Context, _ uuid.UUID) (int, error) {
-	return 0, errNotImplemented
+// CountBoardSessions returns the number of boards the user has a session on.
+func (db *DB) CountBoardSessions(ctx context.Context, id uuid.UUID) (int, error) {
+	count, err := db.db.NewSelect().
+		Table("board_sessions").
+		Where("\"user\" = ?", id).
+		Count(ctx)
+	return int(count), err
 }

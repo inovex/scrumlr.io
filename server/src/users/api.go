@@ -34,6 +34,7 @@ type UserService interface {
 	SetKeyMigration(ctx context.Context, id uuid.UUID) (*User, error)
 
 	// SetInstanceRole sets the instance role of an existing user. Anonymous users cannot become admins.
+	// It does not keep the last admin; to remove the admin role use InstanceAdminService.RevokeInstanceAdmin.
 	SetInstanceRole(ctx context.Context, userID uuid.UUID, role InstanceRole) (*User, error)
 	// ListAdmins returns all non-anonymous users with the admin instance role.
 	ListAdmins(ctx context.Context) ([]*User, error)

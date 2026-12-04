@@ -52,23 +52,44 @@ func Command() *cli.Command {
 }
 
 func grant(ctx context.Context, cmd *cli.Command) error {
-	_, _, err := userAndService(ctx, cmd)
+	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	return errNotImplemented
+
+	user, granted, err := service.GrantInstanceAdmin(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("failed to make user %s an instance admin: %w", userID, err)
+	}
+
+	if !granted {
+		_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is already an instance admin\n", user.ID, user.Name)
+		return err
+	}
+
+	_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is now an instance admin\n", user.ID, user.Name)
+	return err
 }
 
+// revoke removes the admin role with the same rule as the admin area: the last admin is never removed.
 func revoke(ctx context.Context, cmd *cli.Command) error {
-	_, _, err := userAndService(ctx, cmd)
+	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	return errNotImplemented
-}
 
-// errNotImplemented marks behavior that is not implemented yet.
-var errNotImplemented = errors.New("not implemented")
+	user, err := service.RevokeInstanceAdmin(ctx, userID)
+	if errors.Is(err, users.ErrNotInstanceAdmin) {
+		_, err = fmt.Fprintf(cmd.Root().Writer, "user %s is not an instance admin, nothing changed\n", userID)
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("failed to remove the instance admin role of user %s: %w", userID, err)
+	}
+
+	_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is no longer an instance admin\n", user.ID, user.Name)
+	return err
+}
 
 func list(ctx context.Context, cmd *cli.Command) error {
 	service, err := newAdminService(ctx, cmd)

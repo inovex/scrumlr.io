@@ -4,12 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
+	"sync"
 	"testing"
 
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/uptrace/bun"
 	"scrumlr.io/server/common"
@@ -451,6 +454,136 @@ func (suite *DatabaseUserTestSuite) TestDatabaseSetKeyMigration() {
 	assert.Equal(t, suite.users["Santa"].AccountType, dbUser.AccountType)
 	assert.NotNil(t, dbUser.KeyMigration)
 	assert.Equal(t, suite.users["Santa"].Avatar, dbUser.Avatar)
+}
+
+// makeAdmins gives the named seed users the admin instance role.
+func (suite *DatabaseUserTestSuite) makeAdmins(database UserDatabase, names ...string) {
+	for _, name := range names {
+		_, err := database.SetInstanceRole(context.Background(), suite.users[name].ID, InstanceRoleAdmin)
+		require.NoError(suite.T(), err)
+	}
+}
+
+func (suite *DatabaseUserTestSuite) instanceRoleOf(database UserDatabase, name string) InstanceRole {
+	user, err := database.GetUser(context.Background(), suite.users[name].ID)
+	require.NoError(suite.T(), err)
+	return user.InstanceRole
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseRevokeInstanceAdminWhileAnotherAdminRemains() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+	suite.makeAdmins(database, "Stan", "Delete")
+
+	user, err := database.RevokeInstanceAdmin(context.Background(), suite.users["Stan"].ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, suite.users["Stan"].ID, user.ID)
+	assert.Equal(t, InstanceRoleUser, user.InstanceRole)
+	assert.Equal(t, InstanceRoleUser, suite.instanceRoleOf(database, "Stan"))
+	assert.Equal(t, InstanceRoleAdmin, suite.instanceRoleOf(database, "Delete"))
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseRevokeInstanceAdminKeepsTheLastAdmin() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+	suite.makeAdmins(database, "Stan")
+
+	_, err := database.RevokeInstanceAdmin(context.Background(), suite.users["Stan"].ID)
+
+	assert.ErrorIs(t, err, ErrLastInstanceAdmin)
+	assert.Equal(t, InstanceRoleAdmin, suite.instanceRoleOf(database, "Stan"))
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseRevokeInstanceAdminDoesNotCountAnonymousAdmins() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+	suite.makeAdmins(database, "Stan")
+	// a stale admin role on an anonymous account is no admin
+	_, err := suite.db.NewUpdate().Table("users").Set("instance_role = ?", InstanceRoleAdmin).
+		Where("id = ?", suite.users["Friend"].ID).Exec(context.Background())
+	require.NoError(t, err)
+
+	_, err = database.RevokeInstanceAdmin(context.Background(), suite.users["Stan"].ID)
+
+	assert.ErrorIs(t, err, ErrLastInstanceAdmin)
+	assert.Equal(t, InstanceRoleAdmin, suite.instanceRoleOf(database, "Stan"))
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseRevokeInstanceAdminOfNonAdminIsNoRows() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+	suite.makeAdmins(database, "Stan", "ExistingGoogleUser")
+
+	for name, id := range map[string]uuid.UUID{"user without admin role": suite.users["Delete"].ID, "unknown user": uuid.New()} {
+		t.Run(name, func(t *testing.T) {
+			_, err := database.RevokeInstanceAdmin(context.Background(), id)
+
+			assert.ErrorIs(t, err, sql.ErrNoRows)
+		})
+	}
+	assert.Equal(t, InstanceRoleAdmin, suite.instanceRoleOf(database, "Stan"))
+	assert.Equal(t, InstanceRoleAdmin, suite.instanceRoleOf(database, "ExistingGoogleUser"))
+	assert.Equal(t, InstanceRoleUser, suite.instanceRoleOf(database, "Delete"))
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseRevokeInstanceAdminConcurrentlyNeverRemovesTheLastAdmin() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+	suite.makeAdmins(database, "Stan", "Delete")
+
+	names := []string{"Stan", "Delete"}
+	errs := make([]error, len(names))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, name := range names {
+		wg.Go(func() {
+			<-start
+			_, errs[i] = database.RevokeInstanceAdmin(context.Background(), suite.users[name].ID)
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	succeeded, lastAdmin := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+		case errors.Is(err, ErrLastInstanceAdmin):
+			lastAdmin++
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	assert.Equal(t, 1, succeeded)
+	assert.Equal(t, 1, lastAdmin)
+
+	admins, err := database.GetUsersByInstanceRole(context.Background(), InstanceRoleAdmin)
+	require.NoError(t, err)
+	assert.Len(t, admins, 1)
+}
+
+func (suite *DatabaseUserTestSuite) TestDatabaseCountBoardSessions() {
+	t := suite.T()
+	database := NewUserDatabase(suite.db)
+
+	tests := map[string]struct {
+		id    uuid.UUID
+		count int
+	}{
+		"user with a session":  {id: suite.users["Stan"].ID, count: 1},
+		"user without session": {id: suite.users["Delete"].ID, count: 0},
+		"unknown user":         {id: uuid.New(), count: 0},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			count, err := database.CountBoardSessions(context.Background(), tt.id)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.count, count)
+		})
+	}
 }
 
 func (suite *DatabaseUserTestSuite) seedData(db *bun.DB) {

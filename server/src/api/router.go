@@ -74,6 +74,9 @@ type Server struct {
 	loginProviders LoginProviderResolver
 	// adminProviderRoutes serves /admin/providers, only reachable for instance admins
 	adminProviderRoutes chi.Router
+	// adminAdminsRoutes and adminUsersRoutes serve /admin/admins and /admin/users, only reachable for instance admins
+	adminAdminsRoutes chi.Router
+	adminUsersRoutes  chi.Router
 
 	checkOrigin bool
 
@@ -229,13 +232,17 @@ func WithAdminProviderRoutes(routes chi.Router) Option {
 }
 
 // WithAdminAdminsRoutes sets the router mounted at /admin/admins.
-func WithAdminAdminsRoutes(_ chi.Router) Option {
-	return func(*Server) {}
+func WithAdminAdminsRoutes(routes chi.Router) Option {
+	return func(s *Server) {
+		s.adminAdminsRoutes = routes
+	}
 }
 
 // WithAdminUsersRoutes sets the router mounted at /admin/users.
-func WithAdminUsersRoutes(_ chi.Router) Option {
-	return func(*Server) {}
+func WithAdminUsersRoutes(routes chi.Router) Option {
+	return func(s *Server) {
+		s.adminUsersRoutes = routes
+	}
 }
 
 func (s *Server) publicRoutes(r chi.Router) chi.Router {
@@ -291,6 +298,12 @@ func (s *Server) protectedRoutes(r chi.Router) {
 			r.Mount("/templates", s.adminTemplateRoutes)
 			if s.adminProviderRoutes != nil {
 				r.Mount("/providers", s.adminProviderRoutes)
+			}
+			if s.adminAdminsRoutes != nil {
+				r.Mount("/admins", s.adminAdminsRoutes)
+			}
+			if s.adminUsersRoutes != nil {
+				r.Mount("/users", s.adminUsersRoutes)
 			}
 		})
 		r.Route("/boards/{id}", func(r chi.Router) {

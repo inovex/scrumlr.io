@@ -150,6 +150,11 @@ func (init *ServiceInitializer) InitializeUserService(sessionService sessions.Se
 	return userService
 }
 
+// InitializeInstanceAdminService creates the service that manages the instance admins.
+func (init *ServiceInitializer) InitializeInstanceAdminService() users.InstanceAdminService {
+	return users.NewInstanceAdminService(users.NewUserDatabase(init.db))
+}
+
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {
 	notesDB := notes.NewNotesDatabase(init.db)
 	boardsDB := boards.NewBoardDatabase(init.db, init.clock)

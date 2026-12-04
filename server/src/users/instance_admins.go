@@ -2,11 +2,15 @@ package users
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"uuid"
 
+	"go.opentelemetry.io/otel/attribute"
 	"scrumlr.io/server/common"
+	"scrumlr.io/server/logger"
+	"scrumlr.io/server/otel"
 )
 
 var (
@@ -17,9 +21,6 @@ var (
 	// ErrNotInstanceAdmin is returned when the admin role should be removed from a user who is no instance admin.
 	ErrNotInstanceAdmin = errors.New("the user is not an instance admin")
 )
-
-// errNotImplemented marks behavior that is not implemented yet.
-var errNotImplemented = errors.New("not implemented")
 
 // InstanceAdminService manages the instance admins. It is used by the admin area and the admin command line.
 type InstanceAdminService interface {
@@ -66,14 +67,111 @@ type AdminUserPreview struct {
 	BoardCount int `json:"boardCount"`
 }
 
-func (service *Service) GetUserPreview(_ context.Context, _ uuid.UUID) (*AdminUserPreview, error) {
-	return nil, errNotImplemented
+// GetUserPreview returns name, account type, effective instance role and the number of boards of a user.
+func (service *Service) GetUserPreview(ctx context.Context, userID uuid.UUID) (*AdminUserPreview, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.get_user_preview")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("scrumlr.users.service.get_user_preview.id", userID.String()))
+
+	user, err := service.database.GetUser(ctx, userID)
+	if err != nil {
+		return nil, service.lookupError(span, log, userID, err)
+	}
+
+	boardCount, err := service.database.CountBoardSessions(ctx, userID)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to count board sessions"))
+		log.Errorw("unable to count board sessions", "user", userID, "err", err)
+		return nil, CreateUserError(Internal, "failed to count board sessions", err)
+	}
+
+	role := InstanceRoleUser
+	if isInstanceAdmin(user) {
+		role = InstanceRoleAdmin
+	}
+
+	return &AdminUserPreview{
+		ID:           user.ID,
+		Name:         user.Name,
+		AccountType:  user.AccountType,
+		InstanceRole: role,
+		BoardCount:   boardCount,
+	}, nil
 }
 
-func (service *Service) GrantInstanceAdmin(_ context.Context, _ uuid.UUID) (*User, bool, error) {
-	return nil, false, errNotImplemented
+// GrantInstanceAdmin makes an existing, non-anonymous user an instance admin. Granting the role to an admin changes nothing.
+func (service *Service) GrantInstanceAdmin(ctx context.Context, userID uuid.UUID) (*User, bool, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.grant_instance_admin")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("scrumlr.users.service.grant_instance_admin.id", userID.String()))
+
+	user, err := service.database.GetUser(ctx, userID)
+	if err != nil {
+		return nil, false, service.lookupError(span, log, userID, err)
+	}
+
+	if user.AccountType == common.Anonymous {
+		otel.RecordErrorSpan(span, ErrAnonymousInstanceAdmin, new("anonymous user cannot be instance admin"))
+		return nil, false, CreateUserError(BadRequest, ErrAnonymousInstanceAdmin.Error(), ErrAnonymousInstanceAdmin)
+	}
+
+	if isInstanceAdmin(user) {
+		return new(User).From(user), false, nil
+	}
+
+	updated, err := service.database.SetInstanceRole(ctx, userID, InstanceRoleAdmin)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			otel.RecordErrorSpan(span, err, new(userNotFoundMessage))
+			return nil, false, CreateUserError(NotFound, userNotFoundMessage, err)
+		}
+
+		otel.RecordErrorSpan(span, err, new("failed to grant instance admin"))
+		log.Errorw("unable to grant instance admin", "user", userID, "err", err)
+		return nil, false, CreateUserError(Internal, "failed to grant instance admin", err)
+	}
+
+	return new(User).From(updated), true, nil
 }
 
-func (service *Service) RevokeInstanceAdmin(_ context.Context, _ uuid.UUID) (*User, error) {
-	return nil, errNotImplemented
+// RevokeInstanceAdmin removes the admin role. The store checks atomically that another admin remains.
+func (service *Service) RevokeInstanceAdmin(ctx context.Context, userID uuid.UUID) (*User, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.revoke_instance_admin")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("scrumlr.users.service.revoke_instance_admin.id", userID.String()))
+
+	user, err := service.database.GetUser(ctx, userID)
+	if err != nil {
+		return nil, service.lookupError(span, log, userID, err)
+	}
+
+	if !isInstanceAdmin(user) {
+		otel.RecordErrorSpan(span, ErrNotInstanceAdmin, new("user is no instance admin"))
+		return nil, CreateUserError(BadRequest, ErrNotInstanceAdmin.Error(), ErrNotInstanceAdmin)
+	}
+
+	updated, err := service.database.RevokeInstanceAdmin(ctx, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrLastInstanceAdmin):
+			otel.RecordErrorSpan(span, err, new("last instance admin"))
+			return nil, CreateUserError(BadRequest, ErrLastInstanceAdmin.Error(), ErrLastInstanceAdmin)
+		case errors.Is(err, sql.ErrNoRows):
+			// the role was removed by another request in between
+			otel.RecordErrorSpan(span, err, new("user is no instance admin"))
+			return nil, CreateUserError(BadRequest, ErrNotInstanceAdmin.Error(), ErrNotInstanceAdmin)
+		default:
+			otel.RecordErrorSpan(span, err, new("failed to revoke instance admin"))
+			log.Errorw("unable to revoke instance admin", "user", userID, "err", err)
+			return nil, CreateUserError(Internal, "failed to revoke instance admin", err)
+		}
+	}
+
+	return new(User).From(updated), nil
 }
