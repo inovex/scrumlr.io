@@ -160,6 +160,29 @@ describe("Board defaults section", () => {
       expect(defaultRadio("BY_PASSPHRASE")).not.toBeChecked();
     });
 
+    it("names the table after the card and heads each row with its policy", async () => {
+      renderBoardDefaults();
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      const table = within(policiesForm()).getByRole("table", {name: /access policies/i});
+      for (const policy of ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"] as AccessPolicy[]) {
+        expect(within(table).getByRole("rowheader", {name: new RegExp(`^${POLICY_LABELS[policy]}`)})).toBeInTheDocument();
+      }
+    });
+
+    it("offers to discard only while there are changes", async () => {
+      renderBoardDefaults();
+
+      await screen.findByRole("heading", {level: 1, name: "Board defaults"});
+      expect(within(policiesForm()).queryByRole("button", {name: /^discard changes$/i})).not.toBeInTheDocument();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+      expect(discardButton()).toBeInTheDocument();
+
+      await userEvent.click(allowedControl("BY_INVITE"));
+      expect(within(policiesForm()).queryByRole("button", {name: /^discard changes$/i})).not.toBeInTheDocument();
+    });
+
     it("offers no save while nothing was changed", async () => {
       renderBoardDefaults();
 
@@ -383,6 +406,30 @@ describe("Board defaults section", () => {
 
       expect(await screen.findByRole("heading", {level: 1, name: "Templates"})).toBeInTheDocument();
       expect(API.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it("lets a link be opened elsewhere with a modifier key without asking", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      const user = userEvent.setup();
+      await user.keyboard("{Control>}");
+      await user.click(templatesLink());
+      await user.keyboard("{/Control}");
+
+      expect(screen.queryByRole("dialog", {name: LEAVE_DIALOG})).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
+      expect(defaultRadio("BY_INVITE")).toBeChecked();
+    });
+
+    it("asks before leaving via the breadcrumb", async () => {
+      renderBoardDefaults();
+
+      await userEvent.click(defaultRadio("BY_INVITE"));
+      await userEvent.click(within(screen.getByRole("navigation", {name: "Breadcrumb"})).getByRole("link", {name: "Administration"}));
+
+      expect(await screen.findByRole("dialog", {name: LEAVE_DIALOG})).toBeInTheDocument();
+      expect(screen.getByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
     });
 
     it("asks the browser to confirm closing the page only while there are unsaved changes", async () => {

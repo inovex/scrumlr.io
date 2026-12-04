@@ -238,6 +238,10 @@ describe("Templates section of the administration", () => {
       expect(await screen.findByText(/couldn.t delete the template/i)).toBeInTheDocument();
       expect(screen.getByText("Team Retro")).toBeInTheDocument();
       expect(liveRegion()).toHaveTextContent(/couldn.t delete the template/i);
+      // the error is also shown visibly on the page, not only announced
+      const visibleMessage = screen.getByText("Couldn't delete “Team Retro”. Please try again.");
+      expect(liveRegion()).not.toContainElement(visibleMessage);
+      expect(visibleMessage).toBeVisible();
       expect(Toast.error).not.toHaveBeenCalled();
     });
   });
