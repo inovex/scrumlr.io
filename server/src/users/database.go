@@ -241,9 +241,34 @@ func (db *DB) DeleteUser(ctx context.Context, id uuid.UUID) error {
 }
 
 func (db *DB) SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error) {
-	panic("not implemented")
+	var user DatabaseUser
+	res, err := db.db.NewUpdate().
+		Table("users").
+		Set("instance_role = ?", role).
+		Where("id = ?", id).
+		Returning("*").
+		Exec(ctx, &user)
+	if err != nil {
+		return DatabaseUser{}, err
+	}
+
+	if rows, err := res.RowsAffected(); err == nil && rows == 0 {
+		return DatabaseUser{}, sql.ErrNoRows
+	}
+
+	return user, nil
 }
 
 func (db *DB) GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error) {
-	panic("not implemented")
+	var users []DatabaseUser
+	err := db.db.NewSelect().
+		Model((*DatabaseUser)(nil)).
+		Where("instance_role = ?", role).
+		Order("created_at ASC").
+		Scan(ctx, &users)
+	if err != nil {
+		return nil, err
+	}
+
+	return users, nil
 }
