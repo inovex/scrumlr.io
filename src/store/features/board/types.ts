@@ -64,7 +64,8 @@ export type BoardActionType = {
 };
 export type BoardWithServerTimeOffset = {board: Board; serverTimeOffset: number};
 export type EditBoardRequest = Partial<Omit<Board, "id">> & {passphrase?: string};
-export type BoardStatus = "unknown" | "pending" | "ready" | "rejected" | "accepted" | "passphrase_required" | "incorrect_passphrase" | "too_many_join_requests" | "banned";
+export type BoardStatus =
+  "unknown" | "pending" | "ready" | "rejected" | "accepted" | "passphrase_required" | "incorrect_passphrase" | "too_many_join_requests" | "banned" | "anonymous_join_disabled";
 
 export interface BoardState {
   status: BoardStatus;

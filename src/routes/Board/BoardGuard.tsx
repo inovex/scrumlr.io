@@ -54,7 +54,7 @@ export const BoardGuard = ({printViewEnabled}: BoardGuardProps) => {
     );
   }
 
-  if (boardStatus === "rejected" || boardStatus === "too_many_join_requests" || boardStatus === "banned") {
+  if (boardStatus === "rejected" || boardStatus === "too_many_join_requests" || boardStatus === "banned" || boardStatus === "anonymous_join_disabled") {
     return <RejectionPage status={boardStatus} />;
   }
 

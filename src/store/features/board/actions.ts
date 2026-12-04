@@ -12,3 +12,4 @@ export const passphraseChallengeRequired = createAction("board/passphraseChallen
 export const incorrectPassphrase = createAction("board/incorrectPassphrase");
 export const tooManyJoinRequests = createAction("board/tooManyJoinRequests");
 export const bannedFromBoard = createAction("board/bannedFromBoard");
+export const anonymousJoinDisabled = createAction("board/anonymousJoinDisabled");
