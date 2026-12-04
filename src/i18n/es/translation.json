@@ -938,7 +938,7 @@
       "delete": "Eliminar {{name}}",
       "confirmDelete": "¿Eliminar esta plantilla para todos?",
       "translatedAutomatically": "Se traduce automáticamente",
-      "notTranslatedAfterEditing": "Después de editarlo, el texto ya no se traduce.",
+      "notTranslatedAfterEditing": "Después de guardar, ningún texto de esta plantilla (nombre, descripción y columnas) se traduce.",
       "createTitle": "Nueva plantilla",
       "editTitle": "Editar plantilla",
       "notFound": "Esta plantilla no existe (o ya no existe).",

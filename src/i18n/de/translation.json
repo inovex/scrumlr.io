@@ -943,7 +943,7 @@
       "delete": "{{name}} löschen",
       "confirmDelete": "Diese Vorlage für alle löschen?",
       "translatedAutomatically": "Wird automatisch übersetzt",
-      "notTranslatedAfterEditing": "Nach dem Bearbeiten ist der Text nicht mehr übersetzt.",
+      "notTranslatedAfterEditing": "Nach dem Speichern sind alle Texte dieser Vorlage (Name, Beschreibung und Spalten) nicht mehr übersetzt.",
       "createTitle": "Neue Vorlage",
       "editTitle": "Vorlage bearbeiten",
       "notFound": "Diese Vorlage gibt es nicht (mehr).",

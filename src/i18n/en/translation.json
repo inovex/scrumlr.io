@@ -939,7 +939,7 @@
       "delete": "Delete {{name}}",
       "confirmDelete": "Delete this template for everyone?",
       "translatedAutomatically": "Translated automatically",
-      "notTranslatedAfterEditing": "After editing, the text is no longer translated.",
+      "notTranslatedAfterEditing": "After saving, all texts of this template (name, description and columns) are no longer translated.",
       "createTitle": "New template",
       "editTitle": "Edit template",
       "notFound": "This template does not exist (anymore).",

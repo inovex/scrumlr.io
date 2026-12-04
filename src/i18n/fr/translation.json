@@ -943,7 +943,7 @@
       "delete": "Supprimer {{name}}",
       "confirmDelete": "Supprimer ce modèle pour tout le monde ?",
       "translatedAutomatically": "Traduit automatiquement",
-      "notTranslatedAfterEditing": "Après modification, le texte n'est plus traduit.",
+      "notTranslatedAfterEditing": "Après l'enregistrement, tous les textes de ce modèle (nom, description et colonnes) ne sont plus traduits.",
       "createTitle": "Nouveau modèle",
       "editTitle": "Modifier le modèle",
       "notFound": "Ce modèle n'existe pas (ou plus).",
