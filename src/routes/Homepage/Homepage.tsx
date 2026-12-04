@@ -1,32 +1,36 @@
-import {ScrumlrLogo} from "components/ScrumlrLogo";
+import { ScrumlrLogo } from "components/ScrumlrLogo";
 import "./Homepage.scss";
-import {Trans, useTranslation, withTranslation} from "react-i18next";
+import { Trans, useTranslation, withTranslation } from "react-i18next";
 import German from "assets/flags/DE.svg?react";
 import English from "assets/flags/US.svg?react";
 import French from "assets/flags/FR.svg?react";
 import Spanish from "assets/flags/ES.svg?react";
-import {ArrowRightIcon, LogoutIcon} from "components/Icon";
-import {Link, useNavigate} from "react-router";
-import {AppInfo} from "components/AppInfo";
-import {HeroIllustration} from "components/HeroIllustration";
-import {useAppDispatch, useAppSelector} from "store";
-import {Toast} from "utils/Toast";
-import {useEffect} from "react";
-import {setLanguage, signOut} from "store/features";
-import {InovexAnchor} from "./InovexAnchor";
-import {SHOW_LEGAL_DOCUMENTS} from "../../config";
-import {Button} from "components/Button";
+import { ArrowRightIcon, LogoutIcon } from "components/Icon";
+import { Link, useNavigate } from "react-router";
+import { AppInfo } from "components/AppInfo";
+import { HeroIllustration } from "components/HeroIllustration";
+import { useAppDispatch, useAppSelector } from "store";
+import { Toast } from "utils/Toast";
+import { useEffect, useState } from "react";
+import { setLanguage, signOut } from "store/features";
+import { InovexAnchor } from "./InovexAnchor";
+import { SHOW_LEGAL_DOCUMENTS } from "../../config";
+import { Button } from "components/Button";
+import { Dropdown } from "components/Dropdown/Dropdown";
 
 export const Homepage = withTranslation()(() => {
-  const {i18n} = useTranslation();
+  const { i18n } = useTranslation();
   const navigate = useNavigate();
-  const {user} = useAppSelector((state) => state.auth);
+  const { user } = useAppSelector((state) => state.auth);
+  const currentLanguage = useAppSelector((state) => state.view.language);
   const dispatch = useAppDispatch();
+  const [isLanguageDropdownOpen, setLanguageDropdownOpen] = useState(false);
 
   const currentYear = new Date().getFullYear();
 
-  const changeLanguage = (language: string) => () => {
+  const changeLanguage = (language: string) => {
     dispatch(setLanguage(language));
+    setLanguageDropdownOpen(false);
   };
 
   const onLogout = () => {
@@ -59,24 +63,18 @@ export const Homepage = withTranslation()(() => {
 
           <ul className="homepage__settings">
             <li>
-              <button className="homepage__language" onClick={changeLanguage("de")} aria-label={i18n.t("Language.german")}>
-                <German className={"homepage__language-icon"} aria-hidden></German>
-              </button>
-            </li>
-            <li>
-              <button className="homepage__language" onClick={changeLanguage("en")} aria-label={i18n.t("Language.english")}>
-                <English className={"homepage__language-icon"} aria-hidden />
-              </button>
-            </li>
-            <li>
-              <button className="homepage__language" onClick={changeLanguage("fr")} aria-label={i18n.t("Language.french")}>
-                <French className={"homepage__language-icon"} aria-hidden />
-              </button>
-            </li>
-            <li>
-              <button className="homepage__language" onClick={changeLanguage("es")} aria-label={i18n.t("Language.spanish")}>
-                <Spanish className={"homepage__language-icon"} aria-hidden />
-              </button>
+              <Dropdown
+                open={isLanguageDropdownOpen}
+                options={[
+                  { key: "de", label: i18n.t("Language.german"), icon: <German className="homepage__language-icon" aria-hidden /> },
+                  { key: "en", label: i18n.t("Language.english"), icon: <English className="homepage__language-icon" aria-hidden /> },
+                  { key: "fr", label: i18n.t("Language.french"), icon: <French className="homepage__language-icon" aria-hidden /> },
+                  { key: "es", label: i18n.t("Language.spanish"), icon: <Spanish className="homepage__language-icon" aria-hidden /> },
+                ]}
+                activeKey={currentLanguage ?? "en"}
+                onToggleMenu={() => setLanguageDropdownOpen((open) => !open)}
+                onSelect={changeLanguage}
+              />
             </li>
 
             {!!user && (
@@ -96,7 +94,7 @@ export const Homepage = withTranslation()(() => {
               <h1 className="homepage__hero-title">
                 <Trans
                   i18nKey="Homepage.teaserTitle"
-                  components={{team: <span className="homepage__hero-title-team" />, retrospective: <span className="homepage__hero-title-retrospective" />}}
+                  components={{ team: <span className="homepage__hero-title-team" />, retrospective: <span className="homepage__hero-title-retrospective" /> }}
                 />
               </h1>
               <p className="homepage__hero-text">
@@ -123,7 +121,7 @@ export const Homepage = withTranslation()(() => {
               components={{
                 inovex: <InovexAnchor />,
               }}
-              values={{currentYear}}
+              values={{ currentYear }}
             />
           </span>
         </div>

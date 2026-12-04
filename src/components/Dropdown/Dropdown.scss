@@ -32,6 +32,11 @@
 
   overflow: hidden;
 
+  &:focus-visible {
+    outline: 2px solid styles.$blue--500;
+    outline-offset: -2px;
+  }
+
   // first item (active) always has top border radius,
   // but only bottom if the menu isn't expanded.
   &--active {
@@ -102,6 +107,8 @@
 
 .dropdown {
   &--open {
+    z-index: 1;
+
     .dropdown__options-container {
       // clip top of box shadow, since it's absolute and below a different element
       box-shadow: 0 3px 12px rgba(styles.$navy--700, 0.12);
@@ -113,6 +120,10 @@
 
       &:hover {
         color: styles.$navy--500;
+        background-color: styles.$gray--200;
+      }
+
+      &:focus-visible {
         background-color: styles.$gray--200;
       }
     }
@@ -150,6 +161,10 @@
 
         &:hover {
           color: styles.$navy--500;
+          background-color: styles.$gray--800;
+        }
+
+        &:focus-visible {
           background-color: styles.$gray--800;
         }
       }
