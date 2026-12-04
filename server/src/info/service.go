@@ -6,7 +6,6 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 	"scrumlr.io/server/auth"
-	"scrumlr.io/server/common"
 	"scrumlr.io/server/feedback"
 	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
@@ -36,14 +35,27 @@ func (service *Service) Get(ctx context.Context) *Info {
 	_, span := tracer.Start(ctx, "scrumlr.info.service.get")
 	defer span.End()
 
-	// not implemented yet: values of the instance settings and the login providers
-	info := new(Info)
+	settings := service.settings.Current(ctx)
 
-	info.AuthProvider = make([]common.AccountType, 0, 6)
-	for _, provider := range []common.AccountType{common.Google, common.GitHub, common.Microsoft, common.AzureAd, common.Apple, common.TypeOIDC} {
-		if service.authService.Exists(provider) {
-			info.AuthProvider = append(info.AuthProvider, provider)
-		}
+	info := new(Info)
+	info.AnonymousLoginDisabled = !settings.AnonymousLoginEnabled
+	info.AllowAnonymousCustomTemplates = settings.AnonymousCustomTemplatesEnabled
+	info.AllowAnonymousBoardCreation = settings.AnonymousBoardCreationEnabled
+	info.AllowAnonymousHistory = settings.AnonymousHistoryEnabled
+	info.AllowAnonymousJoin = settings.AnonymousJoinEnabled
+	info.BoardDefaults = BoardDefaults{
+		AccessPolicy:          settings.BoardDefaultAccessPolicy,
+		ShowAuthors:           settings.BoardDefaultShowAuthors,
+		ShowNotesOfOtherUsers: settings.BoardDefaultShowNotesOfOtherUsers,
+		ShowNoteReactions:     settings.BoardDefaultShowNoteReactions,
+		AllowStacking:         settings.BoardDefaultAllowStacking,
+	}
+	info.AllowedAccessPolicies = append(make([]string, 0, len(settings.AllowedAccessPolicies)), settings.AllowedAccessPolicies...)
+
+	info.AuthProvider = ConfiguredProviders(service.authService)
+	info.LoginProviders = make([]LoginProvider, 0, len(info.AuthProvider))
+	for _, provider := range info.AuthProvider {
+		info.LoginProviders = append(info.LoginProviders, LoginProvider{ID: ProviderID(provider), Type: provider})
 	}
 
 	info.FeedbackEnabled = service.feedbackService.Enabled()
