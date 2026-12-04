@@ -12,6 +12,7 @@ type ButtonProps = {
   children?: ReactNode;
   testId?: string;
   id?: string;
+  ariaLabel?: string;
 
   variant?: ButtonVariant;
   color?: Color;
@@ -55,7 +56,7 @@ export const Button = (props: ButtonProps) => {
       title={props.title}
       data-cy={props.testId}
       data-testid={props.testId}
-      aria-label={accessibleName}
+      aria-label={props.ariaLabel ?? accessibleName}
     >
       {iconLeft && props.icon}
       {!isIconOnly && props.children}
