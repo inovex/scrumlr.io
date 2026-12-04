@@ -229,6 +229,29 @@ func (suite *DatabaseColumnTemplateTestSuite) Test_Database_Delete() {
 	assert.Nil(t, err)
 }
 
+func (suite *DatabaseColumnTemplateTestSuite) Test_Database_UpdateAndDelete_ColumnOfAnotherTemplate_ChangesNothing() {
+	t := suite.T()
+	database := NewColumnTemplateDatabase(suite.db)
+	ownBoard := suite.boardTemplates["Write"].id
+	foreign := suite.columnTemplates["Read1"]
+	foreignSibling := suite.columnTemplates["Read2"]
+
+	_, err := database.Update(context.Background(), DatabaseColumnTemplateUpdate{ID: foreign.ID, BoardTemplate: ownBoard, Name: "Hijacked", Color: common.ColorGoalGreen, Index: 0})
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	err = database.Delete(context.Background(), ownBoard, foreign.ID)
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+
+	stored, err := database.Get(context.Background(), foreign.BoardTemplate, foreign.ID)
+	assert.Nil(t, err)
+	assert.Equal(t, foreign.BoardTemplate, stored.BoardTemplate)
+	assert.Equal(t, foreign.Name, stored.Name)
+	assert.Equal(t, foreign.Index, stored.Index)
+	sibling, err := database.Get(context.Background(), foreignSibling.BoardTemplate, foreignSibling.ID)
+	assert.Nil(t, err)
+	assert.Equal(t, foreignSibling.Index, sibling.Index)
+}
+
 func (suite *DatabaseColumnTemplateTestSuite) Test_Database_Get() {
 	t := suite.T()
 	database := NewColumnTemplateDatabase(suite.db)

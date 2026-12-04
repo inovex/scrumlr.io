@@ -244,3 +244,65 @@ func TestColumnRoutes_OwnerCanReadAndChangeColumnsOfOwnTemplate(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, response.Code)
 	})
 }
+
+func TestColumnRoutes_ColumnOfAnotherTemplateCannotBeChangedThroughOwnTemplate(t *testing.T) {
+	user := uuid.New()
+	ownBoard := uuid.New()
+	foreignColumn := uuid.New()
+	path := "/templates/" + ownBoard.String() + "/columns/" + foreignColumn.String()
+
+	t.Run("update", func(t *testing.T) {
+		// the database only changes a column within the board template given in the call
+		db := NewMockColumnTemplateDatabase(t)
+		expectTemplateOwnedBy(db, ownBoard, user)
+		db.EXPECT().Update(mock.Anything, mock.MatchedBy(func(u DatabaseColumnTemplateUpdate) bool {
+			return u.ID == foreignColumn && u.BoardTemplate == ownBoard
+		})).Return(DatabaseColumnTemplate{}, sql.ErrNoRows)
+
+		response := httptest.NewRecorder()
+		body := bytes.NewBufferString(`{"name":"Hijacked","description":"","color":"goal-green","visible":true,"index":0}`)
+		newColumnRoutesForUser(db, user).ServeHTTP(response, httptest.NewRequest(http.MethodPut, path, body))
+
+		assert.Equal(t, http.StatusNotFound, response.Code)
+		assert.NotContains(t, response.Body.String(), "Hijacked")
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		db := NewMockColumnTemplateDatabase(t)
+		expectTemplateOwnedBy(db, ownBoard, user)
+		db.EXPECT().Delete(mock.Anything, ownBoard, foreignColumn).Return(sql.ErrNoRows)
+
+		response := httptest.NewRecorder()
+		newColumnRoutesForUser(db, user).ServeHTTP(response, httptest.NewRequest(http.MethodDelete, path, nil))
+
+		assert.Equal(t, http.StatusNotFound, response.Code)
+	})
+}
+
+func TestColumnTemplateService_ColumnNotInTemplate_IsNotFound(t *testing.T) {
+	board := uuid.New()
+	column := uuid.New()
+
+	t.Run("update", func(t *testing.T) {
+		db := NewMockColumnTemplateDatabase(t)
+		expectTemplateOwnedBy(db, board, templateOwner)
+		db.EXPECT().Update(mock.Anything, mock.MatchedBy(func(u DatabaseColumnTemplateUpdate) bool {
+			return u.ID == column && u.BoardTemplate == board
+		})).Return(DatabaseColumnTemplate{}, sql.ErrNoRows)
+
+		updated, err := NewColumnTemplateService(db).Update(context.Background(), ColumnTemplateUpdateRequest{ID: column, BoardTemplate: board, User: templateOwner, Name: "Column", Color: common.ColorGoalGreen})
+
+		assert.Nil(t, updated)
+		assert.Equal(t, common.NotFoundError, MapColumnTemplateError(err))
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		db := NewMockColumnTemplateDatabase(t)
+		expectTemplateOwnedBy(db, board, templateOwner)
+		db.EXPECT().Delete(mock.Anything, board, column).Return(sql.ErrNoRows)
+
+		err := NewColumnTemplateService(db).Delete(context.Background(), board, column, templateOwner)
+
+		assert.Equal(t, common.NotFoundError, MapColumnTemplateError(err))
+	})
+}

@@ -187,6 +187,9 @@ func (service *Service) Update(ctx context.Context, body ColumnTemplateUpdateReq
 	)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to update column templates"))
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, CreateColumnTemplateError(NotFound, "no column template found", err)
+		}
 		log.Errorw("unable to update column template", "board", body.BoardTemplate, "column", body.ID, "err", err)
 		return nil, CreateColumnTemplateError(Internal, "failed to update column templates", err)
 	}
@@ -212,6 +215,9 @@ func (service *Service) Delete(ctx context.Context, board, column, user uuid.UUI
 	err := service.database.Delete(ctx, board, column)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete column templates"))
+		if errors.Is(err, sql.ErrNoRows) {
+			return CreateColumnTemplateError(NotFound, "no column template found", err)
+		}
 		log.Errorw("unable to delete column template", "board", board, "column", column, "err", err)
 		return CreateColumnTemplateError(Internal, "failed to delete column templates", err)
 	}
