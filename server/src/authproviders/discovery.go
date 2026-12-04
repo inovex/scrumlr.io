@@ -2,6 +2,14 @@ package authproviders
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -36,7 +44,113 @@ func NewDiscoverer() *Discoverer {
 	return &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: DefaultDiscoveryMaxBytes}
 }
 
+// oidcDocument is the discovery document including the optional endpoints the login needs.
+type oidcDocument struct {
+	Discovery
+	UserInfoEndpoint   string `json:"userinfo_endpoint"`
+	EndSessionEndpoint string `json:"end_session_endpoint"`
+}
+
 // Discover fetches and validates the discovery document at the url.
 func (d *Discoverer) Discover(ctx context.Context, discoveryURL string) (Discovery, error) {
-	panic("not implemented")
+	document, err := d.fetch(ctx, discoveryURL)
+	if err != nil {
+		return Discovery{}, err
+	}
+	return document.Discovery, nil
+}
+
+func (d *Discoverer) fetch(ctx context.Context, discoveryURL string) (oidcDocument, error) {
+	target, err := validateDiscoveryURL(discoveryURL)
+	if err != nil {
+		return oidcDocument{}, err
+	}
+
+	timeout := d.Timeout
+	if timeout <= 0 {
+		timeout = DefaultDiscoveryTimeout
+	}
+	maxBytes := d.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultDiscoveryMaxBytes
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+	if err != nil {
+		return oidcDocument{}, fmt.Errorf("invalid discovery url: %w", err)
+	}
+	request.Header.Set("Accept", "application/json")
+
+	client := &http.Client{
+		Timeout: timeout,
+		// a redirect could lead to an internal address, it is reported as a non-success status instead
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return oidcDocument{}, fmt.Errorf("discovery request failed: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return oidcDocument{}, fmt.Errorf("discovery returned status %d", response.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	if err != nil {
+		return oidcDocument{}, fmt.Errorf("unable to read the discovery document: %w", err)
+	}
+	if int64(len(body)) > maxBytes {
+		return oidcDocument{}, fmt.Errorf("the discovery document is larger than %d bytes", maxBytes)
+	}
+
+	var document oidcDocument
+	if err := json.Unmarshal(body, &document); err != nil {
+		return oidcDocument{}, errors.New("the discovery document is no valid JSON")
+	}
+
+	var missing []string
+	if strings.TrimSpace(document.Issuer) == "" {
+		missing = append(missing, "issuer")
+	}
+	if strings.TrimSpace(document.AuthorizationEndpoint) == "" {
+		missing = append(missing, "authorization_endpoint")
+	}
+	if strings.TrimSpace(document.TokenEndpoint) == "" {
+		missing = append(missing, "token_endpoint")
+	}
+	if len(missing) > 0 {
+		return oidcDocument{}, fmt.Errorf("the discovery document lacks %s", strings.Join(missing, ", "))
+	}
+	return document, nil
+}
+
+// validateDiscoveryURL allows absolute https urls and plain http urls to loopback hosts.
+func validateDiscoveryURL(discoveryURL string) (*url.URL, error) {
+	target, err := url.Parse(strings.TrimSpace(discoveryURL))
+	if err != nil || target.Host == "" || target.Hostname() == "" {
+		return nil, errors.New("the discovery url must be an absolute https url")
+	}
+	switch strings.ToLower(target.Scheme) {
+	case "https":
+		return target, nil
+	case "http":
+		if isLoopbackHost(target.Hostname()) {
+			return target, nil
+		}
+		return nil, errors.New("the discovery url must use https")
+	default:
+		return nil, errors.New("the discovery url must be an absolute https url")
+	}
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
