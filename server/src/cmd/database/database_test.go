@@ -11,7 +11,7 @@ import (
 	"scrumlr.io/server/initialize"
 )
 
-const currentVersion uint = 29
+const currentVersion uint = 32
 
 func TestGetVersion(t *testing.T) {
 	ctx := t.Context()
