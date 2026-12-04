@@ -84,6 +84,11 @@ func (init *ServiceInitializer) InitializeBoardTemplateService(columnTemplateSer
 	return boardTemplateService
 }
 
+// InitializeInstanceTemplateService creates the service for the templates an instance admin recommends to all users.
+func (init *ServiceInitializer) InitializeInstanceTemplateService() boardtemplates.InstanceTemplateService {
+	return boardtemplates.NewInstanceTemplateService(boardtemplates.NewBoardTemplateDatabase(init.db))
+}
+
 func (init *ServiceInitializer) InitializeColumnTemplateService() columntemplates.ColumnTemplateService {
 	columnTemplateDb := columntemplates.NewColumnTemplateDatabase(init.db)
 	columntemplateService := columntemplates.NewColumnTemplateService(columnTemplateDb)

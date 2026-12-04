@@ -142,6 +142,14 @@ func TestInitializeBoardTemplateService(t *testing.T) {
 	assert.NotNil(t, boardTemplateService)
 }
 
+func TestInitializeInstanceTemplateService(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	instanceTemplateService := initializer.InitializeInstanceTemplateService()
+
+	assert.NotNil(t, instanceTemplateService)
+}
+
 func TestInitializeColumnTemplateService(t *testing.T) {
 	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
 
