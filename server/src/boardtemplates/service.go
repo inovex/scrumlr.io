@@ -79,8 +79,26 @@ func (service *Service) Create(ctx context.Context, body CreateBoardTemplateRequ
 	return new(BoardTemplate).From(b), nil
 }
 
-func (service *Service) Get(ctx context.Context, id uuid.UUID, _ uuid.UUID) (*BoardTemplate, error) {
-	log := logger.FromContext(ctx)
+// getOwned returns the board template if it was created by the user. Templates of other users and
+// instance templates (no creator) are reported as not found, so their existence is not revealed.
+func (service *Service) getOwned(ctx context.Context, id, user uuid.UUID) (DatabaseBoardTemplate, error) {
+	boardTemplate, err := service.database.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return DatabaseBoardTemplate{}, CreateBoardTemplateError(NotFound, "no board template found", err)
+		}
+		logger.FromContext(ctx).Errorw("unable to get board template", "board", id, "err", err)
+		return DatabaseBoardTemplate{}, CreateBoardTemplateError(Internal, "failed to get board template", err)
+	}
+
+	if boardTemplate.Creator == nil || *boardTemplate.Creator != user {
+		return DatabaseBoardTemplate{}, CreateBoardTemplateError(NotFound, "no board template found", sql.ErrNoRows)
+	}
+
+	return boardTemplate, nil
+}
+
+func (service *Service) Get(ctx context.Context, id, user uuid.UUID) (*BoardTemplate, error) {
 	ctx, span := tracer.Start(ctx, "scrumlr.board_templates.service.get")
 	defer span.End()
 
@@ -88,19 +106,13 @@ func (service *Service) Get(ctx context.Context, id uuid.UUID, _ uuid.UUID) (*Bo
 		attribute.String("scrumlr.board_templates.service.get.board", id.String()),
 	)
 
-	boardTemplate, err := service.database.Get(ctx, id)
+	boardTemplate, err := service.getOwned(ctx, id, user)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			otel.RecordErrorSpan(span, err, new("no board template found"))
-			return nil, CreateBoardTemplateError(NotFound, "no board template found", err)
-		}
-
 		otel.RecordErrorSpan(span, err, new("failed to get board template"))
-		log.Errorw("unable to get board template", "board", id, "err", err)
-		return nil, CreateBoardTemplateError(Internal, "failed to get board template", err)
+		return nil, err
 	}
 
-	return new(BoardTemplate).From(boardTemplate), err
+	return new(BoardTemplate).From(boardTemplate), nil
 }
 
 func (service *Service) GetAll(ctx context.Context, user uuid.UUID) ([]*BoardTemplateFull, error) {
@@ -132,6 +144,15 @@ func (service *Service) Update(ctx context.Context, body BoardTemplateUpdateRequ
 	ctx, span := tracer.Start(ctx, "scrumlr.board_templates.service.update")
 	defer span.End()
 
+	span.SetAttributes(
+		attribute.String("scrumlr.board_templates.service.update.board", body.ID.String()),
+	)
+
+	if _, err := service.getOwned(ctx, body.ID, body.User); err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to get board template"))
+		return nil, err
+	}
+
 	// parse req update to db update
 	updateBoard := DatabaseBoardTemplateUpdate{
 		ID:          body.ID,
@@ -140,10 +161,6 @@ func (service *Service) Update(ctx context.Context, body BoardTemplateUpdateRequ
 		Favourite:   body.Favourite,
 		ModifiedAt:  service.clock.Now(),
 	}
-
-	span.SetAttributes(
-		attribute.String("scrumlr.board_templates.service.update.board", body.ID.String()),
-	)
 
 	updatedTemplate, err := service.database.Update(ctx, updateBoard)
 	if err != nil {
@@ -155,7 +172,7 @@ func (service *Service) Update(ctx context.Context, body BoardTemplateUpdateRequ
 	return new(BoardTemplate).From(updatedTemplate), err
 }
 
-func (service *Service) Delete(ctx context.Context, templateId uuid.UUID, _ uuid.UUID) error {
+func (service *Service) Delete(ctx context.Context, templateId, user uuid.UUID) error {
 	log := logger.FromContext(ctx)
 	ctx, span := tracer.Start(ctx, "scrumlr.board_templates.service.delete")
 	defer span.End()
@@ -163,6 +180,11 @@ func (service *Service) Delete(ctx context.Context, templateId uuid.UUID, _ uuid
 	span.SetAttributes(
 		attribute.String("scrumlr.board_templates.service.delete.board", templateId.String()),
 	)
+
+	if _, err := service.getOwned(ctx, templateId, user); err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to get board template"))
+		return err
+	}
 
 	err := service.database.Delete(ctx, templateId)
 	if err != nil {

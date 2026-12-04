@@ -58,6 +58,8 @@ func MapBoardTemplateError(err error) error {
 		switch boardErr.Category {
 		case NotFound:
 			return common.NotFoundError
+		case BadRequest:
+			return common.BadRequestError(errors.New(boardErr.Message))
 		}
 	}
 

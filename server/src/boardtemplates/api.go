@@ -94,7 +94,9 @@ func (api *API) GetBoardTemplate(w http.ResponseWriter, r *http.Request) {
 	log := logger.FromContext(ctx)
 
 	templateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
-	template, err := api.service.Get(ctx, templateId, uuid.Nil())
+	user := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+
+	template, err := api.service.Get(ctx, templateId, user)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to get board template"))
 		log.Errorw("unable to get board template", err)
@@ -167,6 +169,7 @@ func (api *API) UpdateBoardTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.ID = templateId
+	body.User = ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
 	updatedTemplate, err := api.service.Update(ctx, body)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to update board template"))
@@ -190,6 +193,7 @@ func (api *API) UpdateBoardTemplate(w http.ResponseWriter, r *http.Request) {
 //	@Produce		json
 //	@Success		204
 //	@Failure		400	{object}	common.APIError
+//	@Failure		404	{object}	common.APIError
 //	@Failure		429
 //	@Failure		500
 //	@Router			/templates/{id} [delete]
@@ -200,11 +204,13 @@ func (api *API) DeleteBoardTemplate(w http.ResponseWriter, r *http.Request) {
 
 	templateId := ctx.Value(identifiers.BoardTemplateIdentifier).(uuid.UUID)
 
-	err := api.service.Delete(ctx, templateId, uuid.Nil())
+	user := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+
+	err := api.service.Delete(ctx, templateId, user)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to delete board template"))
 		log.Errorw("Unable to delete board template", "err", err)
-		http.Error(w, "failed to delete board template", http.StatusInternalServerError)
+		common.Throw(w, r, MapBoardTemplateError(err))
 		return
 	}
 
