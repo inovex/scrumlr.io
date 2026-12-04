@@ -71,7 +71,7 @@ func (manager *sessionRequestConnectionManager) Register(ctx context.Context, co
 	subscription.cancel[userId] = cancel
 	subscription.mux.Unlock()
 
-	go manager.listen(subCtx, subscription, userId)
+	go manager.listen(subCtx, channel, connection)
 
 	return nil
 }
@@ -106,18 +106,20 @@ func (manager *sessionRequestConnectionManager) Unregister(ctx context.Context, 
 	subscription.mux.Unlock()
 }
 
-func (manager *sessionRequestConnectionManager) listen(ctx context.Context, subscription *SessionRequestSubscription, userId uuid.UUID) {
+// listen forwards the session request event to the connection. Channel and connection are passed in, so the maps of
+// the subscription are only accessed under its lock.
+func (manager *sessionRequestConnectionManager) listen(ctx context.Context, channel chan *realtime.BoardSessionRequestEventType, connection websocket.Connection) {
 	log := logger.FromContext(ctx)
 
 	select {
 	case <-ctx.Done():
 		return
-	case message, ok := <-subscription.subscriptions[userId]:
+	case message, ok := <-channel:
 		if !ok {
 			return
 		}
 
-		err := subscription.clients[userId].WriteJSON(ctx, message)
+		err := connection.WriteJSON(ctx, message)
 		if err != nil {
 			log.Warnw("failed to send message", "message", message, "err", err)
 		}
@@ -152,6 +154,39 @@ func (manager *sessionRequestConnectionManager) getSessionRequestChannel(reqCtx 
 	return nil, errors.New("failed to subscribe to session request channel")
 }
 
+// CloseUser closes the connections of the user on all boards with websocket.StatusAccountDeleted and ends the user's
+// request subscriptions. The connections are removed under the lock and closed afterwards.
 func (manager *sessionRequestConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
-	// not implemented yet
+	ctx, span := tracer.Start(ctx, "scrumlr.events.session_request_connection_manager.close_user")
+	defer span.End()
+	log := logger.FromContext(ctx)
+
+	var connections []websocket.Connection
+
+	manager.mux.Lock()
+	for boardId, subscription := range manager.subscriptions {
+		subscription.mux.Lock()
+		connection, exists := subscription.clients[userId]
+		if exists {
+			connections = append(connections, connection)
+			delete(subscription.clients, userId)
+		}
+		delete(subscription.subscriptions, userId)
+		if cancel, exists := subscription.cancel[userId]; exists {
+			cancel()
+			delete(subscription.cancel, userId)
+		}
+		if len(subscription.clients) == 0 {
+			delete(manager.subscriptions, boardId)
+		}
+		subscription.mux.Unlock()
+	}
+	manager.mux.Unlock()
+
+	for _, connection := range connections {
+		err := connection.CloseWithStatus(websocket.StatusAccountDeleted, AccountDeletedCloseReason)
+		if err != nil {
+			log.Debugw("unable to close session request connection of deleted user", "user", userId, "err", err)
+		}
+	}
 }

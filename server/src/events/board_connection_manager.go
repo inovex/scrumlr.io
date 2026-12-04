@@ -164,6 +164,35 @@ func (manager *boardConnectionManager) getBoardChannel(reqCtx context.Context, s
 	return nil, errors.New("failed to subscribe to board channel")
 }
 
+// CloseUser closes the connections of the user on all boards with websocket.StatusAccountDeleted. The connections
+// are removed under the lock and closed afterwards, so a slow close handshake does not block other users.
 func (manager *boardConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
-	// not implemented yet
+	ctx, span := tracer.Start(ctx, "scrumlr.events.board_connection_manager.close_user")
+	defer span.End()
+	log := logger.FromContext(ctx)
+
+	var connections []websocket.Connection
+
+	manager.mux.Lock()
+	for boardId, subscription := range manager.subscriptions {
+		subscription.mux.Lock()
+		connection, exists := subscription.clients[userId]
+		if exists {
+			connections = append(connections, connection)
+			delete(subscription.clients, userId)
+			if len(subscription.clients) == 0 {
+				subscription.cancel()
+				delete(manager.subscriptions, boardId)
+			}
+		}
+		subscription.mux.Unlock()
+	}
+	manager.mux.Unlock()
+
+	for _, connection := range connections {
+		err := connection.CloseWithStatus(websocket.StatusAccountDeleted, AccountDeletedCloseReason)
+		if err != nil {
+			log.Debugw("unable to close board connection of deleted user", "user", userId, "err", err)
+		}
+	}
 }

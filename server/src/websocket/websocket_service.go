@@ -2,8 +2,8 @@ package websocket
 
 import (
 	"context"
-	"errors"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -11,6 +11,9 @@ import (
 
 type webSocketConnection struct {
 	conn *websocket.Conn
+
+	// closedStatus is the status code of CloseWithStatus, 0 while the connection was not closed with a status.
+	closedStatus atomic.Int32
 }
 
 func (c *webSocketConnection) WriteJSON(ctx context.Context, data any) error {
@@ -27,11 +30,14 @@ func (c *webSocketConnection) Close(reason string) error {
 }
 
 func (c *webSocketConnection) CloseWithStatus(code StatusCode, reason string) error {
-	return errors.New("not implemented")
+	// remember the status before closing: a concurrent reader fails as soon as the close handshake starts
+	c.closedStatus.Store(int32(code))
+	return c.conn.Close(websocket.StatusCode(code), reason)
 }
 
 func (c *webSocketConnection) ClosedWithStatus() (StatusCode, bool) {
-	return 0, false
+	code := c.closedStatus.Load()
+	return StatusCode(code), code != 0
 }
 
 type webSocketUpgrader struct{}

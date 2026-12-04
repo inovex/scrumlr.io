@@ -206,16 +206,22 @@ func (listener *eventListener) closeSocket(ctx context.Context, connection webso
 	defer span.End()
 	log := logger.FromContext(ctx)
 
-	err := connection.Close(reason)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("failed to close websocket"))
-		log.Errorw("unable to close websocket connection", "err", err)
+	// a connection closed because the account was deleted is closed already and the user has no session anymore
+	status, closedWithStatus := connection.ClosedWithStatus()
+	accountDeleted := closedWithStatus && status == websocket.StatusAccountDeleted
+
+	if !closedWithStatus {
+		err := connection.Close(reason)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to close websocket"))
+			log.Errorw("unable to close websocket connection", "err", err)
+		}
 	}
 
 	websocketOpenedCounter.Add(ctx, -1)
 
-	if disconnect && boardId != nil && userId != nil {
-		err = listener.sessionService.Disconnect(ctx, *boardId, *userId)
+	if disconnect && !accountDeleted && boardId != nil && userId != nil {
+		err := listener.sessionService.Disconnect(ctx, *boardId, *userId)
 		if err != nil {
 			otel.RecordErrorSpan(span, err, new("failed to disconnect session"))
 			log.Warnw("failed to disconnected session", "board", boardId, "user", userId, "err", err)
