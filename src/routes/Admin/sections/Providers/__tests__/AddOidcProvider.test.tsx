@@ -132,6 +132,16 @@ describe("Adding a custom OpenID Connect provider", () => {
       expect(field.name()).toBeInTheDocument();
     });
 
+    it("explains why no provider can be added and links back to the list when opened via its address without an encryption key", async () => {
+      renderProviders([google], {path: ADD_PROVIDER_PATH, customProvidersAvailable: false});
+
+      expect(await screen.findByText(/encryption key/i)).toBeInTheDocument();
+      expect(await pageHeading()).toBeInTheDocument();
+      expect(screen.getByRole("link", {name: /back to sign-in providers/i})).toHaveAttribute("href", "/admin/providers");
+      expect(screen.queryByRole("textbox", {name: /name shown on the sign-in page/i})).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", {name: /^save$/i})).not.toBeInTheDocument();
+    });
+
     it("shows the redirect URL to copy at the top, before the other fields", async () => {
       await openForm();
 

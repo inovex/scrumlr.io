@@ -129,6 +129,13 @@ describe("Sign-in providers section", () => {
       expect(screen.queryByText(ONLY_ONE_METHOD)).not.toBeInTheDocument();
     });
 
+    it("does not count an enabled provider that does not work as a sign-in method", async () => {
+      renderProviders([google, companySso], {anonymousLoginEnabled: false});
+
+      expect(await screen.findByText(ONLY_ONE_METHOD)).toBeInTheDocument();
+      expect(screen.getByText(NOT_WORKING("Company SSO"))).toBeInTheDocument();
+    });
+
     it("does not warn while several sign-in methods are active", async () => {
       renderProviders([google, github, healthySso], {anonymousLoginEnabled: false});
 
