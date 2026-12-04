@@ -129,12 +129,51 @@ func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, 
 
 // CreateOIDCUser creates or updates the user with the subject id at the given OIDC provider.
 func (service *Service) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (*User, error) {
-	panic("not implemented")
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.create_oidc")
+	defer span.End()
+
+	if providerID == uuid.Nil() {
+		err := errors.New("missing oidc provider")
+		otel.RecordErrorSpan(span, err, new("missing oidc provider"))
+		return nil, CreateUserError(BadRequest, "missing oidc provider", err)
+	}
+
+	if err := validateUsername(name); err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to validate user name"))
+		return nil, err
+	}
+
+	span.SetAttributes(
+		attribute.String("scrumlr.users.service.create.type", string(common.TypeOIDC)),
+		attribute.String("scrumlr.users.service.create.provider", providerID.String()),
+	)
+
+	user, err := service.database.CreateOIDCUser(ctx, providerID, id, name, avatarUrl)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to create user"))
+		return nil, CreateUserError(Internal, "failed to create user", err)
+	}
+
+	userCreatedCounter.Add(ctx, 1)
+	oicdUserCreatedCounter.Add(ctx, 1)
+
+	return new(User).From(user), nil
 }
 
 // GetOIDCProviderID returns the id of the OIDC provider the user signs in with.
 func (service *Service) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	panic("not implemented")
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.get_oidc_provider")
+	defer span.End()
+
+	providerID, err := service.database.GetOIDCProviderID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return uuid.Nil(), CreateUserError(NotFound, "no oidc login for this user", err)
+		}
+		otel.RecordErrorSpan(span, err, new("failed to get oidc provider"))
+		return uuid.Nil(), CreateUserError(Internal, "failed to get oidc provider", err)
+	}
+	return providerID, nil
 }
 
 func (service *Service) Get(ctx context.Context, userID uuid.UUID) (*User, error) {

@@ -37,31 +37,38 @@ func (db *DB) CreateAnonymousUser(ctx context.Context, name string) (DatabaseUse
 }
 
 func (db *DB) CreateAppleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.Apple, "apple_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.Apple, "apple_users", nil)
 }
 
 func (db *DB) CreateAzureAdUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.AzureAd, "azure_ad_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.AzureAd, "azure_ad_users", nil)
 }
 
 func (db *DB) CreateGitHubUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.GitHub, "github_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.GitHub, "github_users", nil)
 }
 
 func (db *DB) CreateGoogleUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.Google, "google_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.Google, "google_users", nil)
 }
 
 func (db *DB) CreateMicrosoftUser(ctx context.Context, id, name, avatarUrl string) (DatabaseUser, error) {
-	return db.createExternalUser(ctx, id, name, avatarUrl, common.Microsoft, "microsoft_users")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.Microsoft, "microsoft_users", nil)
 }
 
 func (db *DB) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (DatabaseUser, error) {
-	panic("not implemented")
+	return db.createExternalUser(ctx, id, name, avatarUrl, common.TypeOIDC, "oidc_users", &providerID)
 }
 
 func (db *DB) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	panic("not implemented")
+	var providerID uuid.UUID
+	err := db.db.NewSelect().
+		Table("oidc_users").
+		Column("provider_id").
+		Where("\"user\" = ?", userID).
+		Limit(1).
+		Scan(ctx, &providerID)
+	return providerID, err
 }
 
 func (db *DB) UpdateUser(ctx context.Context, update DatabaseUserUpdate) (DatabaseUser, error) {
@@ -162,7 +169,9 @@ func (db *DB) SetKeyMigration(ctx context.Context, id uuid.UUID) (DatabaseUser, 
 	return user, err
 }
 
-func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string, accountType common.AccountType, table string) (DatabaseUser, error) {
+// createExternalUser creates or updates the user with the external id. A non-nil providerID scopes the external id to
+// that provider (OIDC), so that the same id at two providers belongs to two users.
+func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string, accountType common.AccountType, table string, providerID *uuid.UUID) (DatabaseUser, error) {
 	name = strings.TrimSpace(name)
 	var user DatabaseUser
 	err := db.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -170,11 +179,14 @@ func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string
 			UserID uuid.UUID `bun:"user"`
 			Name   string    `bun:"name"`
 		}
-		err := tx.NewSelect().
+		query := tx.NewSelect().
 			Table(table).
 			Column("user", "name").
-			Where("id = ?", id).
-			Scan(ctx, &extUser)
+			Where("id = ?", id)
+		if providerID != nil {
+			query = query.Where("provider_id = ?", *providerID)
+		}
+		err := query.Scan(ctx, &extUser)
 
 		if errors.Is(err, sql.ErrNoRows) {
 			// add new external user to the database
@@ -185,6 +197,14 @@ func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string
 				Exec(ctx, &user)
 
 			if err != nil {
+				return err
+			}
+
+			if providerID != nil {
+				_, err = tx.NewRaw(
+					fmt.Sprintf("INSERT INTO %s (\"user\", id, name, avatar_url, provider_id) VALUES (?, ?, ?, ?, ?)", table),
+					user.ID, id, name, avatarUrl, *providerID,
+				).Exec(ctx)
 				return err
 			}
 
@@ -222,12 +242,15 @@ func (db *DB) createExternalUser(ctx context.Context, id, name, avatarUrl string
 			}
 		}
 
-		_, err = tx.NewUpdate().
+		update := tx.NewUpdate().
 			Table(table).
 			Set("name = ?", name).
 			Set("avatar_url = ?", avatarUrl).
-			Where("id = ?", id).
-			Exec(ctx)
+			Where("id = ?", id)
+		if providerID != nil {
+			update = update.Where("provider_id = ?", *providerID)
+		}
+		_, err = update.Exec(ctx)
 
 		return err
 	})
