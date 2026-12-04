@@ -11,7 +11,7 @@ export const initAuth = createAsyncThunk("auth/initAuth", async (_payload, {disp
     .then((user) => {
       if (user) {
         const isAnonymous = user.accountType === ACCOUNT_TYPE_ANONYMOUS;
-        dispatch(signIn({id: user.id, name: user.name, isAnonymous, avatar: user.avatar}));
+        dispatch(signIn({id: user.id, name: user.name, isAnonymous, avatar: user.avatar, instanceRole: user.instanceRole ?? "USER"}));
       }
       dispatch(userCheckCompleted(true));
     })

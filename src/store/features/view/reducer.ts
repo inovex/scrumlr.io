@@ -68,6 +68,10 @@ export const viewReducer = createReducer(initialState, (builder) =>
       state.allowAnonymousHistory = action.payload.allowAnonymousHistory;
       state.serverTimeOffset = Date.now() - action.payload.serverTime;
       state.feedbackEnabled = action.payload.feedbackEnabled;
+      state.allowAnonymousJoin = action.payload.allowAnonymousJoin;
+      state.boardDefaults = action.payload.boardDefaults;
+      state.allowedAccessPolicies = action.payload.allowedAccessPolicies;
+      state.loginProviders = action.payload.loginProviders;
     })
     .addCase(setRoute, (state, action) => {
       state.route = action.payload;
