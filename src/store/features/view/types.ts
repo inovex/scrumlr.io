@@ -1,3 +1,5 @@
+import {AccessPolicy} from "store/features/board/types";
+
 // the theme that's stored in the state and local storage
 export type Theme = "auto" | "light" | "dark";
 
@@ -5,12 +7,31 @@ export type Theme = "auto" | "light" | "dark";
 // if the initial theme is auto, this will be set to either light or dark depending on the system setting
 export type AutoTheme = Omit<Theme, "auto">;
 
+export type BoardDefaults = {
+  accessPolicy: AccessPolicy;
+  showAuthors: boolean;
+  showNotesOfOtherUsers: boolean;
+  showNoteReactions: boolean;
+  allowStacking: boolean;
+};
+
+// an enabled login provider; `id` is the path segment for `/login/{id}`
+export type LoginProvider = {
+  id: string;
+  type: string;
+  displayName?: string;
+};
+
 export type ServerInfo = {
   anonymousLoginDisabled: boolean;
   enabledAuthProvider: string[];
   allowAnonymousCustomTemplates: boolean;
   allowAnonymousBoardCreation: boolean;
   allowAnonymousHistory: boolean;
+  allowAnonymousJoin: boolean;
+  boardDefaults: BoardDefaults;
+  allowedAccessPolicies: AccessPolicy[];
+  loginProviders: LoginProvider[];
   serverTime: number;
   feedbackEnabled: boolean;
 };
@@ -31,6 +52,14 @@ export interface View {
   allowAnonymousBoardCreation: boolean;
 
   allowAnonymousHistory: boolean;
+
+  allowAnonymousJoin: boolean;
+
+  boardDefaults: BoardDefaults;
+
+  allowedAccessPolicies: AccessPolicy[];
+
+  loginProviders: LoginProvider[];
 
   enabledAuthProvider: string[];
 

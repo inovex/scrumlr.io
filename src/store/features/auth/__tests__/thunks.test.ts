@@ -2,9 +2,10 @@ import {Mock} from "vitest";
 import {API} from "api";
 import getTestStore from "utils/test/getTestStore";
 import {Toast} from "utils/Toast";
-import {signOut} from "../thunks";
+import {initAuth, signOut} from "../thunks";
+import {isInstanceAdmin} from "../selectors";
 
-vi.mock("api", () => ({API: {signOut: vi.fn()}}));
+vi.mock("api", () => ({API: {signOut: vi.fn(), getCurrentUser: vi.fn(), getServerInfo: vi.fn()}}));
 vi.mock("utils/Toast", () => ({
   Toast: {
     error: vi.fn(),
@@ -85,5 +86,45 @@ describe("auth thunks", () => {
       expect(replace).toHaveBeenCalledWith("/login");
     });
     expect(store.getState().auth.user).toEqual(user);
+  });
+  describe("initAuth", () => {
+    const signInWith = async (dto: Record<string, unknown>) => {
+      (API.getCurrentUser as Mock).mockResolvedValue(dto);
+      (API.getServerInfo as Mock).mockReturnValue(new Promise(() => {}));
+      const store = getTestStore({auth: {initializationSucceeded: null, user: undefined}});
+
+      store.dispatch(initAuth());
+      await vi.waitFor(() => expect(store.getState().auth.initializationSucceeded).toBe(true));
+
+      return store.getState();
+    };
+
+    it("maps the instance role ADMIN of a signed in user and marks the user as instance admin", async () => {
+      const state = await signInWith({id: "user-id", name: "Admin", accountType: "OIDC", instanceRole: "ADMIN"});
+
+      expect(state.auth.user).toMatchObject({id: "user-id", name: "Admin", isAnonymous: false, instanceRole: "ADMIN"});
+      expect(isInstanceAdmin(state)).toBe(true);
+    });
+
+    it("maps the instance role USER and does not mark the user as instance admin", async () => {
+      const state = await signInWith({id: "user-id", name: "User", accountType: "GOOGLE", instanceRole: "USER"});
+
+      expect(state.auth.user?.instanceRole).toBe("USER");
+      expect(isInstanceAdmin(state)).toBe(false);
+    });
+
+    it("defaults to the instance role USER when the server does not send one", async () => {
+      const state = await signInWith({id: "user-id", name: "User", accountType: "GOOGLE"});
+
+      expect(state.auth.user?.instanceRole).toBe("USER");
+      expect(isInstanceAdmin(state)).toBe(false);
+    });
+
+    it("never treats an anonymous account as instance admin", async () => {
+      const state = await signInWith({id: "user-id", name: "Anonymous", accountType: "ANONYMOUS", instanceRole: "ADMIN"});
+
+      expect(state.auth.user?.isAnonymous).toBe(true);
+      expect(isInstanceAdmin(state)).toBe(false);
+    });
   });
 });

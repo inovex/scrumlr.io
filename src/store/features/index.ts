@@ -15,3 +15,4 @@ export * from "./votings";
 export * from "./templates";
 export * from "./templateColumns";
 export * from "./history";
+export * from "./instanceSettings";

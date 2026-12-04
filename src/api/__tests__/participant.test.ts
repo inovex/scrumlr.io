@@ -48,4 +48,26 @@ describe("ParticipantsAPI", () => {
 
     await expect(ParticipantsAPI.joinBoard("board-id", "wrong")).resolves.toEqual({status: "WRONG_PASSPHRASE"});
   });
+  it("joinBoard returns ANONYMOUS_JOIN_DISABLED instead of BANNED when anonymous users may not join", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({status: "Forbidden.", error: "anonymous users may not join boards", code: "ANONYMOUS_JOIN_DISABLED"}), {status: 403}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(ParticipantsAPI.joinBoard("board-id")).resolves.toEqual({status: "ANONYMOUS_JOIN_DISABLED"});
+  });
+
+  it("joinBoard still returns BANNED for a 403 with an unknown code", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({status: "Forbidden.", error: "forbidden", code: "SOMETHING_NEW"}), {status: 403}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(ParticipantsAPI.joinBoard("board-id")).resolves.toEqual({status: "BANNED"});
+  });
+
+  it("joinBoard still returns BANNED for a 403 without a JSON body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("Forbidden", {status: 403}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(ParticipantsAPI.joinBoard("board-id")).resolves.toEqual({status: "BANNED"});
+  });
 });

@@ -3,6 +3,17 @@ import {buildUrl} from "./index";
 
 export const TemplatesAPI = {
   /**
+   * Get the recommended templates of this instance (GET /templates/recommended).
+   * Available for every signed in user, including anonymous ones.
+   * Throws an `ApiError` on failure.
+   *
+   * @returns recommended templates with columns, sorted by the server
+   */
+  getRecommendedTemplates: async (): Promise<TemplateWithColumns[]> => {
+    throw new Error("not implemented");
+  },
+
+  /**
    * Get all templates
    *
    * @returns all templates
