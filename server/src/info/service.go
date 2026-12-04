@@ -7,6 +7,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/authproviders"
+	"scrumlr.io/server/common"
 	"scrumlr.io/server/feedback"
 	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/timeprovider"
@@ -25,6 +26,11 @@ type Service struct {
 // ProviderLister lists all login providers with their state. *authproviders.Registry implements it.
 type ProviderLister interface {
 	List() []authproviders.Provider
+}
+
+// providerResolver tells whether a provider can be used to sign in right now. *authproviders.Registry implements it.
+type providerResolver interface {
+	Resolve(slug string) (authproviders.Provider, bool)
 }
 
 // Option configures optional parts of the info service.
@@ -74,14 +80,48 @@ func (service *Service) Get(ctx context.Context) *Info {
 	}
 	info.AllowedAccessPolicies = append(make([]string, 0, len(settings.AllowedAccessPolicies)), settings.AllowedAccessPolicies...)
 
-	info.AuthProvider = ConfiguredProviders(service.authService)
-	info.LoginProviders = make([]LoginProvider, 0, len(info.AuthProvider))
-	for _, provider := range info.AuthProvider {
-		info.LoginProviders = append(info.LoginProviders, LoginProvider{ID: ProviderID(provider), Type: provider})
+	if service.loginProviders != nil {
+		info.AuthProvider, info.LoginProviders = usableProviders(service.loginProviders)
+	} else {
+		info.AuthProvider = ConfiguredProviders(service.authService)
+		info.LoginProviders = make([]LoginProvider, 0, len(info.AuthProvider))
+		for _, provider := range info.AuthProvider {
+			info.LoginProviders = append(info.LoginProviders, LoginProvider{ID: ProviderID(provider), Type: provider})
+		}
 	}
 
 	info.FeedbackEnabled = service.feedbackService.Enabled()
 	info.ServerTime = service.clock.Now()
 
 	return info
+}
+
+// usableProviders returns the providers that can be used to sign in right now (enabled, status OK): the deployment
+// types for the legacy field and all of them for loginProviders. No client details are copied, /info is public.
+// A lister that can resolve providers (the registry) also hides custom providers whose discovery is still running.
+func usableProviders(lister ProviderLister) ([]common.AccountType, []LoginProvider) {
+	resolver, canResolve := lister.(providerResolver)
+	providers := lister.List()
+	types := make([]common.AccountType, 0, len(providers))
+	login := make([]LoginProvider, 0, len(providers))
+	for _, p := range providers {
+		if !p.Enabled || p.Status != authproviders.StatusOK {
+			continue
+		}
+		if canResolve {
+			if _, usable := resolver.Resolve(p.Slug); !usable {
+				continue
+			}
+		}
+		if p.Source == authproviders.SourceDeployment {
+			types = append(types, p.Type)
+		}
+		var displayName *string
+		if p.DisplayName != nil {
+			name := *p.DisplayName
+			displayName = &name
+		}
+		login = append(login, LoginProvider{ID: p.Slug, Type: p.Type, DisplayName: displayName})
+	}
+	return types, login
 }
