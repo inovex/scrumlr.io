@@ -3,19 +3,30 @@ import {useTranslation} from "react-i18next";
 import {useAppDispatch} from "store";
 import {AdminProviderDto, createAuthProvider, testAuthProviderDiscovery} from "store/features/instanceSettings";
 import {Button} from "components/Button";
-import {DuplicateIcon, HiddenIcon, VisibleIcon} from "components/Icon";
+import {ConfirmationDialog} from "components/ConfirmationDialog";
+import {ArrowDownIcon, DuplicateIcon, HiddenIcon, LockClosedIcon, VisibleIcon, WarningIcon} from "components/Icon";
 import {TextInput, TextInputProps} from "components/TextInput";
 import {TextInputAction} from "components/TextInputAction";
 import {TextInputAdornment} from "components/TextInputAdornment";
 import {TextInputLabel} from "components/TextInputLabel";
 import {ValidationError} from "components/ValidationError";
 import {TranslationKey} from "utils/i18n";
+import {AdminCard} from "../../components/AdminCard";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {deriveProviderId, isValidProviderId, PROVIDER_ID_MAX_LENGTH} from "./providerId";
 
 type FieldName = "name" | "id" | "discoveryUrl" | "clientId" | "clientSecret";
 
+// in the order of the form
 const REQUIRED_FIELDS: FieldName[] = ["name", "id", "discoveryUrl", "clientId", "clientSecret"];
+
+const FIELD_LABEL_KEYS: Record<FieldName, TranslationKey> = {
+  name: "Admin.Providers.Form.name",
+  id: "Admin.Providers.Form.id",
+  discoveryUrl: "Admin.Providers.Form.discoveryUrl",
+  clientId: "Admin.Providers.Form.clientId",
+  clientSecret: "Admin.Providers.Form.clientSecret",
+};
 
 // rejections of the server that belong to a single field
 const FIELD_ERRORS: Partial<Record<string, {field: FieldName; messageKey: TranslationKey}>> = {
@@ -29,7 +40,8 @@ const FORM_ERRORS: Partial<Record<string, TranslationKey>> = {
   CUSTOM_PROVIDERS_UNAVAILABLE: "Admin.Providers.customUnavailable",
 };
 
-type TestState = {status: "idle" | "testing"} | {status: "ok"; issuer: string} | {status: "failed"; reason?: string};
+// the result of a test belongs to the discovery URL that was tested
+type TestState = {status: "idle"} | {status: "testing"; url: string} | {status: "ok"; url: string; issuer: string} | {status: "failed"; url: string; reason?: string};
 
 const fieldId = (field: string) => `admin-oidc-provider-${field}`;
 
@@ -40,15 +52,16 @@ type AddOidcProviderFormProps = {
 };
 
 /**
- * Form to add a custom OpenID Connect provider. It is saved as a whole with its own button, because it contains a secret
- * and is only valid with all required fields. The secret is never shown again after saving: the form is closed and
- * starts empty the next time.
+ * Form to add a custom OpenID Connect provider: the redirect URL to register on top, then display, connection and options.
+ * It is saved as a whole, because it contains a secret and is only valid with all required fields. The secret is never
+ * shown again after saving: the page is left and the form starts empty the next time.
+ * Leaving with entries asks whether to discard them (also when the browser tab is closed or reloaded).
  */
 export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOidcProviderFormProps) => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
-  const nameRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  const summaryRef = useRef<HTMLDivElement>(null);
 
   const [values, setValues] = useState<Record<FieldName, string>>({name: "", id: "", discoveryUrl: "", clientId: "", clientSecret: ""});
   const [scopes, setScopes] = useState("");
@@ -56,25 +69,56 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
   // once the admin typed an id, it is no longer derived from the name
   const [idTyped, setIdTyped] = useState(false);
   const [secretVisible, setSecretVisible] = useState(false);
-  // fields whose input is checked; all of them after the first attempt to save
-  const [checkedFields, setCheckedFields] = useState<FieldName[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  // all fields are checked once the admin tried to save
+  const [attempted, setAttempted] = useState(false);
   const [serverErrors, setServerErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [formError, setFormError] = useState<string>();
   const [testState, setTestState] = useState<TestState>({status: "idle"});
   const [copied, setCopied] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // the page is only left after the dialog was closed and has returned the focus (deferred by its focus lock),
+  // so the dialog doesn't move the focus away on the next page
+  const [discarded, setDiscarded] = useState(false);
+  // incremented to move the focus to the summary of the problems after it was rendered
+  const [summaryFocus, setSummaryFocus] = useState(0);
+
+  const discoveryUrl = values.discoveryUrl.trim();
+  const dirty = Object.values(values).some((value) => value !== "") || scopes !== "" || enabled;
+  // the provider can only be shown right away once its discovery URL was tested successfully
+  const canEnable = testState.status === "ok" && testState.url === discoveryUrl;
+
+  // the browser asks before the tab is closed or reloaded with entries
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (savingRef.current) return;
+      event.preventDefault();
+      // older browsers need a return value
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
+    if (!discarded) return undefined;
+    const timeout = setTimeout(onCancel);
+    return () => clearTimeout(timeout);
+  }, [discarded, onCancel]);
+
+  useEffect(() => {
+    if (summaryFocus > 0) summaryRef.current?.focus();
+  }, [summaryFocus]);
 
   const validate = (field: FieldName): string | undefined => {
-    const value = values[field].trim();
-    if (!value) return t("Admin.Providers.Form.required");
+    if (!values[field].trim()) return t("Admin.Providers.Form.required");
     if (field === "id" && !isValidProviderId(values.id)) return t("Admin.Providers.Form.idInvalid");
     return undefined;
   };
 
-  const errorOf = (field: FieldName) => serverErrors[field] ?? (checkedFields.includes(field) ? validate(field) : undefined);
+  const errorOf = (field: FieldName) => serverErrors[field] ?? (attempted ? validate(field) : undefined);
+  const invalidFields = REQUIRED_FIELDS.filter((field) => errorOf(field));
 
   const change = (field: FieldName, value: string) => {
     setValues((previous) => {
@@ -90,7 +134,7 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
       if (field === "name" && !idTyped) delete next.id;
       return next;
     });
-    if (field === "discoveryUrl") setTestState({status: "idle"});
+    if (field === "discoveryUrl") setEnabled(false);
     if (field === "name" || field === "id") setCopied(false);
   };
 
@@ -102,27 +146,25 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
   };
 
   const testConnection = () => {
-    const discoveryUrl = values.discoveryUrl.trim();
     if (!discoveryUrl) {
-      setCheckedFields((previous) => [...previous, "discoveryUrl"]);
       document.getElementById(fieldId("discoveryUrl"))?.focus();
       return;
     }
-    setTestState({status: "testing"});
-    dispatch(testAuthProviderDiscovery(discoveryUrl))
+    const url = discoveryUrl;
+    setTestState({status: "testing", url});
+    dispatch(testAuthProviderDiscovery(url))
       .unwrap()
-      .then((result) => setTestState(result.ok ? {status: "ok", issuer: result.issuer} : {status: "failed", reason: result.error}))
-      .catch(() => setTestState({status: "failed"}));
+      .then((result) => setTestState(result.ok ? {status: "ok", url, issuer: result.issuer} : {status: "failed", url, reason: result.error}))
+      .catch(() => setTestState({status: "failed", url}));
   };
 
   const save = () => {
     if (savingRef.current) return;
-    setCheckedFields(REQUIRED_FIELDS);
+    setAttempted(true);
     setFormError(undefined);
 
-    const invalidField = REQUIRED_FIELDS.find((field) => serverErrors[field] ?? validate(field));
-    if (invalidField) {
-      document.getElementById(fieldId(invalidField))?.focus();
+    if (REQUIRED_FIELDS.some((field) => serverErrors[field] ?? validate(field))) {
+      setSummaryFocus((previous) => previous + 1);
       return;
     }
 
@@ -131,11 +173,11 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
       createAuthProvider({
         id: values.id,
         displayName: values.name.trim(),
-        discoveryUrl: values.discoveryUrl.trim(),
+        discoveryUrl,
         clientId: values.clientId.trim(),
         clientSecret: values.clientSecret,
         ...(scopes.trim() ? {scopes: scopes.trim()} : {}),
-        enabled,
+        enabled: enabled && canEnable,
       })
     )
       .unwrap()
@@ -145,31 +187,49 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
         const fieldError = FIELD_ERRORS[code];
         if (fieldError) {
           setServerErrors((previous) => ({...previous, [fieldError.field]: t(fieldError.messageKey)}));
-          document.getElementById(fieldId(fieldError.field))?.focus();
+          setSummaryFocus((previous) => previous + 1);
         } else {
           setFormError(t(FORM_ERRORS[code] ?? "Admin.Error.save"));
         }
       });
   };
 
-  const renderTextField = (field: FieldName, label: string, {hint, input}: {hint?: string; input?: Partial<TextInputProps>} = {}) => {
+  const cancel = () => {
+    if (dirty) {
+      setConfirmDiscard(true);
+    } else {
+      onCancel();
+    }
+  };
+
+  const renderTextField = (field: FieldName, {hint, input, addon}: {hint?: string; input?: Partial<TextInputProps>; addon?: ReactNode} = {}) => {
     const id = fieldId(field);
     const error = errorOf(field);
     const hintId = hint ? `${id}-hint` : undefined;
     const errorId = error ? `${id}-error` : undefined;
+    const textInput = (
+      <TextInput
+        id={id}
+        value={values[field]}
+        onChange={(event) => change(field, event.target.value)}
+        aria-required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
+        autoComplete="off"
+        {...input}
+      />
+    );
     return (
       <div className="admin-oidc-form__field">
-        <TextInputLabel label={label} htmlFor={id} />
-        <TextInput
-          id={id}
-          value={values[field]}
-          onChange={(event) => change(field, event.target.value)}
-          aria-required
-          aria-invalid={error ? true : undefined}
-          aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
-          autoComplete="off"
-          {...input}
-        />
+        <TextInputLabel label={t(FIELD_LABEL_KEYS[field])} htmlFor={id} />
+        {addon ? (
+          <div className="admin-oidc-form__with-addon">
+            {textInput}
+            {addon}
+          </div>
+        ) : (
+          textInput
+        )}
         {hint && (
           <p id={hintId} className="admin-oidc-form__hint">
             {hint}
@@ -204,87 +264,172 @@ export const AddOidcProviderForm = ({redirectUriBase, onSaved, onCancel}: AddOid
     }
   };
 
+  const enableHintId = fieldId("enabled-hint");
+  const enableLockedId = fieldId("enabled-locked");
+
   return (
-    <div className="settings-dialog__group admin-oidc-form" role="group" aria-labelledby="admin-oidc-form-title">
-      <h3 id="admin-oidc-form-title" className="admin-section__group-title">
-        {t("Admin.Providers.Form.title")}
-      </h3>
+    <div className="admin-oidc-form">
+      {attempted && invalidFields.length > 0 && (
+        <div className="admin-oidc-form__summary" role="alert" tabIndex={-1} ref={summaryRef}>
+          <p className="admin-oidc-form__summary-title">
+            <WarningIcon className="admin-oidc-form__inline-icon" aria-hidden />
+            {t("Admin.Providers.Form.errorSummary")}
+          </p>
+          <ul className="admin-oidc-form__summary-list">
+            {invalidFields.map((field) => (
+              <li key={field}>
+                <button type="button" className="admin-oidc-form__summary-link" onClick={() => document.getElementById(fieldId(field))?.focus()}>
+                  {t(FIELD_LABEL_KEYS[field])}
+                </button>
+                : {errorOf(field)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {formError && (
+        <div className="admin-oidc-form__summary" role="alert">
+          <p className="admin-oidc-form__summary-title">
+            <WarningIcon className="admin-oidc-form__inline-icon" aria-hidden />
+            {formError}
+          </p>
+        </div>
+      )}
 
-      {renderTextField("name", t("Admin.Providers.Form.name"), {input: {ref: nameRef}})}
-      {renderTextField("id", t("Admin.Providers.Form.id"), {
-        hint: t("Admin.Providers.Form.idHint"),
-        input: {
-          maxLength: PROVIDER_ID_MAX_LENGTH,
-          spellCheck: false,
-          autoCapitalize: "none",
-        },
-      })}
-      {renderTextField("discoveryUrl", t("Admin.Providers.Form.discoveryUrl"), {input: {type: "text", inputMode: "url"}})}
-      {renderTextField("clientId", t("Admin.Providers.Form.clientId"))}
-      {renderTextField("clientSecret", t("Admin.Providers.Form.clientSecret"), {
-        input: {
-          type: secretVisible ? "text" : "password",
-          autoComplete: "new-password",
-          rightAdornment: (
-            <TextInputAdornment title={t("Admin.Providers.Form.toggleSecret")} aria-pressed={secretVisible} onClick={() => setSecretVisible(!secretVisible)}>
-              {secretVisible ? <VisibleIcon /> : <HiddenIcon />}
-            </TextInputAdornment>
-          ),
-        },
-      })}
+      <AdminCard className="admin-oidc-form__card">
+        <div className="admin-oidc-form__field">
+          <TextInputLabel label={t("Admin.Providers.Form.redirectUrl")} htmlFor={fieldId("redirectUrl")} />
+          <TextInput
+            id={fieldId("redirectUrl")}
+            value={redirectUrl}
+            readOnly
+            aria-describedby={fieldId("redirectUrl-hint")}
+            actions={
+              <TextInputAction title={t("Admin.Providers.Form.copyRedirectUrl")} onClick={copyRedirectUrl} disabled={!redirectUrl}>
+                <DuplicateIcon />
+              </TextInputAction>
+            }
+          />
+          <p id={fieldId("redirectUrl-hint")} className="admin-oidc-form__hint">
+            {t("Admin.Providers.Form.redirectUrlHint")}
+          </p>
+          <span className="admin-oidc-form__hint" role="status">
+            {copied ? t("Admin.Providers.Form.copied") : ""}
+          </span>
+        </div>
+      </AdminCard>
 
-      <div className="admin-oidc-form__field">
-        <TextInputLabel label={t("Admin.Providers.Form.scopes")} htmlFor={fieldId("scopes")} />
-        <TextInput id={fieldId("scopes")} value={scopes} onChange={(event) => setScopes(event.target.value)} placeholder="openid profile email" autoComplete="off" />
-      </div>
+      <AdminCard className="admin-oidc-form__card">
+        <fieldset className="admin-oidc-form__fieldset">
+          <legend className="admin-oidc-form__legend">{t("Admin.Providers.Form.display")}</legend>
+          {renderTextField("name")}
+          {renderTextField("id", {
+            hint: t("Admin.Providers.Form.idHint"),
+            input: {maxLength: PROVIDER_ID_MAX_LENGTH, spellCheck: false, autoCapitalize: "none"},
+          })}
+        </fieldset>
+      </AdminCard>
 
-      <div className="admin-oidc-form__field">
-        <TextInputLabel label={t("Admin.Providers.Form.redirectUrl")} htmlFor={fieldId("redirectUrl")} />
-        <TextInput
-          id={fieldId("redirectUrl")}
-          value={redirectUrl}
-          readOnly
-          actions={
-            <TextInputAction title={t("Admin.Providers.Form.copyRedirectUrl")} onClick={copyRedirectUrl} disabled={!redirectUrl}>
-              <DuplicateIcon />
-            </TextInputAction>
-          }
-        />
-        <span className="admin-oidc-form__hint" role="status">
-          {copied ? t("Admin.Providers.Form.copied") : ""}
-        </span>
-      </div>
+      <AdminCard className="admin-oidc-form__card">
+        <fieldset className="admin-oidc-form__fieldset">
+          <legend className="admin-oidc-form__legend">{t("Admin.Providers.Form.connection")}</legend>
+          {renderTextField("discoveryUrl", {
+            input: {type: "text", inputMode: "url"},
+            addon: (
+              <Button color={ADMIN_ACCENT_COLOR} variant="secondary" small onClick={testConnection}>
+                {t("Admin.Providers.Form.test")}
+              </Button>
+            ),
+          })}
+          <p className="admin-oidc-form__test-result" role="status">
+            {renderTestResult()}
+          </p>
+          {renderTextField("clientId")}
+          {renderTextField("clientSecret", {
+            hint: t("Admin.Providers.Form.testScope"),
+            input: {
+              type: secretVisible ? "text" : "password",
+              autoComplete: "new-password",
+              rightAdornment: (
+                <TextInputAdornment title={t("Admin.Providers.Form.toggleSecret")} aria-pressed={secretVisible} onClick={() => setSecretVisible(!secretVisible)}>
+                  {secretVisible ? <VisibleIcon /> : <HiddenIcon />}
+                </TextInputAdornment>
+              ),
+            },
+          })}
 
-      <div className="admin-oidc-form__test">
-        <Button color={ADMIN_ACCENT_COLOR} variant="secondary" small onClick={testConnection}>
-          {t("Admin.Providers.Form.test")}
-        </Button>
-        <p className="admin-oidc-form__test-result" role="status">
-          {renderTestResult()}
-        </p>
-      </div>
-      <p className="admin-oidc-form__hint">{t("Admin.Providers.Form.testScope")}</p>
+          <button
+            type="button"
+            className="admin-oidc-form__disclosure"
+            aria-expanded={advancedOpen}
+            aria-controls={fieldId("advanced")}
+            onClick={() => setAdvancedOpen(!advancedOpen)}
+          >
+            <ArrowDownIcon className="admin-oidc-form__disclosure-icon" aria-hidden />
+            {t("Admin.Providers.Form.advanced")}
+          </button>
+          {advancedOpen && (
+            <div id={fieldId("advanced")} className="admin-oidc-form__field">
+              <TextInputLabel label={t("Admin.Providers.Form.scopes")} htmlFor={fieldId("scopes")} />
+              <TextInput id={fieldId("scopes")} value={scopes} onChange={(event) => setScopes(event.target.value)} placeholder="openid profile email" autoComplete="off" />
+            </div>
+          )}
+        </fieldset>
+      </AdminCard>
 
-      <div className="admin-oidc-form__field">
-        <label className="admin-oidc-form__checkbox">
-          <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} aria-describedby={fieldId("enabled-hint")} />
-          {t("Admin.Providers.Form.enableNow")}
-        </label>
-        <p id={fieldId("enabled-hint")} className="admin-oidc-form__hint">
-          {t("Admin.Providers.Form.enableNowHint")}
-        </p>
-      </div>
+      <AdminCard className="admin-oidc-form__card">
+        <fieldset className="admin-oidc-form__fieldset">
+          <legend className="admin-oidc-form__legend">{t("Admin.Providers.Form.options")}</legend>
+          <div className="admin-oidc-form__field">
+            <label className={canEnable ? "admin-oidc-form__checkbox" : "admin-oidc-form__checkbox admin-oidc-form__checkbox--locked"}>
+              <input
+                type="checkbox"
+                checked={enabled && canEnable}
+                // stays focusable while it can't be chosen, so the reason can be read
+                aria-disabled={!canEnable || undefined}
+                aria-describedby={canEnable ? enableHintId : `${enableLockedId} ${enableHintId}`}
+                onChange={(event) => {
+                  if (canEnable) setEnabled(event.target.checked);
+                }}
+              />
+              {t("Admin.Providers.Form.enableNow")}
+            </label>
+            {!canEnable && (
+              <p id={enableLockedId} className="admin-oidc-form__locked">
+                <LockClosedIcon className="admin-oidc-form__inline-icon" aria-hidden />
+                {t("Admin.Providers.Form.enableNowLocked")}
+              </p>
+            )}
+            <p id={enableHintId} className="admin-oidc-form__hint">
+              {t("Admin.Providers.Form.enableNowHint")}
+            </p>
+          </div>
+        </fieldset>
+      </AdminCard>
 
-      {formError && <ValidationError>{formError}</ValidationError>}
-
-      <div className="admin-oidc-form__actions">
-        <Button color={ADMIN_ACCENT_COLOR} variant="secondary" onClick={onCancel}>
+      <div className="admin-oidc-form__footer">
+        <Button color={ADMIN_ACCENT_COLOR} variant="secondary" onClick={cancel}>
           {t("Admin.Providers.Form.cancel")}
         </Button>
         <Button color={ADMIN_ACCENT_COLOR} onClick={save}>
           {t("Admin.Providers.Form.save")}
         </Button>
       </div>
+
+      {confirmDiscard && (
+        <ConfirmationDialog
+          title={t("Admin.Providers.Form.discardTitle")}
+          text={t("Admin.Providers.Form.discardText")}
+          variant="danger"
+          onAccept={() => {
+            setConfirmDiscard(false);
+            setDiscarded(true);
+          }}
+          onAcceptLabel={t("Admin.Providers.Form.discard")}
+          onDecline={() => setConfirmDiscard(false)}
+          onDeclineLabel={t("Admin.Providers.Form.keepEditing")}
+        />
+      )}
     </div>
   );
 };

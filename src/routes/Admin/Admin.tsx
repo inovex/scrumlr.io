@@ -7,6 +7,8 @@ import {fetchAuthProviders} from "store/features/instanceSettings";
 import {getColorClassName} from "constants/colors";
 import {Access} from "./sections/Access/Access";
 import {Providers} from "./sections/Providers/Providers";
+import {AddProvider} from "./sections/Providers/AddProvider";
+import {ADD_PROVIDER_SUB_PATH} from "./sections/Providers/providerDisplay";
 import {BoardDefaults} from "./sections/BoardDefaults/BoardDefaults";
 import {InstanceTemplates} from "./sections/Templates/InstanceTemplates";
 import {AdminTopBar} from "./components/AdminTopBar";
@@ -41,6 +43,7 @@ export const Admin = () => {
         <main className="admin__content">
           <Routes>
             <Route path={ADMIN_SECTIONS.Providers.path} element={<Providers />} />
+            <Route path={`${ADMIN_SECTIONS.Providers.path}/${ADD_PROVIDER_SUB_PATH}`} element={<AddProvider />} />
             <Route path={ADMIN_SECTIONS.Access.path} element={<Access />} />
             <Route path={ADMIN_SECTIONS.BoardDefaults.path} element={<BoardDefaults />} />
             {/* list and editor of the instance templates */}

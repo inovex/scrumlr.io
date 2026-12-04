@@ -12,6 +12,7 @@ type Crumb = {label: string; to?: string};
 
 // title of a page below a section, e.g. the template editor
 const SUB_PAGE_TITLES: Partial<Record<AdminSectionConfig["key"], (subPath: string) => TranslationKey>> = {
+  Providers: () => "Admin.Providers.Form.crumb",
   Templates: (subPath) => (subPath === "new" ? "Admin.Templates.createTitle" : "Admin.Templates.editTitle"),
 };
 

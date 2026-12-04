@@ -1,233 +1,270 @@
-import {useEffect, useState} from "react";
-import {Link} from "react-router";
+import {useEffect, useRef, useState} from "react";
+import {Link, useLocation, useNavigate} from "react-router";
 import {useTranslation} from "react-i18next";
 import {useStore} from "react-redux";
 import {ApplicationState, useAppDispatch, useAppSelector} from "store";
 import {AdminProviderDto, deleteAuthProvider, fetchAuthProviders, fetchInstanceSettings, setAuthProviderEnabled} from "store/features/instanceSettings";
-import {AppleIcon, AzureIcon, GitHubIcon, GoogleIcon, InfoIcon, MicrosoftIcon, OpenIDIcon, ParticipantIcon, PlusIcon, TrashIcon} from "components/Icon";
+import {AppleIcon, AzureIcon, GitHubIcon, GoogleIcon, InfoIcon, MicrosoftIcon, OpenIDIcon, ParticipantIcon, PlusIcon, TrashIcon, WarningIcon} from "components/Icon";
 import {Button} from "components/Button";
 import {ConfirmationDialog} from "components/ConfirmationDialog";
-import {TranslationKey} from "utils/i18n";
 import {AdminSection} from "../../components/AdminSection";
+import {AdminCard} from "../../components/AdminCard";
 import {AdminLoadError, AdminLoading} from "../../components/LoadState";
-import {AdminSwitch} from "../../components/AdminSwitch";
-import {ADMIN_ACCENT_COLOR, ADMIN_BASE_PATH, ADMIN_SECTIONS} from "../../sections";
-import {AddOidcProviderForm} from "./AddOidcProviderForm";
+import {useAdminAnnounce} from "../../components/AdminLiveRegion";
+import {ADMIN_ACCENT_COLOR, ADMIN_SECTIONS, adminSectionPath} from "../../sections";
+import {ADD_PROVIDER_PATH, ProvidersLocationState, providerErrorKey, providerName, providerSwitchId, UNESCAPED} from "./providerDisplay";
+import {ProviderRow} from "./ProviderRow";
 import "./Providers.scss";
 
-// product names are not translated
-const PROVIDER_TYPES: Record<string, {name: string; icon: typeof OpenIDIcon}> = {
-  GOOGLE: {name: "Google", icon: GoogleIcon},
-  GITHUB: {name: "GitHub", icon: GitHubIcon},
-  MICROSOFT: {name: "Microsoft", icon: MicrosoftIcon},
-  AZURE_AD: {name: "Microsoft Entra ID", icon: AzureIcon},
-  APPLE: {name: "Apple", icon: AppleIcon},
-  OIDC: {name: "OpenID Connect", icon: OpenIDIcon},
-};
-
-// rejections of switching a provider on or off and of removing it
-const PROVIDER_ERROR_KEYS: Partial<Record<string, TranslationKey>> = {
-  NO_LOGIN_METHOD: "Admin.Error.noLoginMethod",
-  SELF_LOCKOUT: "Admin.Error.selfLockout",
+const PROVIDER_ICONS: Record<string, typeof OpenIDIcon> = {
+  GOOGLE: GoogleIcon,
+  GITHUB: GitHubIcon,
+  MICROSOFT: MicrosoftIcon,
+  AZURE_AD: AzureIcon,
+  APPLE: AppleIcon,
+  OIDC: OpenIDIcon,
 };
 
 const ADD_BUTTON_ID = "admin-providers-add";
+const TITLE_ID = "admin-section-Providers";
+const BUILT_IN_TITLE_ID = "admin-providers-built-in";
+const CUSTOM_TITLE_ID = "admin-providers-custom";
 
-// user provided names are escaped by React, i18next must not escape them as well
-const UNESCAPED = {interpolation: {escapeValue: false}};
+// state of a removal that was confirmed in the dialog: running, or the error code of the rejection
+type Removal = "pending" | string;
 
-const providerName = (provider: AdminProviderDto) => provider.displayName ?? PROVIDER_TYPES[provider.type]?.name ?? provider.type;
+/**
+ * Cards of the sign-in providers with a status summary and warnings.
+ * Rendered inside the page, so results can be announced in the live region of the page.
+ */
+const ProviderList = ({focusProviderId}: {focusProviderId?: string}) => {
+  const {t} = useTranslation();
+  const dispatch = useAppDispatch();
+  const announce = useAdminAnnounce();
+  const {status, items, pending, errors, customProvidersAvailable} = useAppSelector((state) => state.instanceSettings.providers);
+  const settingsStatus = useAppSelector((state) => state.instanceSettings.status);
+  const anonymousLoginEnabled = useAppSelector((state) => state.instanceSettings.settings.anonymousLoginEnabled) === true;
 
-const hostOf = (url?: string) => {
-  try {
-    return url ? new URL(url).host : undefined;
-  } catch {
-    return undefined;
+  const [providerToRemove, setProviderToRemove] = useState<AdminProviderDto | null>(null);
+  const [removals, setRemovals] = useState<Record<string, Removal>>({});
+
+  // a provider that was just added gets the focus once the list was loaded again with it
+  const reloaded = useRef(false);
+  const focusHandled = useRef(false);
+  useEffect(() => {
+    if (status === "loading") reloaded.current = true;
+    if (!focusProviderId || focusHandled.current || !reloaded.current || status !== "loaded") return;
+    focusHandled.current = true;
+    document.getElementById(providerSwitchId(focusProviderId))?.focus();
+  }, [focusProviderId, status, items]);
+
+  const setRemoval = (id: string, removal?: Removal) =>
+    setRemovals((previous) => {
+      const next = {...previous};
+      if (removal) next[id] = removal;
+      else delete next[id];
+      return next;
+    });
+
+  const toggle = (provider: AdminProviderDto, enabled: boolean) => {
+    // a new change replaces the result of a failed removal
+    setRemoval(provider.id);
+    dispatch(setAuthProviderEnabled({id: provider.id, enabled}));
+  };
+
+  const closeRemoveDialog = (focusId?: string) => {
+    setProviderToRemove(null);
+    if (focusId) document.getElementById(focusId)?.focus();
+  };
+
+  const remove = (provider: AdminProviderDto) => {
+    const name = providerName(provider);
+    setProviderToRemove(null);
+    setRemoval(provider.id, "pending");
+    dispatch(deleteAuthProvider(provider.id))
+      .unwrap()
+      .then(() => {
+        setRemoval(provider.id);
+        announce(t("Admin.Providers.removed", {name, ...UNESCAPED}));
+        // the row is gone, so the focus goes back to the top of the page
+        document.getElementById(TITLE_ID)?.focus();
+      })
+      .catch((code: string) => {
+        setRemoval(provider.id, code);
+        announce(t("Admin.Status.failed", {label: name, error: t(providerErrorKey(code)), ...UNESCAPED}));
+      });
+  };
+
+  const disableInstead = (provider: AdminProviderDto) => {
+    closeRemoveDialog(providerSwitchId(provider.id));
+    toggle(provider, false);
+  };
+
+  if (status === "error") {
+    return <AdminLoadError onRetry={() => dispatch(fetchAuthProviders())} />;
   }
+  if (status !== "loaded") {
+    return <AdminLoading />;
+  }
+
+  const builtInProviders = items.filter((provider) => provider.source !== "DATABASE");
+  const customProviders = items.filter((provider) => provider.source === "DATABASE");
+  const activeProviders = items.filter((provider) => provider.enabled).length;
+  const brokenProviders = items.filter((provider) => provider.enabled && provider.status === "ERROR");
+  // like the server, only providers that can be used count as a way to sign in
+  const workingMethods = items.filter((provider) => provider.enabled && provider.status === "OK").length + (anonymousLoginEnabled ? 1 : 0);
+  const onlyOneMethod = settingsStatus === "loaded" && workingMethods <= 1;
+
+  const renderProvider = (provider: AdminProviderDto) => {
+    const removal = removals[provider.id];
+    const removalError = removal && removal !== "pending" ? t(providerErrorKey(removal)) : undefined;
+    const errorCode = errors[provider.id];
+    return (
+      <ProviderRow
+        key={provider.id}
+        provider={provider}
+        icon={PROVIDER_ICONS[provider.type] ?? OpenIDIcon}
+        // a running removal is not shown as a change of the switch
+        pending={!!pending[provider.id] && !removal}
+        error={errorCode && !removal ? t(providerErrorKey(errorCode)) : undefined}
+        removing={removal === "pending"}
+        removalError={removalError}
+        onToggle={(enabled) => toggle(provider, enabled)}
+        onRemove={() => setProviderToRemove(provider)}
+      />
+    );
+  };
+
+  const renderAnonymousRow = () => (
+    <li className="admin-provider-row">
+      <ParticipantIcon className="admin-provider-row__icon" aria-hidden />
+      <div className="admin-provider-row__text">
+        <span className="admin-provider-row__name">{t("Admin.Providers.anonymous")}</span>
+      </div>
+      <div className="admin-provider-row__meta">
+        <span className={anonymousLoginEnabled ? "admin-provider-row__state admin-provider-row__state--on" : "admin-provider-row__state"}>
+          {anonymousLoginEnabled ? t("Admin.Providers.anonymousAllowed") : t("Admin.Providers.anonymousNotAllowed")}
+        </span>
+        <Link className="admin-provider-row__link" to={adminSectionPath(ADMIN_SECTIONS.Access)}>
+          {t("Admin.Providers.changeInAccess")}
+        </Link>
+      </div>
+    </li>
+  );
+
+  const renderCustomHint = () => {
+    if (!customProvidersAvailable) {
+      return (
+        <p className="admin-providers__hint">
+          <InfoIcon aria-hidden />
+          {t("Admin.Providers.customUnavailable")}
+        </p>
+      );
+    }
+    if (customProviders.length === 0) {
+      return <p className="admin-providers__hint">{t("Admin.Providers.customEmpty")}</p>;
+    }
+    return null;
+  };
+
+  return (
+    <>
+      <p className="admin-providers__summary">{t("Admin.Providers.summary", {active: activeProviders, count: items.length})}</p>
+
+      {(onlyOneMethod || brokenProviders.length > 0) && (
+        <div className="admin-providers__warning">
+          <WarningIcon className="admin-providers__warning-icon" aria-hidden />
+          <div className="admin-providers__warning-text">
+            {brokenProviders.map((provider) => (
+              <p key={provider.id}>{t("Admin.Providers.notWorking", {name: providerName(provider), ...UNESCAPED})}</p>
+            ))}
+            {onlyOneMethod && <p>{t("Admin.Providers.onlyOneMethod")}</p>}
+          </div>
+        </div>
+      )}
+
+      <div role="group" aria-labelledby={BUILT_IN_TITLE_ID}>
+        <AdminCard title={<span id={BUILT_IN_TITLE_ID}>{t("Admin.Providers.builtIn")}</span>}>
+          {items.length === 0 && <p className="admin-providers__hint">{t("Admin.Providers.empty")}</p>}
+          <ul className="admin-providers__list">
+            {builtInProviders.map(renderProvider)}
+            {settingsStatus === "loaded" && renderAnonymousRow()}
+          </ul>
+        </AdminCard>
+      </div>
+
+      <div role="group" aria-labelledby={CUSTOM_TITLE_ID}>
+        <AdminCard title={<span id={CUSTOM_TITLE_ID}>{t("Admin.Providers.custom")}</span>}>
+          {renderCustomHint()}
+          {customProviders.length > 0 && <ul className="admin-providers__list">{customProviders.map(renderProvider)}</ul>}
+        </AdminCard>
+      </div>
+
+      {providerToRemove && (
+        <ConfirmationDialog
+          title={t("Admin.Providers.confirmRemoveTitle", {name: providerName(providerToRemove), ...UNESCAPED})}
+          text={t("Admin.Providers.confirmRemoveText")}
+          icon={TrashIcon}
+          warning
+          variant="danger"
+          onAccept={() => remove(providerToRemove)}
+          onAcceptLabel={t("Admin.Providers.removeAccept")}
+          onDecline={() => closeRemoveDialog(`${providerSwitchId(providerToRemove.id)}-remove`)}
+          onDeclineLabel={t("ConfirmationDialog.cancel")}
+          // disabling keeps the provider and its configuration
+          onExtraOption={providerToRemove.enabled ? () => disableInstead(providerToRemove) : undefined}
+          onExtraOptionLabel={t("Admin.Providers.disableInstead")}
+        />
+      )}
+    </>
+  );
 };
 
+/**
+ * Sign-in providers: built-in and custom OpenID Connect providers with their state, switches and removal,
+ * and the way to the page that adds a custom provider.
+ */
 export const Providers = () => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
   const store = useStore<ApplicationState>();
-  const {status, items, pending, errors, customProvidersAvailable, redirectUriBase} = useAppSelector((state) => state.instanceSettings.providers);
+  const navigate = useNavigate();
+  const locationState = useLocation().state as ProvidersLocationState | null;
+  const customProvidersAvailable = useAppSelector((state) => state.instanceSettings.providers.customProvidersAvailable);
   const settingsStatus = useAppSelector((state) => state.instanceSettings.status);
-  const anonymousLoginEnabled = useAppSelector((state) => state.instanceSettings.settings.anonymousLoginEnabled);
 
-  const [formOpen, setFormOpen] = useState(false);
-  // the add button is only rendered while the form is closed, so the focus is returned after the next render
-  const [focusAddButton, setFocusAddButton] = useState(false);
-  const [providerToRemove, setProviderToRemove] = useState<AdminProviderDto | null>(null);
-
-  // providers can change outside of this page (deployment), so they are loaded whenever the section is opened,
-  // unless a request is already running (the admin page loads them when it is opened without a section)
+  // providers can change outside of this page (deployment), so they are loaded whenever the page is opened,
+  // unless a request is already running
   useEffect(() => {
     if (store.getState().instanceSettings.providers.status !== "loading") {
       dispatch(fetchAuthProviders());
     }
   }, [dispatch, store]);
 
-  // the anonymous sign-in row needs the instance settings
+  // the anonymous sign-in row and the warnings need the instance settings
   useEffect(() => {
     if (settingsStatus === "idle") {
       dispatch(fetchInstanceSettings());
     }
   }, [dispatch, settingsStatus]);
 
+  // back from the page to add a provider without saving: the focus returns to where the admin left
+  const addFocusHandled = useRef(false);
   useEffect(() => {
-    if (focusAddButton && !formOpen) {
-      document.getElementById(ADD_BUTTON_ID)?.focus();
-      setFocusAddButton(false);
-    }
-  }, [focusAddButton, formOpen]);
+    if (!locationState?.focusAddButton || addFocusHandled.current || !customProvidersAvailable) return;
+    addFocusHandled.current = true;
+    document.getElementById(ADD_BUTTON_ID)?.focus();
+  }, [locationState, customProvidersAvailable]);
 
-  const closeForm = () => {
-    setFormOpen(false);
-    setFocusAddButton(true);
-  };
+  const addButton = customProvidersAvailable ? (
+    <Button id={ADD_BUTTON_ID} color={ADMIN_ACCENT_COLOR} icon={<PlusIcon />} iconPosition="left" onClick={() => navigate(ADD_PROVIDER_PATH)}>
+      {t("Admin.Providers.add")}
+    </Button>
+  ) : undefined;
 
-  const removeProvider = (provider: AdminProviderDto) => {
-    setProviderToRemove(null);
-    dispatch(deleteAuthProvider(provider.id));
-  };
-
-  const renderProvider = (provider: AdminProviderDto) => {
-    const Icon = PROVIDER_TYPES[provider.type]?.icon ?? OpenIDIcon;
-    const name = providerName(provider);
-    const switchId = `admin-provider-${provider.id}`;
-    const detailsId = `${switchId}-details`;
-    const custom = provider.source === "DATABASE";
-    const errorCode = errors[provider.id];
-
-    const details = [
-      provider.source === "DEPLOYMENT" && t("Admin.Providers.configuredByDeployment"),
-      custom && hostOf(provider.discoveryUrl),
-      custom && provider.hasClientSecret && t("Admin.Providers.secretStored"),
-      provider.status === "ERROR" && (provider.statusMessage ?? t("Admin.Providers.statusError")),
-    ].filter((detail): detail is string => !!detail);
-
-    return (
-      <li key={provider.id} className="admin-providers__item">
-        <Icon className="admin-providers__icon" aria-hidden />
-        <div className="admin-providers__body">
-          <AdminSwitch
-            id={switchId}
-            label={name}
-            checked={provider.enabled}
-            pending={!!pending[provider.id]}
-            // the server refuses to lock the admin out; the reason is part of the description
-            inactive={provider.current}
-            describedById={detailsId}
-            error={errorCode ? t(PROVIDER_ERROR_KEYS[errorCode] ?? "Admin.Error.save") : undefined}
-            onToggle={(enabled) => dispatch(setAuthProviderEnabled({id: provider.id, enabled}))}
-          />
-          <p id={detailsId} className="admin-providers__details">
-            {details.map((detail) => (
-              <span key={detail} className="admin-providers__detail">
-                {detail}
-              </span>
-            ))}
-            {provider.current && <span className="admin-providers__current">{t("Admin.Providers.youUseThis")}</span>}
-          </p>
-        </div>
-        {custom && (
-          <button
-            type="button"
-            className="admin-providers__icon-button"
-            aria-label={t("Admin.Providers.remove", {name, ...UNESCAPED})}
-            title={t("Admin.Providers.remove", {name, ...UNESCAPED})}
-            onClick={() => setProviderToRemove(provider)}
-          >
-            <TrashIcon aria-hidden />
-          </button>
-        )}
-      </li>
-    );
-  };
-
-  const renderAnonymousRow = () => (
-    <li className="admin-providers__item">
-      <ParticipantIcon className="admin-providers__icon" aria-hidden />
-      <div className="admin-providers__text">
-        <span className="admin-providers__name">{t("Admin.Providers.anonymous")}</span>
-        <span className="admin-providers__detail">
-          {anonymousLoginEnabled === true ? t("Admin.Providers.anonymousAllowed") : t("Admin.Providers.anonymousNotAllowed")} ·{" "}
-          <Link to={`${ADMIN_BASE_PATH}/${ADMIN_SECTIONS.Access.path}`}>{t("Admin.Providers.changeInAccess")}</Link>
-        </span>
-      </div>
-    </li>
+  return (
+    <AdminSection section="Providers" actions={addButton}>
+      <ProviderList focusProviderId={locationState?.focusProviderId} />
+    </AdminSection>
   );
-
-  const renderAddProvider = () => {
-    if (!customProvidersAvailable) {
-      return (
-        <p className="admin-section__info">
-          <InfoIcon aria-hidden />
-          {t("Admin.Providers.customUnavailable")}
-        </p>
-      );
-    }
-    if (formOpen) {
-      return <AddOidcProviderForm redirectUriBase={redirectUriBase ?? ""} onSaved={closeForm} onCancel={closeForm} />;
-    }
-    return (
-      <div className="admin-providers__actions">
-        <Button id={ADD_BUTTON_ID} color={ADMIN_ACCENT_COLOR} icon={<PlusIcon />} iconPosition="left" onClick={() => setFormOpen(true)}>
-          {t("Admin.Providers.add")}
-        </Button>
-      </div>
-    );
-  };
-
-  const renderContent = () => {
-    if (status === "error") {
-      return <AdminLoadError onRetry={() => dispatch(fetchAuthProviders())} />;
-    }
-    if (status !== "loaded") {
-      return <AdminLoading />;
-    }
-
-    const builtInProviders = items.filter((provider) => provider.source !== "DATABASE");
-    const customProviders = items.filter((provider) => provider.source === "DATABASE");
-
-    return (
-      <>
-        <div role="group" aria-labelledby="admin-providers-built-in">
-          <h3 id="admin-providers-built-in" className="admin-section__group-title">
-            {t("Admin.Providers.builtIn")}
-          </h3>
-          {builtInProviders.length === 0 && <p className="admin-section__hint">{t("Admin.Providers.empty")}</p>}
-          <ul className="settings-dialog__group admin-providers__list">
-            {builtInProviders.map(renderProvider)}
-            {settingsStatus === "loaded" && renderAnonymousRow()}
-          </ul>
-        </div>
-        <div role="group" aria-labelledby="admin-providers-custom">
-          <h3 id="admin-providers-custom" className="admin-section__group-title">
-            {t("Admin.Providers.custom")}
-          </h3>
-          {customProviders.length === 0 ? (
-            <p className="admin-section__hint">{t("Admin.Providers.customEmpty")}</p>
-          ) : (
-            <ul className="settings-dialog__group admin-providers__list">{customProviders.map(renderProvider)}</ul>
-          )}
-          {renderAddProvider()}
-        </div>
-        {providerToRemove && (
-          <ConfirmationDialog
-            title={t("Admin.Providers.confirmRemoveTitle", {name: providerName(providerToRemove), ...UNESCAPED})}
-            text={t("Admin.Providers.confirmRemoveText")}
-            onAccept={() => removeProvider(providerToRemove)}
-            onAcceptLabel={t("Admin.Providers.removeAccept")}
-            onDecline={() => setProviderToRemove(null)}
-            onDeclineLabel={t("ConfirmationDialog.cancel")}
-            icon={TrashIcon}
-            warning
-          />
-        )}
-      </>
-    );
-  };
-
-  return <AdminSection section="Providers">{renderContent()}</AdminSection>;
 };
