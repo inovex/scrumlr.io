@@ -72,4 +72,21 @@ describe("RejectionPage", () => {
       expect(mockDispatch).toHaveBeenCalledWith(expect.any(Function));
     });
   });
+
+  describe("when anonymous users may not join", () => {
+    it("explains that the board needs an account instead of claiming a ban", () => {
+      render(<RejectionPage status="anonymous_join_disabled" />);
+
+      expect(screen.getByText(/only open to people signed in with an account/i)).toBeInTheDocument();
+      expect(screen.queryByText(/excluded from this session/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/request to join has been declined/i)).not.toBeInTheDocument();
+    });
+
+    it("offers to sign in instead of retrying", () => {
+      render(<RejectionPage status="anonymous_join_disabled" />);
+
+      expect(screen.getByRole("button", {name: /sign in/i})).toBeInTheDocument();
+      expect(screen.queryByTestId("rejection-board__retry")).not.toBeInTheDocument();
+    });
+  });
 });

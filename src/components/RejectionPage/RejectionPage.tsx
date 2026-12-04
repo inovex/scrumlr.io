@@ -14,7 +14,7 @@ import BackgroundDetails from "assets/pages/404/Details.svg?react";
 import "./RejectionPage.scss";
 
 type RejectionPageProps = {
-  status: "rejected" | "too_many_join_requests" | "banned";
+  status: "rejected" | "too_many_join_requests" | "banned" | "anonymous_join_disabled";
 };
 // retry interval for banned users in milliseconds
 const BANNED_RETRY_INTERVAL_MS = 30_000;
