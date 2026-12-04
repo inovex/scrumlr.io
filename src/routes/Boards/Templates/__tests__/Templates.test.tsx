@@ -1,12 +1,22 @@
+import {screen, waitFor} from "@testing-library/react";
+import {Provider} from "react-redux";
 import {API} from "api";
+import {ApiError} from "api/apiError";
+import {renderWithContext} from "testUtils";
+import {Toast} from "utils/Toast";
 import getTestApplicationState from "utils/test/getTestApplicationState";
+import getTestStore from "utils/test/getTestStore";
 import {mergeTemplateAndColumns} from "components/ColumnsConfigurator/ColumnsConfigurator.utils";
+import {ApplicationState} from "store";
+import {loadTemplateTranslations, LEAN_COFFEE, QUICK_REVIEW, SPRINT_RETRO, TEAM_RETRO} from "store/features/templates/__tests__/instanceTemplateFixtures";
 import {Mock} from "vitest";
+import {Templates} from "../Templates";
 
 const {templates: templatesPreloaded, templateColumns: templatesColumnsPreloaded} = getTestApplicationState();
 const mockedTemplateWithColumns = mergeTemplateAndColumns(templatesPreloaded, templatesColumnsPreloaded);
 
-vi.mock("api", () => ({API: {getTemplates: vi.fn()}}));
+vi.mock("api", () => ({API: {getTemplates: vi.fn(), getRecommendedTemplates: vi.fn(), createBoard: vi.fn()}}));
+vi.mock("utils/Toast", () => ({Toast: {error: vi.fn(), success: vi.fn(), info: vi.fn()}}));
 
 // thunks are currently not supported within our test utils.
 // wait for https://github.com/inovex/scrumlr.io/issues/5079
@@ -296,5 +306,106 @@ describe("Templates - Anonymous Board Creation", () => {
 
     // When custom templates are hidden (!showCustomTemplates), navigation arrows should be rendered
     // This is the opposite of showCustomTemplates - when templates are hidden, arrows are shown
+  });
+});
+
+describe("Templates - recommended templates of the instance", () => {
+  const RECOMMENDED_TITLE = "Our Recommendations";
+
+  const renderTemplates = (overwrite: Partial<ApplicationState> = {}, searchBarInput = "") => {
+    const store = getTestStore(overwrite);
+    renderWithContext(
+      <Provider store={store}>
+        <Templates />
+      </Provider>,
+      {context: {searchBarInput}}
+    );
+    return store;
+  };
+
+  const anonymousWithoutCustomTemplates = (): Partial<ApplicationState> => {
+    const baseState = getTestApplicationState();
+    return {
+      auth: {...baseState.auth, user: {id: "anonymous-user-id", name: "Anonymous User", isAnonymous: true}},
+      view: {...baseState.view, allowAnonymousCustomTemplates: false, allowAnonymousBoardCreation: true},
+    };
+  };
+
+  beforeAll(() => {
+    loadTemplateTranslations();
+  });
+
+  beforeEach(() => {
+    (API.getTemplates as Mock).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows the recommended templates loaded from the server, translating seeded names", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
+
+    renderTemplates();
+
+    expect(await screen.findByDisplayValue("Lean Coffee")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Team Retro")).toBeInTheDocument();
+    expect(screen.getByText(RECOMMENDED_TITLE)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("template.lean_coffee.name")).not.toBeInTheDocument();
+  });
+
+  it("shows plain-text template names containing colons and dots unchanged", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([SPRINT_RETRO]);
+
+    renderTemplates();
+
+    expect(await screen.findByDisplayValue("Retro: Sprint 4.2")).toBeInTheDocument();
+  });
+
+  it("loads the recommended templates for anonymous users who may not use custom templates", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([TEAM_RETRO]);
+
+    renderTemplates(anonymousWithoutCustomTemplates());
+
+    expect(await screen.findByDisplayValue("Team Retro")).toBeInTheDocument();
+    expect(API.getRecommendedTemplates).toHaveBeenCalled();
+    expect(API.getTemplates).not.toHaveBeenCalled();
+  });
+
+  it("hides the recommended section when the instance has no recommended templates", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([]);
+
+    renderTemplates();
+
+    await waitFor(() => expect(API.getRecommendedTemplates).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(RECOMMENDED_TITLE)).not.toBeInTheDocument());
+  });
+
+  it("shows an error and no bundled templates when loading the recommended templates fails", async () => {
+    (API.getRecommendedTemplates as Mock).mockRejectedValue(new ApiError("unable to get recommended templates", 500));
+
+    renderTemplates();
+
+    await waitFor(() => expect(Toast.error).toHaveBeenCalled());
+    expect(screen.queryByDisplayValue("Lean Coffee")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Quick Review")).not.toBeInTheDocument();
+  });
+
+  it("finds seeded templates by their translated name", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([QUICK_REVIEW, TEAM_RETRO]);
+
+    renderTemplates({}, "quick review");
+
+    expect(await screen.findByDisplayValue("Quick Review")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Team Retro")).not.toBeInTheDocument();
+  });
+
+  it("does not find seeded templates by their translation key", async () => {
+    (API.getRecommendedTemplates as Mock).mockResolvedValue([QUICK_REVIEW]);
+
+    const store = renderTemplates({}, "template.quick");
+
+    await waitFor(() => expect(store.getState().templates.map((template) => template.id)).toContain(QUICK_REVIEW.template.id));
+    expect(screen.queryByDisplayValue("Quick Review")).not.toBeInTheDocument();
   });
 });

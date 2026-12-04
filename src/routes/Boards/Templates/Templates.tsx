@@ -2,6 +2,8 @@ import classNames from "classnames";
 import {Outlet, useOutletContext, useNavigate, useLocation} from "react-router";
 import {useAppSelector, useAppDispatch} from "store";
 import {createBoardFromTemplate, CreateSessionAccessPolicy, deleteTemplate, getTemplates, setTemplateFavourite, Template, TemplateWithColumns} from "store/features";
+import {getRecommendedTemplates, toggleRecommendedFavourite} from "store/features/templates";
+import {translateTemplateText} from "store/features/templates/translation";
 import {useTranslation} from "react-i18next";
 import {useEffect, useRef, useState} from "react";
 import {CreateTemplateCard, TemplateCard} from "components/Templates";
@@ -11,7 +13,6 @@ import {ArrowLeftIcon, ArrowRightIcon} from "components/Icon";
 import {DEFAULT_TEMPLATE_ID} from "constants/templates";
 import {Portal} from "components/Portal";
 import {AccessSettings} from "components/Templates/AccessSettings/AccessSettings";
-import {toggleRecommendedFavourite} from "store/features/templates";
 import sortBy from "lodash/sortBy";
 import {LoadingIndicator} from "components/LoadingIndicator";
 import {useDelayedLoading} from "utils/hooks/useDelayedLoading";
@@ -23,7 +24,7 @@ export type TemplatesNavigationState = {scrollToSaved?: boolean};
 
 export const Templates = () => {
   const templatesRef = useRef<HTMLDivElement>(null);
-  const {t} = useTranslation(["translation", "templates"]);
+  const {t, i18n} = useTranslation(["translation", "templates"]);
   const dispatch = useAppDispatch();
   const location = useLocation();
   const navigate = useNavigate();
@@ -46,7 +47,18 @@ export const Templates = () => {
   const templates = useAppSelector((state) => state.templates);
   const templateColumns = useAppSelector((state) => state.templateColumns);
 
-  // init templates
+  const recommendedTemplates = templates.filter((template) => template.type === "RECOMMENDED");
+  // the recommended section is only shown if the instance offers recommended templates
+  const showRecommendedTemplates = recommendedTemplates.length > 0;
+  // scrolling between both sections is only needed when both are shown
+  const showBothSections = showRecommendedTemplates && showCustomTemplates;
+
+  // recommended templates of the instance are available to everyone, independent of custom templates
+  useEffect(() => {
+    dispatch(getRecommendedTemplates());
+  }, [dispatch]);
+
+  // init custom templates
   useEffect(() => {
     if (showCustomTemplates) {
       setIsLoading(true);
@@ -105,7 +117,9 @@ export const Templates = () => {
   };
 
   // simple comparison between template name and search input
-  const matchSearchInput = (template: Template) => template.name.toLowerCase().includes(searchBarInput.toLowerCase());
+  // recommended templates are compared by their displayed (translated) name, not by their translation key
+  const displayedName = (template: Template) => (template.type === "RECOMMENDED" ? translateTemplateText(template.name, i18n) : template.name);
+  const matchSearchInput = (template: Template) => displayedName(template).toLowerCase().includes(searchBarInput.toLowerCase());
 
   // default template, which is in the state should not be shown.
   const excludeDefaultTemplate = (template: Template) => template.id !== DEFAULT_TEMPLATE_ID;
@@ -125,7 +139,7 @@ export const Templates = () => {
   }, [scrollToSaved]);
 
   const renderContainerHeader = (renderSide: Side, title: string) =>
-    showCustomTemplates ? (
+    showBothSections ? (
       <header className="templates__container-header">
         <button className="templates__container-arrow-button" disabled={renderSide === "left"} onClick={() => scrollToSide("left", true)} aria-label="scroll left">
           <ArrowLeftIcon
@@ -191,25 +205,24 @@ export const Templates = () => {
           <img className={classNames("templates__stan", "templates__stan--dark")} src={StanDark} alt="Stan just hanging there with a coffee" />
           <img className={classNames("templates__stan", "templates__stan--light")} src={StanLight} alt="Stan just hanging there with a coffee" />
         </div>
-        <section className="templates__container templates__container--recommended">
-          {renderContainerHeader("left", t("Templates.recommendedTemplates"))}
-          <div className="templates__card-container">
-            {sortBy(
-              templates.filter((template) => template.type === "RECOMMENDED" && matchSearchInput(template)),
-              (template: Template) => !template.favourite
-            ).map((template: Template) => (
-              <TemplateCard
-                templateType="RECOMMENDED"
-                template={mergeTemplateWithColumns(template)}
-                onSelectTemplate={onSelectTemplateWithColumns}
-                onToggleFavourite={(id, fav) => toggleFavourite(id, fav, "RECOMMENDED")}
-                disabled={!canCreateBoard}
-                disabledReason={!canCreateBoard ? t("Templates.TemplateCard.signInToCreateBoards") : undefined}
-                key={template.id}
-              />
-            ))}
-          </div>
-        </section>
+        {showRecommendedTemplates && (
+          <section className="templates__container templates__container--recommended">
+            {renderContainerHeader("left", t("Templates.recommendedTemplates"))}
+            <div className="templates__card-container">
+              {sortBy(recommendedTemplates.filter(matchSearchInput), (template: Template) => !template.favourite).map((template: Template) => (
+                <TemplateCard
+                  templateType="RECOMMENDED"
+                  template={mergeTemplateWithColumns(template)}
+                  onSelectTemplate={onSelectTemplateWithColumns}
+                  onToggleFavourite={(id, fav) => toggleFavourite(id, fav, "RECOMMENDED")}
+                  disabled={!canCreateBoard}
+                  disabledReason={!canCreateBoard ? t("Templates.TemplateCard.signInToCreateBoards") : undefined}
+                  key={template.id}
+                />
+              ))}
+            </div>
+          </section>
+        )}
         {showCustomTemplates && (
           <section className="templates__container templates__container--saved">
             {renderContainerHeader("right", t("Templates.savedTemplates"))}

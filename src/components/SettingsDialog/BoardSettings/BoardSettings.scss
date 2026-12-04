@@ -150,7 +150,15 @@
   color: styles.$navy--800;
 }
 
+.board-settings__access-option-hint {
+  margin: 0;
+  padding: 0 styles.$spacing--base styles.$spacing--sm;
+  font-size: styles.$text--xs;
+  color: styles.$navy--800;
+}
+
 [data-theme="dark"] {
+  .board-settings__access-option-hint,
   .board-settings__access-option-text {
     color: styles.$gray--000;
   }

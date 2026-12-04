@@ -1,0 +1,104 @@
+@use "constants/styles";
+
+.instance-templates__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.instance-templates__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.instance-templates__item {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--sm;
+  padding: styles.$spacing--sm styles.$spacing--base;
+
+  & + & {
+    border-top: 1px solid styles.$gray--300;
+  }
+}
+
+.instance-templates__item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.instance-templates__item-name {
+  font-weight: 500;
+  color: styles.$navy--800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instance-templates__item-details {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--xs;
+  font-size: styles.$text--xs;
+  color: styles.$navy--800;
+}
+
+.instance-templates__badge {
+  padding: 0 styles.$spacing--xs;
+  border-radius: styles.$rounded--small;
+  background-color: styles.$gray--200;
+}
+
+.instance-templates__icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: styles.$icon--large;
+  height: styles.$icon--large;
+  padding: 0;
+  border: none;
+  border-radius: styles.$rounded--small;
+  background: none;
+  color: styles.$navy--800;
+  cursor: pointer;
+
+  svg {
+    width: styles.$icon--medium;
+    height: styles.$icon--medium;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background-color: styles.$gray--200;
+  }
+}
+
+.instance-template-editor {
+  width: 100%;
+  padding: 0 styles.$spacing--lg styles.$spacing--2xl;
+  box-sizing: border-box;
+
+  .admin-section__info {
+    margin-bottom: styles.$spacing--base;
+  }
+}
+
+[data-theme="dark"] {
+  .instance-templates__item + .instance-templates__item {
+    border-top-color: styles.$navy--600;
+  }
+
+  .instance-templates__item-name,
+  .instance-templates__item-details,
+  .instance-templates__icon-button {
+    color: styles.$gray--000;
+  }
+
+  .instance-templates__badge,
+  .instance-templates__icon-button:hover,
+  .instance-templates__icon-button:focus-visible {
+    background-color: styles.$navy--600;
+  }
+}

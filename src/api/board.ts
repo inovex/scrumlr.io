@@ -2,6 +2,7 @@ import {Color} from "constants/colors";
 import {Board, BoardImportData, CreateSessionAccessPolicy, EditBoardRequest, ImportBoardResponse} from "store/features/board/types";
 import {BoardOverview} from "store/features/history/types";
 import {buildUrl} from "./index";
+import {toApiError} from "./apiError";
 
 export const BoardAPI = {
   /**
@@ -68,9 +69,9 @@ export const BoardAPI = {
     accessPolicy: CreateSessionAccessPolicy,
     columns: {name: string; visible: boolean; color: Color}[]
   ): Promise<string> => {
+    let response: Response;
     try {
-      const url = buildUrl(`./boards`);
-      const response = await fetch(url, {
+      response = await fetch(buildUrl(`./boards`), {
         method: "POST",
         credentials: "include",
         body: JSON.stringify({
@@ -81,16 +82,16 @@ export const BoardAPI = {
           columns,
         }),
       });
-
-      if (response.status === 201) {
-        const body = (await response.json()) as Board;
-        return body.id;
-      }
-
-      throw new Error(`request resulted in response status ${response.status}`);
     } catch (error) {
       throw new Error(`unable to create board`, {cause: error});
     }
+
+    if (response.status === 201) {
+      const body = (await response.json()) as Board;
+      return body.id;
+    }
+    // carries the server's error code, e.g. ACCESS_POLICY_NOT_ALLOWED
+    throw await toApiError(response, "unable to create board");
   },
 
   /**
@@ -131,22 +132,22 @@ export const BoardAPI = {
    * @returns the updated board model
    */
   editBoard: async (id: string, board: EditBoardRequest): Promise<Board> => {
+    let response: Response;
     try {
-      const url = buildUrl(`./boards/${id}`);
-      const response = await fetch(url, {
+      response = await fetch(buildUrl(`./boards/${id}`), {
         method: "PUT",
         credentials: "include",
         body: JSON.stringify(board),
       });
-
-      if (response.status === 200) {
-        return (await response.json()) as Board;
-      }
-
-      throw new Error(`unable to update board with response status ${response.status}`);
     } catch (error) {
       throw new Error(`unable to update board`, {cause: error});
     }
+
+    if (response.status === 200) {
+      return (await response.json()) as Board;
+    }
+    // carries the server's error code, e.g. ACCESS_POLICY_NOT_ALLOWED
+    throw await toApiError(response, "unable to update board");
   },
 
   /**

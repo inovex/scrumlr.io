@@ -537,7 +537,8 @@
     "subtitle": "Die Zugriffseinstellungen eines Boards werden beim Exportieren nicht gespeichert. Zudem kann zur Wiederverwendung eines Boards ausschließlich eine JSON-Datei auf der Template-Seite importiert werden.",
     "AccessPolicyPublicLabel": "Offen",
     "AccessPolicyByInviteLabel": "Mit Zustimmung",
-    "AccessPolicyByPassphraseLabel": "Passwortgeschützt"
+    "AccessPolicyByPassphraseLabel": "Passwortgeschützt",
+    "AccessPolicyNoLongerAllowed": "Auf dieser Instanz nicht mehr erlaubt."
   },
   "Participants": {
     "Title": "Teilnehmer",
@@ -625,7 +626,9 @@
     "closeVoting": "Es tut uns leid, aber wir haben ein Problem beim Beenden der Abstimmung. Bitte versuche es erneut.",
     "abortVoting": "Es tut uns leid, aber wir haben ein Problem beim Abbrechen der Abstimmung. Bitte versuche es erneut.",
     "editSelf": "Es tut uns leid, aber wir haben ein Problem beim Aktualisieren deiner Informationen. Bitte versuche es erneut.",
-    "deleteAccount": "Es tut uns leid, aber wir haben ein Problem beim Löschen deines Kontos. Bitte versuche es erneut."
+    "deleteAccount": "Es tut uns leid, aber wir haben ein Problem beim Löschen deines Kontos. Bitte versuche es erneut.",
+    "accessPolicyNotAllowed": "Diese Zugangseinstellung ist auf dieser Instanz nicht erlaubt. Bitte wähle eine andere.",
+    "getRecommendedTemplates": "Leider gibt es Probleme beim Laden der empfohlenen Vorlagen. Bitte versuche es erneut."
   },
   "Validation": {
     "REQUIRED": "erforderlich",
@@ -880,12 +883,13 @@
     "menuEntryDescription": "Instanz-Einstellungen",
     "backToBoards": "Zurück zu den Boards",
     "loading": "Wird geladen …",
-    "comingSoon": "Dieser Bereich ist noch nicht verfügbar.",
     "Error": {
       "load": "Einstellungen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
       "save": "Änderung konnte nicht gespeichert werden.",
-      "noLoginMethod": "Mindestens eine Anmeldemethode muss aktiv bleiben."
+      "noLoginMethod": "Mindestens eine Anmeldemethode muss aktiv bleiben.",
+      "defaultPolicyNotAllowed": "Der Standardzugang muss erlaubt bleiben.",
+      "noAllowedPolicy": "Mindestens eine Zugangsoption muss erlaubt bleiben."
     },
     "Access": {
       "title": "Zugang",
@@ -919,12 +923,32 @@
     "BoardDefaults": {
       "title": "Board-Standards",
       "menuDescription": "Zugang, Sichtbarkeit",
-      "description": "Gilt beim Erstellen oder Importieren eines Boards. Bestehende Boards bleiben unverändert."
+      "description": "Gilt beim Erstellen eines Boards. Bestehende und importierte Boards behalten ihre Einstellungen.",
+      "defaultAccess": "Standardzugang",
+      "allowedAccess": "Erlaubter Zugang",
+      "newBoards": "Neue Boards",
+      "isDefault": "Standard",
+      "defaultMustStayAllowed": "Der Standardzugang kann nicht verboten werden. Wähle zuerst einen anderen Standard.",
+      "allowedHint": "Nicht erlaubte Optionen werden beim Erstellen und Bearbeiten von Boards ausgeblendet."
     },
     "Templates": {
       "title": "Vorlagen",
       "menuDescription": "Empfohlen für alle",
-      "description": "Empfohlene Vorlagen, die alle beim Erstellen eines Boards sehen."
+      "description": "Empfohlene Vorlagen, die alle beim Erstellen eines Boards sehen.",
+      "new": "Neue Vorlage",
+      "empty": "Keine empfohlenen Vorlagen. Boards lassen sich weiterhin aus eigenen Vorlagen erstellen.",
+      "columns_one": "{{count}} Spalte",
+      "columns_other": "{{count}} Spalten",
+      "edit": "{{name}} bearbeiten",
+      "delete": "{{name}} löschen",
+      "confirmDelete": "Diese Vorlage für alle löschen?",
+      "translatedAutomatically": "Wird automatisch übersetzt",
+      "notTranslatedAfterEditing": "Nach dem Speichern sind alle Texte dieser Vorlage (Name, Beschreibung und Spalten) nicht mehr übersetzt.",
+      "createTitle": "Neue Vorlage",
+      "editTitle": "Vorlage bearbeiten",
+      "notFound": "Diese Vorlage gibt es nicht (mehr).",
+      "saveError": "Die Vorlage konnte nicht gespeichert werden.",
+      "deleteError": "Die Vorlage konnte nicht gelöscht werden."
     }
   }
 }
