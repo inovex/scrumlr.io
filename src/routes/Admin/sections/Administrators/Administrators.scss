@@ -1,0 +1,230 @@
+@use "constants/styles";
+
+// list
+
+.admin-administrators__add {
+  text-decoration: none;
+
+  svg {
+    width: styles.$icon--medium;
+    height: styles.$icon--medium;
+  }
+}
+
+.admin-administrators__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-administrators__row {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+  padding: styles.$spacing--base styles.$spacing--md;
+
+  & + & {
+    border-top: 1px solid var(--admin-border);
+  }
+
+  // focused programmatically after adding or removing an administrator
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: -2px;
+  }
+}
+
+.admin-administrators__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--sm;
+}
+
+.admin-administrators__person {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-administrators__name {
+  font-size: styles.$text--base;
+  font-weight: 600;
+  color: var(--admin-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-administrators__account-type {
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
+}
+
+.admin-administrators__remove {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  min-height: 44px;
+  padding: 0 styles.$spacing--sm;
+  border: none;
+  border-radius: styles.$rounded--small;
+  background: none;
+  font: inherit;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-danger);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--admin-surface-subtle);
+  }
+
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  // locked: stays focusable, the reason is shown below
+  &--locked {
+    color: var(--admin-text-muted);
+  }
+}
+
+.admin-administrators__inline-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  flex-shrink: 0;
+}
+
+.admin-administrators__reason,
+.admin-administrators__error,
+.admin-administrators__notice,
+.admin-administrators__emergency {
+  margin: 0;
+  font-size: styles.$text--sm;
+  line-height: 1.45;
+}
+
+.admin-administrators__reason {
+  color: var(--admin-text-muted);
+}
+
+.admin-administrators__error {
+  font-weight: 600;
+  color: var(--admin-danger);
+}
+
+.admin-administrators__notice {
+  color: var(--admin-text);
+}
+
+.admin-administrators__emergency {
+  color: var(--admin-text-muted);
+
+  code {
+    color: var(--admin-text);
+  }
+}
+
+// add page
+
+.admin-add-administrator__lookup {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xs;
+}
+
+.admin-add-administrator__label {
+  font-size: styles.$text--base;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.admin-add-administrator__field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--sm;
+}
+
+.admin-add-administrator__input {
+  flex: 1 1 320px;
+  min-height: 44px;
+  padding: 0 styles.$spacing--sm;
+  border: 1px solid var(--admin-border);
+  border-radius: styles.$rounded--small;
+  background-color: var(--admin-surface);
+  font-family: monospace;
+  font-size: styles.$text--base;
+  color: var(--admin-text);
+
+  &[aria-invalid="true"] {
+    border-color: var(--admin-danger);
+  }
+}
+
+.admin-add-administrator__preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--sm;
+  padding: styles.$spacing--base styles.$spacing--md;
+}
+
+.admin-add-administrator__person {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+  min-width: 0;
+}
+
+.admin-add-administrator__id {
+  font-size: styles.$text--xs;
+  color: var(--admin-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-add-administrator__message {
+  padding: styles.$spacing--sm styles.$spacing--md;
+}
+
+.admin-add-administrator__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xxs;
+}
+
+.admin-add-administrator__checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xs;
+  font-size: styles.$text--base;
+  color: var(--admin-text);
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    flex-shrink: 0;
+  }
+}
+
+.admin-add-administrator__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: styles.$spacing--sm;
+
+  a.button {
+    text-decoration: none;
+  }
+}
+
+.admin-add-administrator__submit--unavailable {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

@@ -1,3 +1,5 @@
+import {AvataaarProps} from "types/avatar";
+import {InstanceRole} from "store/features/auth/types";
 import {TemplateColumn} from "store/features/templateColumns/types";
 import {Template} from "store/features/templates/types";
 
@@ -94,3 +96,27 @@ export interface InstanceSettingsState {
   errors: Partial<Record<InstanceSettingKey, string>>;
   providers: AuthProvidersState;
 }
+
+// entry of GET /admin/admins and response of POST /admin/admins
+export type InstanceAdminDto = {
+  id: string;
+  name: string;
+  // e.g. GOOGLE, OIDC (see ACCOUNT_TYPE_ANONYMOUS)
+  accountType: string;
+  avatar?: AvataaarProps;
+  // marks the signed in admin
+  current: boolean;
+};
+
+// GET /admin/admins (sorted by name)
+export type InstanceAdminListDto = {admins: InstanceAdminDto[]};
+
+// GET /admin/users/{id}
+export type AdminUserPreviewDto = {
+  id: string;
+  name: string;
+  accountType: string;
+  instanceRole: InstanceRole;
+  // number of boards the user is a member of
+  boardCount: number;
+};

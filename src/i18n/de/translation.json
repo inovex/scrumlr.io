@@ -888,7 +888,8 @@
       "signIn": "Anmeldung & Zugang",
       "boards": "Boards",
       "problem_one": "{{count}} Problem",
-      "problem_other": "{{count}} Probleme"
+      "problem_other": "{{count}} Probleme",
+      "management": "Verwaltung"
     },
     "TopBar": {
       "breadcrumb": "Brotkrumennavigation"
@@ -1053,6 +1054,59 @@
       "text": "Deine Änderungen auf dieser Seite sind noch nicht gespeichert und gehen verloren.",
       "keepEditing": "Weiter bearbeiten",
       "discard": "Änderungen verwerfen"
+    },
+    "Administrators": {
+      "title": "Administratoren",
+      "description": "Personen, die Einstellungen dieser Instanz ändern können.",
+      "count_one": "{{count}} Administrator",
+      "count_other": "{{count}} Administratoren",
+      "add": "Administrator hinzufügen",
+      "addTitle": "Administrator hinzufügen",
+      "addDescription": "Gib einer weiteren Person mit Konto Zugriff auf die Administration.",
+      "empty": "Keine Administratoren gefunden.",
+      "loadError": "Die Administratoren konnten nicht geladen werden.",
+      "you": "Du",
+      "remove": "Entfernen",
+      "removeLabel": "{{name}} entfernen",
+      "removing": "Wird entfernt …",
+      "selfReason": "Du kannst dich nicht selbst entfernen. Bitte eine andere Administratorin / einen anderen Administrator.",
+      "lastReason": "Der letzte Administrator kann nicht entfernt werden. Füge zuerst einen weiteren hinzu.",
+      "confirmRemoveTitle": "{{name}} als Administrator entfernen?",
+      "confirmRemoveText": "{{name}} behält Konto und Boards, kann die Administration aber nicht mehr öffnen.",
+      "removeAccept": "Administrator entfernen",
+      "cancel": "Abbrechen",
+      "removed": "{{name}} ist kein Administrator mehr.",
+      "notAnAdmin": "{{name}} ist bereits kein Administrator mehr.",
+      "removeFailed": "{{name}} konnte nicht als Administrator entfernt werden.",
+      "emergencyAccess": "Notfallzugang: Dieser Befehl auf dem Server funktioniert immer:",
+      "userId": "Benutzer-ID",
+      "userIdHint": "Die Person findet sie in ihren Profileinstellungen unter „Deine Benutzer-ID“ und kann sie dort kopieren.",
+      "userIdRequired": "Gib die Benutzer-ID ein.",
+      "lookUp": "Nachschlagen",
+      "lookingUp": "Wird nachgeschlagen …",
+      "invalidId": "Das sieht nicht wie eine Benutzer-ID aus. Sie hat die Form 8-4-4-4-12 Zeichen.",
+      "notFound": "Auf dieser Instanz gibt es kein Konto mit dieser ID.",
+      "anonymous": "Gäste, die ohne Konto beigetreten sind, können keine Administratoren werden.",
+      "lookUpFailed": "Die Benutzer-ID konnte nicht nachgeschlagen werden. Versuche es erneut.",
+      "preview": "Konto",
+      "boards_one": "Mitglied in {{count}} Board",
+      "boards_other": "Mitglied in {{count}} Boards",
+      "alreadyAdmin": "Bereits Administrator",
+      "confirmCheck": "Ich habe mit dieser Person bestätigt, dass es ihr Konto ist",
+      "confirmFirst": "Bestätige zuerst, dass es das Konto dieser Person ist.",
+      "makeAdmin": "{{name}} zum Administrator machen",
+      "adding": "Wird hinzugefügt …",
+      "added": "{{name}} ist jetzt Administrator.",
+      "addFailed": "{{name}} konnte nicht als Administrator hinzugefügt werden. Versuche es erneut.",
+      "AccountType": {
+        "ANONYMOUS": "Gast",
+        "GOOGLE": "Google",
+        "GITHUB": "GitHub",
+        "MICROSOFT": "Microsoft",
+        "AZURE_AD": "Microsoft Entra ID",
+        "APPLE": "Apple",
+        "OIDC": "OpenID Connect"
+      }
     }
   }
 }
