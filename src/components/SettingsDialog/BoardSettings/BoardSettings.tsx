@@ -56,24 +56,45 @@ export const BoardSettings = () => {
     setLocalPolicy(state.board.accessPolicy);
   }, [state.board.accessPolicy]);
 
+  // saves the policy and resolves whether the server accepted it. On rejection (e.g. the policy is no longer allowed
+  // on this instance) the selection returns to the policy of the board; the thunk already shows the error.
+  const savePolicy = (request: {accessPolicy: AccessPolicy; passphrase?: string}) => {
+    const boardPolicy = state.board.accessPolicy;
+    return dispatch(editBoard(request))
+      .unwrap()
+      .then(() => true)
+      .catch(() => {
+        setLocalPolicy(boardPolicy);
+        return false;
+      });
+  };
+
+  const showPolicyChanged = (policy: AccessPolicy) => Toast.success({title: t("Toast.accessPolicyChanged", {policy: t(POLICY_LABEL_KEYS[policy])}), autoClose: TOAST_TIMER_SHORT});
+
   const handlePolicyChange = (policy: AccessPolicy) => {
     if (policy === localPolicy) return;
     setLocalPolicy(policy);
     if (policy === "PUBLIC" || policy === "BY_INVITE") {
-      dispatch(editBoard({accessPolicy: policy}));
       setPassword("");
       lastSubmittedPassword.current = "";
-      Toast.success({title: t("Toast.accessPolicyChanged", {policy: t(POLICY_LABEL_KEYS[policy])}), autoClose: TOAST_TIMER_SHORT});
+      savePolicy({accessPolicy: policy}).then((saved) => {
+        if (saved) showPolicyChanged(policy);
+      });
     }
   };
 
   const handlePasswordSubmit = () => {
     if (password.length >= MIN_PASSWORD_LENGTH && password !== lastSubmittedPassword.current) {
-      lastSubmittedPassword.current = password;
-      dispatch(editBoard({accessPolicy: "BY_PASSPHRASE", passphrase: password}));
-      navigator.clipboard
-        .writeText(password)
-        .then(() => Toast.success({title: t("Toast.accessPolicyChanged", {policy: t(POLICY_LABEL_KEYS.BY_PASSPHRASE)}), autoClose: TOAST_TIMER_SHORT}));
+      const submittedPassword = password;
+      lastSubmittedPassword.current = submittedPassword;
+      savePolicy({accessPolicy: "BY_PASSPHRASE", passphrase: submittedPassword}).then((saved) => {
+        if (!saved) {
+          // allow submitting the same password again
+          lastSubmittedPassword.current = "";
+          return;
+        }
+        navigator.clipboard.writeText(submittedPassword).then(() => showPolicyChanged("BY_PASSPHRASE"));
+      });
     }
   };
 

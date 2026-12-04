@@ -26,6 +26,12 @@ const boardMenuContext: MenuItemConfig = {
   icon: GeneralSettingsIcon,
 };
 
+// a dispatchable stand-in for the editBoard thunk whose result is accepted or rejected by the server
+const editBoardResult = (outcome: "accepted" | "rejected") =>
+  (() => ({
+    unwrap: () => (outcome === "accepted" ? Promise.resolve() : Promise.reject(new Error("access setting is not allowed"))),
+  })) as never as ReturnType<typeof boardThunks.editBoard>;
+
 const renderBoardSettings = (storeOverrides?: Parameters<typeof getTestStore>[0]) => {
   const store = getTestStore(storeOverrides);
   return renderWithContext(
@@ -39,7 +45,7 @@ const renderBoardSettings = (storeOverrides?: Parameters<typeof getTestStore>[0]
 describe("BoardSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(boardThunks, "editBoard").mockReturnValue({type: "board/editBoard"} as never as ReturnType<typeof boardThunks.editBoard>);
+    vi.spyOn(boardThunks, "editBoard").mockReturnValue(editBoardResult("accepted"));
     Object.defineProperty(navigator, "clipboard", {
       value: {writeText: vi.fn().mockResolvedValue(undefined)},
       configurable: true,
@@ -79,14 +85,25 @@ describe("BoardSettings", () => {
       expect(byInviteButton).toHaveClass("board-settings__access-option--selected");
     });
 
-    test("clicking 'With Approval' dispatches editBoard and shows toast", () => {
+    test("clicking 'With Approval' dispatches editBoard and shows toast", async () => {
       renderBoardSettings();
       fireEvent.click(screen.getByText("With Approval").closest("button")!);
       expect(boardThunks.editBoard).toHaveBeenCalledWith({accessPolicy: "BY_INVITE"});
-      expect(Toast.success).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(Toast.success).toHaveBeenCalledTimes(1));
     });
 
-    test("clicking 'Open' dispatches editBoard and shows toast", () => {
+    test("keeps the policy of the board selected and shows no success when the server rejects the new policy", async () => {
+      vi.spyOn(boardThunks, "editBoard").mockReturnValue(editBoardResult("rejected"));
+      renderBoardSettings();
+
+      fireEvent.click(screen.getByRole("radio", {name: "With Approval"}));
+
+      await waitFor(() => expect(screen.getByRole("radio", {name: "Open"})).toHaveAttribute("aria-checked", "true"));
+      expect(screen.getByRole("radio", {name: "With Approval"})).toHaveAttribute("aria-checked", "false");
+      expect(Toast.success).not.toHaveBeenCalled();
+    });
+
+    test("clicking 'Open' dispatches editBoard and shows toast", async () => {
       renderBoardSettings({
         board: {
           status: "ready",
@@ -95,7 +112,7 @@ describe("BoardSettings", () => {
       });
       fireEvent.click(screen.getByText("Open").closest("button")!);
       expect(boardThunks.editBoard).toHaveBeenCalledWith({accessPolicy: "PUBLIC"});
-      expect(Toast.success).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(Toast.success).toHaveBeenCalledTimes(1));
     });
 
     test("clicking 'Password Protected' shows password input and does not dispatch yet", () => {
@@ -178,6 +195,21 @@ describe("BoardSettings", () => {
       const input = screen.getByPlaceholderText("Password");
       fireEvent.keyDown(input, {key: "Enter"});
       expect(boardThunks.editBoard).not.toHaveBeenCalled();
+    });
+
+    test("returns to the policy of the board without success toast when password protection is rejected", async () => {
+      vi.spyOn(boardThunks, "editBoard").mockReturnValue(editBoardResult("rejected"));
+      renderBoardSettings();
+
+      fireEvent.click(screen.getByRole("radio", {name: "Password Protected"}));
+      const input = screen.getByPlaceholderText("Password");
+      fireEvent.change(input, {target: {value: "secret123"}});
+      fireEvent.keyDown(input, {key: "Enter"});
+
+      await waitFor(() => expect(screen.getByRole("radio", {name: "Open"})).toHaveAttribute("aria-checked", "true"));
+      expect(screen.getByRole("radio", {name: "Password Protected"})).toHaveAttribute("aria-checked", "false");
+      expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+      expect(Toast.success).not.toHaveBeenCalled();
     });
 
     test("shows toast after password is submitted", async () => {
