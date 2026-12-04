@@ -581,7 +581,10 @@
   "ProfileSettings": {
     "Profile": "Perfil",
     "UserName": "Nombre de usuario",
-    "deleteAccount": "Eliminar cuenta"
+    "deleteAccount": "Eliminar cuenta",
+    "userId": "Tu ID de usuario",
+    "copyUserId": "Copiar ID de usuario",
+    "userIdHint": "Un administrador de esta instancia puede hacerte administrador en el servidor con:"
   },
   "Error": {
     "editBoard": "No hemos podido actualizar el tablero. Inténtalo de nuevo.",
@@ -850,7 +853,9 @@
     "bannedRetryHint": "Si te han readmitido, puedes intentar volver a entrar. También comprobaremos automáticamente cada {{interval}} segundos si puedes acceder.",
     "retry": "Intentar volver a entrar",
     "retrying": "Reintentando...",
-    "button": "Volver a la página de inicio"
+    "button": "Volver a la página de inicio",
+    "anonymousJoinDisabled": "Este tablero solo está abierto a personas que han iniciado sesión con una cuenta. Inicia sesión para unirte.",
+    "signIn": "Iniciar sesión"
   },
   "Votes": {
     "AddVote": "Añadir voto",
@@ -863,5 +868,58 @@
   "Snowfall": {
     "toastTitle": "Felices fiestas 🎄",
     "toastMessage": "El equipo de Scrumlr te desea unas felices fiestas. Puedes desactivar la animación de nieve en los ajustes de apariencia."
+  },
+  "Admin": {
+    "title": "Administración",
+    "menuEntry": "Administración",
+    "menuEntryDescription": "Configuración de la instancia",
+    "backToBoards": "Volver a los tableros",
+    "loading": "Cargando …",
+    "comingSoon": "Esta sección aún no está disponible.",
+    "Error": {
+      "load": "No se pudo cargar la configuración.",
+      "retry": "Reintentar",
+      "save": "No se pudo guardar el cambio.",
+      "noLoginMethod": "Al menos un método de inicio de sesión debe seguir activo."
+    },
+    "Access": {
+      "title": "Acceso",
+      "menuDescription": "Usuarios anónimos",
+      "description": "Quién puede usar esta instancia sin iniciar sesión con una cuenta.",
+      "allowAnonymousLogin": "Permitir inicio de sesión anónimo",
+      "allowAnonymousLoginHint": "Se puede participar solo con un nombre visible.",
+      "anonymousMay": "Los usuarios anónimos pueden …",
+      "createBoards": "crear tableros",
+      "joinBoards": "unirse a tableros",
+      "joinBoardsHint": "Las sesiones en curso no se ven afectadas.",
+      "customTemplates": "crear plantillas propias",
+      "history": "ver el historial de sus tableros",
+      "dependsOnAnonymous": "Estos ajustes solo se aplican mientras el inicio de sesión anónimo esté permitido."
+    },
+    "Providers": {
+      "title": "Proveedores de inicio de sesión",
+      "menuDescription": "Google, OIDC, …",
+      "description": "Formas de iniciar sesión en esta instancia.",
+      "configuredByDeployment": "Configurado en el despliegue",
+      "youUseThis": "Has iniciado sesión con este",
+      "disabled": "Desactivado",
+      "statusError": "No funciona",
+      "anonymous": "Inicio de sesión anónimo",
+      "anonymousAllowed": "Permitido",
+      "anonymousNotAllowed": "No permitido",
+      "changeInAccess": "cambiar en Acceso",
+      "readOnlyHint": "Los proveedores se añaden y eliminan en la configuración del despliegue.",
+      "empty": "No hay proveedores de inicio de sesión configurados. Solo se puede participar de forma anónima."
+    },
+    "BoardDefaults": {
+      "title": "Valores predeterminados de tableros",
+      "menuDescription": "Acceso, visibilidad",
+      "description": "Se usan al crear o importar un tablero. Los tableros existentes no cambian."
+    },
+    "Templates": {
+      "title": "Plantillas",
+      "menuDescription": "Recomendadas para todos",
+      "description": "Plantillas recomendadas que todos ven al crear un tablero."
+    }
   }
 }

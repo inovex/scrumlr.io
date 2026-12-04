@@ -586,7 +586,10 @@
   "ProfileSettings": {
     "Profile": "Profil",
     "UserName": "Nom d'utilisateur",
-    "deleteAccount": "Supprimer le compte"
+    "deleteAccount": "Supprimer le compte",
+    "userId": "Votre identifiant utilisateur",
+    "copyUserId": "Copier l'identifiant utilisateur",
+    "userIdHint": "Un administrateur de cette instance peut vous nommer administrateur sur le serveur avec :"
   },
   "Error": {
     "editBoard": "Désolé, mais nous avons des difficultés à mettre à jour le tableau. Réessaie.",
@@ -855,7 +858,9 @@
     "bannedRetryHint": "Si vous avez été ré-admis, vous pouvez essayer de rejoindre la session. Nous vérifions également automatiquement toutes les {{interval}} secondes.",
     "retry": "Réessayer de rejoindre",
     "retrying": "Tentative en cours...",
-    "button": "Retour à la page d'accueil"
+    "button": "Retour à la page d'accueil",
+    "anonymousJoinDisabled": "Ce tableau est réservé aux personnes connectées avec un compte. Veuillez vous connecter pour le rejoindre.",
+    "signIn": "Se connecter"
   },
   "Votes": {
     "AddVote": "Ajouter un vote",
@@ -868,5 +873,58 @@
   "Snowfall": {
     "toastTitle": "Joyeuses Fêtes 🎄",
     "toastMessage": "Joyeuses Fêtes de la part de l'équipe Scrumlr ! Tu peux désactiver les animations de neige dans les paramètres d'apparence."
+  },
+  "Admin": {
+    "title": "Administration",
+    "menuEntry": "Administration",
+    "menuEntryDescription": "Paramètres de l'instance",
+    "backToBoards": "Retour aux tableaux",
+    "loading": "Chargement …",
+    "comingSoon": "Cette section n'est pas encore disponible.",
+    "Error": {
+      "load": "Impossible de charger les paramètres.",
+      "retry": "Réessayer",
+      "save": "Impossible d'enregistrer la modification.",
+      "noLoginMethod": "Au moins une méthode de connexion doit rester activée."
+    },
+    "Access": {
+      "title": "Accès",
+      "menuDescription": "Utilisateurs anonymes",
+      "description": "Qui peut utiliser cette instance sans se connecter avec un compte.",
+      "allowAnonymousLogin": "Autoriser la connexion anonyme",
+      "allowAnonymousLoginHint": "Il suffit d'un nom d'affichage pour participer.",
+      "anonymousMay": "Les utilisateurs anonymes peuvent …",
+      "createBoards": "créer des tableaux",
+      "joinBoards": "rejoindre des tableaux",
+      "joinBoardsHint": "Les sessions déjà en cours ne sont pas concernées.",
+      "customTemplates": "créer leurs propres modèles",
+      "history": "voir l'historique de leurs tableaux",
+      "dependsOnAnonymous": "Ces paramètres ne s'appliquent que tant que la connexion anonyme est autorisée."
+    },
+    "Providers": {
+      "title": "Fournisseurs de connexion",
+      "menuDescription": "Google, OIDC, …",
+      "description": "Les moyens de se connecter à cette instance.",
+      "configuredByDeployment": "Configuré par le déploiement",
+      "youUseThis": "Vous êtes connecté avec celui-ci",
+      "disabled": "Désactivé",
+      "statusError": "Ne fonctionne pas",
+      "anonymous": "Connexion anonyme",
+      "anonymousAllowed": "Autorisée",
+      "anonymousNotAllowed": "Non autorisée",
+      "changeInAccess": "modifier dans Accès",
+      "readOnlyHint": "Les fournisseurs sont ajoutés et supprimés dans la configuration du déploiement.",
+      "empty": "Aucun fournisseur de connexion n'est configuré. La participation n'est possible qu'en anonyme."
+    },
+    "BoardDefaults": {
+      "title": "Paramètres par défaut des tableaux",
+      "menuDescription": "Accès, visibilité",
+      "description": "Utilisés lors de la création ou de l'importation d'un tableau. Les tableaux existants ne sont pas modifiés."
+    },
+    "Templates": {
+      "title": "Modèles",
+      "menuDescription": "Recommandés pour tous",
+      "description": "Modèles recommandés que tout le monde voit lors de la création d'un tableau."
+    }
   }
 }

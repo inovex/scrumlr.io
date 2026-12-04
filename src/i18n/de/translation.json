@@ -586,7 +586,10 @@
   "ProfileSettings": {
     "Profile": "Profil",
     "UserName": "Nutzername",
-    "deleteAccount": "Konto löschen"
+    "deleteAccount": "Konto löschen",
+    "userId": "Deine Benutzer-ID",
+    "copyUserId": "Benutzer-ID kopieren",
+    "userIdHint": "Ein Administrator dieser Instanz kann dich auf dem Server zum Administrator machen mit:"
   },
   "Error": {
     "editBoard": "Es tut uns leid, aber wir haben ein Problem beim Aktualisieren des Boards. Bitte versuche es erneut.",
@@ -855,7 +858,9 @@
     "bannedRetryHint": "Falls du wieder zugelassen wurdest, kannst du erneut beitreten. Wir prüfen das auch automatisch alle {{interval}} Sekunden.",
     "retry": "Erneut beitreten",
     "retrying": "Wird versucht...",
-    "button": "Zurück zur Startseite"
+    "button": "Zurück zur Startseite",
+    "anonymousJoinDisabled": "Dieses Board ist nur für Personen mit Konto offen. Bitte melde dich an, um beizutreten.",
+    "signIn": "Anmelden"
   },
   "Votes": {
     "AddVote": "Stimme hinzufügen",
@@ -868,5 +873,58 @@
   "Snowfall": {
     "toastTitle": "Frohe Feiertage 🎄",
     "toastMessage": "Frohe Feiertage vom Scrumlr-Team! Du kannst die Schneeanimationen in den Erscheinungseinstellungen deaktivieren."
+  },
+  "Admin": {
+    "title": "Administration",
+    "menuEntry": "Administration",
+    "menuEntryDescription": "Instanz-Einstellungen",
+    "backToBoards": "Zurück zu den Boards",
+    "loading": "Wird geladen …",
+    "comingSoon": "Dieser Bereich ist noch nicht verfügbar.",
+    "Error": {
+      "load": "Einstellungen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "save": "Änderung konnte nicht gespeichert werden.",
+      "noLoginMethod": "Mindestens eine Anmeldemethode muss aktiv bleiben."
+    },
+    "Access": {
+      "title": "Zugang",
+      "menuDescription": "Anonyme Nutzer",
+      "description": "Wer diese Instanz ohne Konto nutzen darf.",
+      "allowAnonymousLogin": "Anonyme Anmeldung erlauben",
+      "allowAnonymousLoginHint": "Man kann nur mit einem Anzeigenamen teilnehmen.",
+      "anonymousMay": "Anonyme Nutzer dürfen …",
+      "createBoards": "Boards erstellen",
+      "joinBoards": "Boards beitreten",
+      "joinBoardsHint": "Laufende Sessions sind nicht betroffen.",
+      "customTemplates": "eigene Vorlagen erstellen",
+      "history": "ihren Board-Verlauf sehen",
+      "dependsOnAnonymous": "Diese Einstellungen gelten nur, solange die anonyme Anmeldung erlaubt ist."
+    },
+    "Providers": {
+      "title": "Anmeldeanbieter",
+      "menuDescription": "Google, OIDC, …",
+      "description": "Wie man sich bei dieser Instanz anmelden kann.",
+      "configuredByDeployment": "Im Deployment konfiguriert",
+      "youUseThis": "Du bist hiermit angemeldet",
+      "disabled": "Deaktiviert",
+      "statusError": "Funktioniert nicht",
+      "anonymous": "Anonyme Anmeldung",
+      "anonymousAllowed": "Erlaubt",
+      "anonymousNotAllowed": "Nicht erlaubt",
+      "changeInAccess": "unter Zugang ändern",
+      "readOnlyHint": "Anbieter werden in der Deployment-Konfiguration hinzugefügt und entfernt.",
+      "empty": "Keine Anmeldeanbieter konfiguriert. Teilnahme ist nur anonym möglich."
+    },
+    "BoardDefaults": {
+      "title": "Board-Standards",
+      "menuDescription": "Zugang, Sichtbarkeit",
+      "description": "Gilt beim Erstellen oder Importieren eines Boards. Bestehende Boards bleiben unverändert."
+    },
+    "Templates": {
+      "title": "Vorlagen",
+      "menuDescription": "Empfohlen für alle",
+      "description": "Empfohlene Vorlagen, die alle beim Erstellen eines Boards sehen."
+    }
   }
 }

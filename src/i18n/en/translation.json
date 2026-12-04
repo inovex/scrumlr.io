@@ -582,7 +582,10 @@
   "ProfileSettings": {
     "Profile": "Profile",
     "UserName": "User Name",
-    "deleteAccount": "Delete account"
+    "deleteAccount": "Delete account",
+    "userId": "Your user ID",
+    "copyUserId": "Copy user ID",
+    "userIdHint": "An administrator of this instance can make you an administrator on the server with:"
   },
   "Error": {
     "editBoard": "Sorry, but we're having trouble updating the board. Please try again.",
@@ -851,7 +854,9 @@
     "bannedRetryHint": "If you have been re-admitted, you can try to rejoin. We will also check automatically every {{interval}} seconds.",
     "retry": "Try to rejoin",
     "retrying": "Retrying...",
-    "button": "Back to Homepage"
+    "button": "Back to Homepage",
+    "anonymousJoinDisabled": "This board is only open to people signed in with an account. Please sign in to join.",
+    "signIn": "Sign in"
   },
   "Votes": {
     "AddVote": "Add vote",
@@ -864,5 +869,58 @@
   "Snowfall": {
     "toastTitle": "Happy Holidays 🎄",
     "toastMessage": "Happy Holidays from the Scrumlr team! You can turn off the snow animations in the appearance settings."
+  },
+  "Admin": {
+    "title": "Administration",
+    "menuEntry": "Administration",
+    "menuEntryDescription": "Instance settings",
+    "backToBoards": "Back to boards",
+    "loading": "Loading …",
+    "comingSoon": "This section is not available yet.",
+    "Error": {
+      "load": "Couldn't load settings.",
+      "retry": "Try again",
+      "save": "Couldn't save the change.",
+      "noLoginMethod": "At least one sign-in method must stay enabled."
+    },
+    "Access": {
+      "title": "Access",
+      "menuDescription": "Anonymous users",
+      "description": "Who can use this instance without signing in with an account.",
+      "allowAnonymousLogin": "Allow anonymous sign-in",
+      "allowAnonymousLoginHint": "People can join with just a display name.",
+      "anonymousMay": "Anonymous users may …",
+      "createBoards": "create boards",
+      "joinBoards": "join boards",
+      "joinBoardsHint": "Sessions already running are not affected.",
+      "customTemplates": "create custom templates",
+      "history": "see their board history",
+      "dependsOnAnonymous": "These settings only apply while anonymous sign-in is allowed."
+    },
+    "Providers": {
+      "title": "Sign-in providers",
+      "menuDescription": "Google, OIDC, …",
+      "description": "Ways people can sign in to this instance.",
+      "configuredByDeployment": "Configured by deployment",
+      "youUseThis": "You are signed in with this",
+      "disabled": "Disabled",
+      "statusError": "Not working",
+      "anonymous": "Anonymous sign-in",
+      "anonymousAllowed": "Allowed",
+      "anonymousNotAllowed": "Not allowed",
+      "changeInAccess": "change in Access",
+      "readOnlyHint": "Providers are added and removed in the deployment configuration.",
+      "empty": "No sign-in providers are configured. People can only join anonymously."
+    },
+    "BoardDefaults": {
+      "title": "Board defaults",
+      "menuDescription": "Access, visibility",
+      "description": "Used when someone creates or imports a board. Existing boards are not changed."
+    },
+    "Templates": {
+      "title": "Templates",
+      "menuDescription": "Recommended for all",
+      "description": "Recommended templates everyone sees when creating a board."
+    }
   }
 }
