@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"scrumlr.io/server/realtime"
-	"scrumlr.io/server/timeprovider"
 	"scrumlr.io/server/websocket"
 )
 
@@ -32,6 +31,12 @@ func (r *requestSubscriptionContexts) of(boardId, userId uuid.UUID) context.Cont
 
 func newSessionRequestManagerForRevocation(t *testing.T) (*sessionRequestConnectionManager, *requestSubscriptionContexts) {
 	t.Helper()
+	manager, contexts, _ := newSessionRequestManagerForRevocationWithClock(t)
+	return manager, contexts
+}
+
+func newSessionRequestManagerForRevocationWithClock(t *testing.T) (*sessionRequestConnectionManager, *requestSubscriptionContexts, *manualClock) {
+	t.Helper()
 	contexts := &requestSubscriptionContexts{contexts: map[string]context.Context{}}
 
 	mockBroker := realtime.NewMockClient(t)
@@ -43,8 +48,9 @@ func newSessionRequestManagerForRevocation(t *testing.T) (*sessionRequestConnect
 			return make(chan *realtime.BoardSessionRequestEventType), nil
 		}).Maybe()
 
-	manager := NewSessionRequestConnectionManager(&realtime.Broker{Con: mockBroker}, timeprovider.NewMockTimeProvider(t))
-	return manager.(*sessionRequestConnectionManager), contexts
+	clock := newManualClock(t)
+	manager := NewSessionRequestConnectionManager(&realtime.Broker{Con: mockBroker}, clock)
+	return manager.(*sessionRequestConnectionManager), contexts, clock
 }
 
 func sessionRequestClients(manager *sessionRequestConnectionManager, boardId uuid.UUID) (map[uuid.UUID]websocket.Connection, bool) {
@@ -229,4 +235,67 @@ func TestSessionRequestConnectionManager_CloseUserConcurrentWithRegister(t *test
 		_, registered := clients[deletedUser]
 		assert.False(t, registered && isClosed(reg), "a closed connection must not stay registered")
 	}
+}
+
+func TestSessionRequestConnectionManager_RegisterShortlyAfterCloseUserClosesTheConnectionImmediately(t *testing.T) {
+	ctx := t.Context()
+	manager, contexts, clock := newSessionRequestManagerForRevocationWithClock(t)
+
+	boardId := uuid.New()
+	deletedUser := uuid.New()
+
+	manager.CloseUser(ctx, deletedUser)
+	clock.advance(RevokedUserTTL - time.Second)
+
+	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().CloseWithStatus(accountDeletedStatus, accountDeletedReason).Return(nil).Once()
+
+	assert.NoError(t, manager.Register(ctx, connection, boardId, deletedUser))
+
+	clients, _ := sessionRequestClients(manager, boardId)
+	assert.NotContains(t, clients, deletedUser, "a connection of a revoked user must not be registered")
+	assert.Nil(t, contexts.of(boardId, deletedUser), "a revoked user must not subscribe to session requests")
+}
+
+func TestSessionRequestConnectionManager_RegisterAfterTheRevocationExpiredIsAccepted(t *testing.T) {
+	ctx := t.Context()
+	manager, _, clock := newSessionRequestManagerForRevocationWithClock(t)
+
+	boardId := uuid.New()
+	userId := uuid.New()
+
+	manager.CloseUser(ctx, userId)
+	clock.advance(RevokedUserTTL)
+
+	connection := websocket.NewMockConnection(t) // must not be closed
+	require.NoError(t, manager.Register(ctx, connection, boardId, userId))
+
+	clients, exists := sessionRequestClients(manager, boardId)
+	require.True(t, exists)
+	assert.Equal(t, connection, clients[userId])
+}
+
+func TestSessionRequestConnectionManager_HangingCloseDoesNotDelayClosingOtherUsers(t *testing.T) {
+	ctx := t.Context()
+	manager, _ := newSessionRequestManagerForRevocation(t)
+
+	firstUser := uuid.New()
+	secondUser := uuid.New()
+	require.NoError(t, manager.Register(ctx, hangingConnection(t), uuid.New(), firstUser))
+	connection, closed := signallingConnection(t)
+	require.NoError(t, manager.Register(ctx, connection, uuid.New(), secondUser))
+
+	returned := make(chan struct{})
+	go func() {
+		manager.CloseUser(ctx, firstUser)
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a hanging close must not block the revocations of other users")
+	}
+
+	go manager.CloseUser(ctx, secondUser)
+	waitClosed(t, closed, "the connection of the other user must be closed")
 }

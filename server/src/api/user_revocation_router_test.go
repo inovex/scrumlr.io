@@ -35,6 +35,7 @@ func TestRouter_DeletedUserIsUnauthorizedOnProtectedRoutes(t *testing.T) {
 		{name: "user route", path: "/templates/recommended"},
 		{name: "admin route, before the role check", path: "/admin/settings"},
 		{name: "board websocket, before the upgrade", path: "/boards/" + uuid.New().String(), upgrade: true},
+		{name: "session request websocket, before the upgrade", path: "/boards/" + uuid.New().String() + "/requests/" + uuid.New().String(), upgrade: true},
 	}
 
 	for _, tt := range tests {

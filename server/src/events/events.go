@@ -22,6 +22,10 @@ const MaxRetries = 10
 
 // AccountDeletedCloseReason is the close reason sent with websocket.StatusAccountDeleted.
 const AccountDeletedCloseReason = "account deleted"
+
+// RevokedUserTTL is how long connection managers reject new connections of a user after closing the user's
+// connections, so an upgrade that passed the existence check right before the revocation does not stay open.
+const RevokedUserTTL = time.Minute
 const SleepBetweenRetries = time.Second * 2
 
 type EventListener interface {
