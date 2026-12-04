@@ -70,8 +70,10 @@ type Server struct {
 	// settings gives access to the effective instance settings, read on every request
 	settings instancesettings.Reader
 
-	// loginRedirectURIBase is the start of the callback url of the login providers
-	loginRedirectURIBase string
+	// loginProviders decides which providers can be used at /login/{provider}
+	loginProviders LoginProviderResolver
+	// adminProviderRoutes serves /admin/providers, only reachable for instance admins
+	adminProviderRoutes chi.Router
 
 	checkOrigin bool
 
@@ -212,11 +214,17 @@ func New(
 // Option configures optional settings of the api server.
 type Option func(*Server)
 
-// WithLoginRedirectURIBase sets the start of the callback url of the login providers, e.g.
-// "https://scrumlr.example.com/api/login/". It is shown to instance admins.
-func WithLoginRedirectURIBase(base string) Option {
+// WithLoginProviders sets the registry that gates /login/{provider} and its callback.
+func WithLoginProviders(providers LoginProviderResolver) Option {
 	return func(s *Server) {
-		s.loginRedirectURIBase = base
+		s.loginProviders = providers
+	}
+}
+
+// WithAdminProviderRoutes sets the router mounted at /admin/providers.
+func WithAdminProviderRoutes(routes chi.Router) Option {
+	return func(s *Server) {
+		s.adminProviderRoutes = routes
 	}
 }
 
@@ -230,6 +238,7 @@ func (s *Server) publicRoutes(r chi.Router) chi.Router {
 			r.With(s.AnonymousLoginDisabledContext).Post("/anonymous", s.signInAnonymously)
 
 			r.Route("/{provider}", func(r chi.Router) {
+				r.Use(s.LoginProviderContext)
 				r.Get("/", s.beginAuthProviderVerification)
 				r.Get("/callback", s.verifyAuthProviderCallback)
 			})
@@ -270,7 +279,9 @@ func (s *Server) protectedRoutes(r chi.Router) {
 			r.Use(s.InstanceAdminContext)
 			r.Mount("/settings", s.adminSettingsRoutes)
 			r.Mount("/templates", s.adminTemplateRoutes)
-			r.Get("/providers", s.getAdminProviders)
+			if s.adminProviderRoutes != nil {
+				r.Mount("/providers", s.adminProviderRoutes)
+			}
 		})
 		r.Route("/boards/{id}", func(r chi.Router) {
 			r.With(s.BoardParticipantContext).Get("/", s.getBoard)

@@ -21,6 +21,10 @@ const improperUserIDMessage = "invalid or missing user identifier in context"
 
 type UserService interface {
 	Create(ctx context.Context, id, name, avatarUrl string, accountType common.AccountType) (*User, error)
+	// CreateOIDCUser creates or updates the user with the subject id at the given OIDC provider.
+	CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id, name, avatarUrl string) (*User, error)
+	// GetOIDCProviderID returns the id of the OIDC provider the user signs in with.
+	GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 	Get(ctx context.Context, id uuid.UUID) (*User, error)
 	GetBoardUsers(ctx context.Context, boardID uuid.UUID) ([]*User, error)
 	GetExistingUserIDs(ctx context.Context, userIDs []uuid.UUID) ([]uuid.UUID, error)

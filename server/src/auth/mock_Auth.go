@@ -318,3 +318,54 @@ func (_c *MockAuth_Verifier_Call) RunAndReturn(run func() func(http.Handler) htt
 	_c.Call.Return(run)
 	return _c
 }
+
+// ProviderError provides a mock function for the type MockAuth
+func (_mock *MockAuth) ProviderError(accountType common.AccountType) error {
+	ret := _mock.Called(accountType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ProviderError")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(common.AccountType) error); ok {
+		r0 = returnFunc(accountType)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAuth_ProviderError_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ProviderError'
+type MockAuth_ProviderError_Call struct {
+	*mock.Call
+}
+
+// ProviderError is a helper method to define mock.On call
+//   - accountType common.AccountType
+func (_e *MockAuth_Expecter) ProviderError(accountType any) *MockAuth_ProviderError_Call {
+	return &MockAuth_ProviderError_Call{Call: _e.mock.On("ProviderError", accountType)}
+}
+
+func (_c *MockAuth_ProviderError_Call) Run(run func(accountType common.AccountType)) *MockAuth_ProviderError_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 common.AccountType
+		if args[0] != nil {
+			arg0 = args[0].(common.AccountType)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAuth_ProviderError_Call) Return(err error) *MockAuth_ProviderError_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAuth_ProviderError_Call) RunAndReturn(run func(accountType common.AccountType) error) *MockAuth_ProviderError_Call {
+	_c.Call.Return(run)
+	return _c
+}

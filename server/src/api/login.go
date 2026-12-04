@@ -1,21 +1,67 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"math"
 	"net/http"
 	"strings"
 	"time"
 
+	"scrumlr.io/server/auth"
+	"scrumlr.io/server/authproviders"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/users"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
 	"github.com/markbates/goth/gothic"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/logger"
 )
 
+var errUnknownLoginProvider = errors.New("the login provider is unknown")
+
 //var tracer trace.Tracer = otel.Tracer("scrumlr.io/server/api")
+
+// LoginProviderResolver tells which login provider can be used right now. *authproviders.Registry implements it.
+type LoginProviderResolver interface {
+	// Resolve returns the provider if it exists, is enabled and its status is OK.
+	Resolve(slug string) (authproviders.Provider, bool)
+}
+
+// LoginProviderContext answers 404 for /login/{provider} and its callback if the provider is unknown, disabled or
+// not usable (status ERROR). The provider is looked up on every request.
+func (s *Server) LoginProviderContext(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.loginProviders == nil {
+			common.Throw(w, r, common.NotFoundError)
+			return
+		}
+		provider, ok := s.loginProviders.Resolve(chi.URLParam(r, "provider"))
+		if !ok {
+			common.Throw(w, r, common.NotFoundError)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), loginProviderKey{}, provider)))
+	})
+}
+
+// loginProviderKey stores the provider resolved by LoginProviderContext in the request context.
+type loginProviderKey struct{}
+
+// createExternalUser creates or updates the user who signed in with the provider. OIDC users are stored per
+// provider id, so that the same subject at two providers results in two users.
+func (s *Server) createExternalUser(ctx context.Context, provider authproviders.Provider, userInfo *auth.UserInformation) (*users.User, error) {
+	if provider.Type == common.TypeOIDC {
+		providerID := provider.ID
+		if provider.Source == authproviders.SourceDeployment {
+			providerID = users.DeploymentOIDCProviderID
+		}
+		return s.users.CreateOIDCUser(ctx, providerID, userInfo.Ident, userInfo.Name, userInfo.AvatarURL)
+	}
+	return s.users.Create(ctx, userInfo.Ident, userInfo.Name, userInfo.AvatarURL, provider.Type)
+}
 
 // AnonymousSignUpRequest represents the request to create a new anonymous user.
 type AnonymousSignUpRequest struct {
@@ -145,15 +191,17 @@ func (s *Server) verifyAuthProviderCallback(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	provider, err := common.NewAccountType(externalUser.Provider)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("user provider not supported"))
+	// the provider was resolved by LoginProviderContext; it is not derived from the goth provider name,
+	// because custom providers are named after their slug
+	provider, ok := r.Context().Value(loginProviderKey{}).(authproviders.Provider)
+	if !ok || provider.Slug != externalUser.Provider {
+		otel.RecordErrorSpan(span, errUnknownLoginProvider, new("user provider not supported"))
 		w.WriteHeader(http.StatusInternalServerError)
-		log.Errorw("unsupported user provider", "err", err)
+		log.Errorw("unsupported user provider", "provider", externalUser.Provider)
 		return
 	}
 
-	userInfo, err := s.auth.ExtractUserInformation(provider, &externalUser)
+	userInfo, err := s.auth.ExtractUserInformation(provider.Type, &externalUser)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("insufficient user information from external auth source"))
 		w.WriteHeader(http.StatusInternalServerError)
@@ -162,7 +210,7 @@ func (s *Server) verifyAuthProviderCallback(w http.ResponseWriter, r *http.Reque
 	}
 
 	var internalUser *users.User
-	internalUser, err = s.users.Create(ctx, userInfo.Ident, userInfo.Name, userInfo.AvatarURL, provider)
+	internalUser, err = s.createExternalUser(ctx, provider, userInfo)
 	if err != nil {
 		otel.RecordErrorSpan(span, err, new("failed to create user"))
 		w.WriteHeader(http.StatusInternalServerError)

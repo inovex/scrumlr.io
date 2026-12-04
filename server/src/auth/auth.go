@@ -17,7 +17,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/jwtauth/v5"
-	"uuid"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/gothic"
@@ -31,6 +30,7 @@ import (
 	"scrumlr.io/server/auth/devkeys"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/logger"
+	"uuid"
 )
 
 type Auth interface {
@@ -38,6 +38,9 @@ type Auth interface {
 	Verifier() func(http.Handler) http.Handler
 	Authenticator() func(http.Handler) http.Handler
 	Exists(accountType common.AccountType) bool
+	// ProviderError returns why a configured deployment provider could not be set up (e.g. failed OIDC discovery),
+	// nil if it is usable or not configured.
+	ProviderError(accountType common.AccountType) error
 	ExtractUserInformation(common.AccountType, *goth.User) (*UserInformation, error)
 }
 
@@ -59,6 +62,8 @@ type AuthConfiguration struct {
 	auth             *jwtauth.JWTAuth
 	database         *bun.DB
 	userService      users.UserService
+	// providerErrors holds why a configured provider could not be set up
+	providerErrors map[common.AccountType]error
 }
 
 type UserInformation struct {
@@ -84,6 +89,7 @@ func NewAuthConfiguration(providers map[string]AuthProviderConfiguration, unsafe
 }
 
 func (a *AuthConfiguration) initializeProviders() error {
+	a.providerErrors = map[common.AccountType]error{}
 	providers := []goth.Provider{}
 	if provider, ok := a.providers[(string)(common.Google)]; ok {
 		p := google.New(
@@ -149,11 +155,13 @@ func (a *AuthConfiguration) initializeProviders() error {
 			provider.UserNameScope,
 		)
 		if err != nil {
+			// the server starts anyway, the provider is shown with an error and cannot be used to sign in
 			logger.Get().Errorw("OIDC provider setup failed", "error", err)
+			a.providerErrors[common.TypeOIDC] = fmt.Errorf("OIDC discovery failed: %w", err)
+		} else {
+			p.SetName(strings.ToLower((string)(common.TypeOIDC)))
+			providers = append(providers, p)
 		}
-
-		p.SetName(strings.ToLower((string)(common.TypeOIDC)))
-		providers = append(providers, p)
 	}
 	goth.UseProviders(providers...)
 	gothic.GetProviderName = func(r *http.Request) (string, error) {
@@ -241,6 +249,10 @@ func (a *AuthConfiguration) Exists(accountType common.AccountType) bool {
 		return true
 	}
 	return false
+}
+
+func (a *AuthConfiguration) ProviderError(accountType common.AccountType) error {
+	return a.providerErrors[accountType]
 }
 
 func (a *AuthConfiguration) ExtractUserInformation(accountType common.AccountType, user *goth.User) (*UserInformation, error) {

@@ -798,3 +798,155 @@ func (_c *MockUserService_IsInstanceAdmin_Call) RunAndReturn(run func(ctx contex
 	_c.Call.Return(run)
 	return _c
 }
+
+// CreateOIDCUser provides a mock function for the type MockUserService
+func (_mock *MockUserService) CreateOIDCUser(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string) (*User, error) {
+	ret := _mock.Called(ctx, providerID, id, name, avatarUrl)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateOIDCUser")
+	}
+
+	var r0 *User
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, string) (*User, error)); ok {
+		return returnFunc(ctx, providerID, id, name, avatarUrl)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, string, string, string) *User); ok {
+		r0 = returnFunc(ctx, providerID, id, name, avatarUrl)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*User)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, string, string, string) error); ok {
+		r1 = returnFunc(ctx, providerID, id, name, avatarUrl)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_CreateOIDCUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateOIDCUser'
+type MockUserService_CreateOIDCUser_Call struct {
+	*mock.Call
+}
+
+// CreateOIDCUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - providerID uuid.UUID
+//   - id string
+//   - name string
+//   - avatarUrl string
+func (_e *MockUserService_Expecter) CreateOIDCUser(ctx any, providerID any, id any, name any, avatarUrl any) *MockUserService_CreateOIDCUser_Call {
+	return &MockUserService_CreateOIDCUser_Call{Call: _e.mock.On("CreateOIDCUser", ctx, providerID, id, name, avatarUrl)}
+}
+
+func (_c *MockUserService_CreateOIDCUser_Call) Run(run func(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string)) *MockUserService_CreateOIDCUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_CreateOIDCUser_Call) Return(user *User, err error) *MockUserService_CreateOIDCUser_Call {
+	_c.Call.Return(user, err)
+	return _c
+}
+
+func (_c *MockUserService_CreateOIDCUser_Call) RunAndReturn(run func(ctx context.Context, providerID uuid.UUID, id string, name string, avatarUrl string) (*User, error)) *MockUserService_CreateOIDCUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOIDCProviderID provides a mock function for the type MockUserService
+func (_mock *MockUserService) GetOIDCProviderID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOIDCProviderID")
+	}
+
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) uuid.UUID); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Get(0).(uuid.UUID)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_GetOIDCProviderID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOIDCProviderID'
+type MockUserService_GetOIDCProviderID_Call struct {
+	*mock.Call
+}
+
+// GetOIDCProviderID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserService_Expecter) GetOIDCProviderID(ctx any, userID any) *MockUserService_GetOIDCProviderID_Call {
+	return &MockUserService_GetOIDCProviderID_Call{Call: _e.mock.On("GetOIDCProviderID", ctx, userID)}
+}
+
+func (_c *MockUserService_GetOIDCProviderID_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserService_GetOIDCProviderID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_GetOIDCProviderID_Call) Return(uUID uuid.UUID, err error) *MockUserService_GetOIDCProviderID_Call {
+	_c.Call.Return(uUID, err)
+	return _c
+}
+
+func (_c *MockUserService_GetOIDCProviderID_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)) *MockUserService_GetOIDCProviderID_Call {
+	_c.Call.Return(run)
+	return _c
+}

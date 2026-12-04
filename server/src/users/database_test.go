@@ -213,7 +213,7 @@ func (suite *DatabaseUserTestSuite) TestDatabaseCreateOIDCUser() {
 	database := NewUserDatabase(suite.db)
 	userName := "Stan"
 
-	dbUser, err := database.CreateOIDCUser(context.Background(), "oidcId", userName, "")
+	dbUser, err := database.CreateOIDCUser(context.Background(), DeploymentOIDCProviderID, "oidcId", userName, "")
 
 	assert.Nil(t, err)
 	assert.Equal(t, userName, dbUser.Name)
