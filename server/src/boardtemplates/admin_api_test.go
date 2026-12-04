@@ -34,7 +34,10 @@ const validInstanceTemplateBody = `{"template":{"name":"Team health check","desc
 
 func serve(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(method, path, bytes.NewBufferString(body)))
+	request := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+	// clients send JSON bodies with this content type, which the request decoding relies on
+	request.Header.Set("Content-Type", "application/json")
+	handler.ServeHTTP(response, request)
 	return response
 }
 
