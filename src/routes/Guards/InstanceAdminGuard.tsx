@@ -1,5 +1,6 @@
 import {PropsWithChildren} from "react";
 import {useAppSelector} from "store";
+import {isInstanceAdmin} from "store/features/auth/selectors";
 import {NotFound} from "routes/NotFound";
 
 /**
@@ -7,10 +8,7 @@ import {NotFound} from "routes/NotFound";
  * Everybody else sees the regular not-found page, so the existence of the protected page is not revealed.
  */
 export const InstanceAdminGuard = ({children}: PropsWithChildren) => {
-  const isInstanceAdmin = useAppSelector((state) => {
-    const user = state.auth.user;
-    return !!user && !user.isAnonymous && user.instanceRole === "ADMIN";
-  });
+  const isAdmin = useAppSelector(isInstanceAdmin);
 
-  return isInstanceAdmin ? <>{children}</> : <NotFound />;
+  return isAdmin ? <>{children}</> : <NotFound />;
 };

@@ -12,6 +12,7 @@ import {ArrowLeftIcon, CloseIcon, LockClosedIcon, LogoutIcon} from "components/I
 import {MENU_ENTRIES, MenuEntry, MenuItemConfig, MenuItemKey, MOBILE_BREAKPOINT} from "constants/settings";
 import {getColorClassName} from "constants/colors";
 import {signOut} from "store/features/auth/thunks";
+import {isInstanceAdmin} from "store/features/auth/selectors";
 import "./SettingsDialog.scss";
 
 type SettingsDialogProps = {
@@ -24,7 +25,7 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const me = useAppSelector((state) => state.auth.user!);
-  const isInstanceAdmin = !me.isAnonymous && me.instanceRole === "ADMIN";
+  const isAdmin = useAppSelector(isInstanceAdmin);
   const isBoardModerator = useAppSelector((state) => state.participants?.self?.role === "MODERATOR" || state.participants?.self?.role === "OWNER");
 
   const [activeMenuItem, setActiveMenuItem] = useState<MenuItemConfig>();
@@ -133,7 +134,7 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
               {/* render all menu items */}
               <nav className="settings-dialog__navigation">{MENU_ENTRIES.map((menuEntry) => renderMenuItem(menuEntry))}</nav>
               {/* absolute link: the administration page is not part of the settings dialog */}
-              {isInstanceAdmin && (
+              {isAdmin && (
                 <Link to="/admin" className="navigation__item accent-color__backlog-blue">
                   <LockClosedIcon className="navigation-item__icon" />
                   <div className="navigation-item__content">
