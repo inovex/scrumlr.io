@@ -8,6 +8,7 @@ import {
   CreateAuthProviderRequest,
   DiscoveryTestResult,
   InstanceSettingKey,
+  InstanceSettings,
   InstanceSettingValue,
   UNKNOWN_ERROR_CODE,
 } from "./types";
@@ -36,6 +37,11 @@ export const fetchInstanceSettings = createAsyncThunk<AdminSettingsDto, void, Re
 export const updateInstanceSetting = createAsyncThunk<AdminSettingsDto, {key: InstanceSettingKey; value: InstanceSettingValue}, RejectWithCode>(
   "instanceSettings/update",
   ({key, value}, {rejectWithValue}) => withErrorCode(() => API.updateSettings({[key]: value}), rejectWithValue)
+);
+
+// pessimistic: saves several settings in one request (e.g. settings that depend on each other); applied after the server confirmed them
+export const saveInstanceSettings = createAsyncThunk<AdminSettingsDto, InstanceSettings, RejectWithCode>("instanceSettings/save", (patch, {rejectWithValue}) =>
+  withErrorCode(() => API.updateSettings(patch), rejectWithValue)
 );
 
 export const fetchAuthProviders = createAsyncThunk<AdminProvidersDto, void, RejectWithCode>("instanceSettings/fetchAuthProviders", (_payload, {rejectWithValue}) =>

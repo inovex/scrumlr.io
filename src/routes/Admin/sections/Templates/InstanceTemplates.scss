@@ -1,102 +1,118 @@
 @use "constants/styles";
 
-.instance-templates__actions {
-  display: flex;
-  justify-content: flex-end;
-}
+// the instance templates as rows of a table: name (with badge), number of columns and visible actions
+.instance-templates__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--admin-text);
 
-.instance-templates__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: -2px;
+  }
 
-.instance-templates__item {
-  display: flex;
-  align-items: center;
-  gap: styles.$spacing--sm;
-  padding: styles.$spacing--sm styles.$spacing--base;
+  th {
+    padding: styles.$spacing--sm styles.$spacing--md;
+    font-size: styles.$text--xs;
+    font-weight: 700;
+    text-align: left;
+    color: var(--admin-text-muted);
+    background-color: var(--admin-surface-subtle);
+  }
 
-  & + & {
-    border-top: 1px solid styles.$gray--300;
+  td {
+    padding: styles.$spacing--sm styles.$spacing--md;
+    vertical-align: middle;
+    border-top: 1px solid var(--admin-border);
   }
 }
 
-.instance-templates__item-text {
+.instance-templates__name-cell {
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--xs;
   min-width: 0;
 }
 
-.instance-templates__item-name {
-  font-weight: 500;
-  color: styles.$navy--800;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.instance-templates__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.instance-templates__columns {
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
   white-space: nowrap;
 }
 
-.instance-templates__item-details {
+.instance-templates__actions {
   display: flex;
-  align-items: center;
-  gap: styles.$spacing--xs;
-  font-size: styles.$text--xs;
-  color: styles.$navy--800;
+  justify-content: flex-end;
+  gap: styles.$spacing--xxs;
 }
 
-.instance-templates__badge {
-  padding: 0 styles.$spacing--xs;
-  border-radius: styles.$rounded--small;
-  background-color: styles.$gray--200;
-}
-
-.instance-templates__icon-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: styles.$icon--large;
-  height: styles.$icon--large;
-  padding: 0;
+.instance-templates__action {
+  min-height: 32px;
+  padding: 0 styles.$spacing--sm;
   border: none;
   border-radius: styles.$rounded--small;
   background: none;
-  color: styles.$navy--800;
+  font: inherit;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-accent-text);
   cursor: pointer;
 
-  svg {
-    width: styles.$icon--medium;
-    height: styles.$icon--medium;
+  &:hover {
+    background-color: var(--admin-surface-subtle);
   }
 
-  &:hover,
   &:focus-visible {
-    background-color: styles.$gray--200;
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
   }
+}
+
+.instance-templates__action--danger {
+  color: var(--admin-danger);
+}
+
+.instance-templates__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: styles.$spacing--base;
+  padding: styles.$spacing--lg styles.$spacing--md;
+
+  p {
+    margin: 0;
+    color: var(--admin-text-muted);
+  }
+}
+
+.instance-templates__error {
+  display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xxs;
+  margin: 0;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-danger);
+}
+
+.instance-templates__error-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .instance-template-editor {
   width: 100%;
 
-  .admin-section__info {
+  .admin-section__info,
+  .instance-templates__error {
     margin-bottom: styles.$spacing--base;
-  }
-}
-
-[data-theme="dark"] {
-  .instance-templates__item + .instance-templates__item {
-    border-top-color: styles.$navy--600;
-  }
-
-  .instance-templates__item-name,
-  .instance-templates__item-details,
-  .instance-templates__icon-button {
-    color: styles.$gray--000;
-  }
-
-  .instance-templates__badge,
-  .instance-templates__icon-button:hover,
-  .instance-templates__icon-button:focus-visible {
-    background-color: styles.$navy--600;
   }
 }

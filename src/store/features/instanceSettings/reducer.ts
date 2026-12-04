@@ -1,10 +1,11 @@
 import {createReducer} from "@reduxjs/toolkit";
-import {InstanceSettingsState, UNKNOWN_ERROR_CODE} from "./types";
+import {InstanceSettingKey, InstanceSettingsState, UNKNOWN_ERROR_CODE} from "./types";
 import {
   createAuthProvider,
   deleteAuthProvider,
   fetchAuthProviders,
   fetchInstanceSettings,
+  saveInstanceSettings,
   setAuthProviderEnabled,
   testAuthProviderDiscovery,
   updateInstanceSetting,
@@ -57,6 +58,12 @@ export const instanceSettingsReducer = createReducer(initialInstanceSettingsStat
       const {key} = action.meta.arg;
       delete state.pending[key];
       state.errors[key] = action.payload ?? UNKNOWN_ERROR_CODE;
+    })
+    .addCase(saveInstanceSettings.fulfilled, (state, action) => {
+      // only take over the saved keys: responses of parallel updates may contain outdated values of other keys
+      (Object.keys(action.meta.arg) as InstanceSettingKey[]).forEach((key) => {
+        state.settings[key] = action.payload.settings[key];
+      });
     })
     // auth providers
     .addCase(fetchAuthProviders.pending, (state) => {
