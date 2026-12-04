@@ -49,6 +49,7 @@ type oidcDocument struct {
 	Discovery
 	UserInfoEndpoint   string `json:"userinfo_endpoint"`
 	EndSessionEndpoint string `json:"end_session_endpoint"`
+	JWKSURI            string `json:"jwks_uri"`
 }
 
 // Discover fetches and validates the discovery document at the url.
@@ -125,11 +126,44 @@ func (d *Discoverer) fetch(ctx context.Context, discoveryURL string) (oidcDocume
 	if len(missing) > 0 {
 		return oidcDocument{}, fmt.Errorf("the discovery document lacks %s", strings.Join(missing, ", "))
 	}
+	if err := validateEndpoints(document); err != nil {
+		return oidcDocument{}, err
+	}
 	return document, nil
+}
+
+// validateEndpoints applies the rule of the discovery url to the endpoints of the document: the client secret and
+// the tokens must never be sent in plain text to a remote host.
+func validateEndpoints(document oidcDocument) error {
+	endpoints := []struct {
+		name     string
+		value    string
+		optional bool
+	}{
+		{name: "authorization_endpoint", value: document.AuthorizationEndpoint},
+		{name: "token_endpoint", value: document.TokenEndpoint},
+		{name: "userinfo_endpoint", value: document.UserInfoEndpoint, optional: true},
+		{name: "jwks_uri", value: document.JWKSURI, optional: true},
+		{name: "end_session_endpoint", value: document.EndSessionEndpoint, optional: true},
+	}
+	for _, endpoint := range endpoints {
+		if endpoint.optional && strings.TrimSpace(endpoint.value) == "" {
+			continue
+		}
+		if _, err := validateEndpointURL(endpoint.value); err != nil {
+			return fmt.Errorf("the %s of the discovery document must be an absolute https url", endpoint.name)
+		}
+	}
+	return nil
 }
 
 // validateDiscoveryURL allows absolute https urls and plain http urls to loopback hosts.
 func validateDiscoveryURL(discoveryURL string) (*url.URL, error) {
+	return validateEndpointURL(discoveryURL)
+}
+
+// validateEndpointURL allows absolute https urls and plain http urls to loopback hosts.
+func validateEndpointURL(discoveryURL string) (*url.URL, error) {
 	target, err := url.Parse(strings.TrimSpace(discoveryURL))
 	if err != nil || target.Host == "" || target.Hostname() == "" {
 		return nil, errors.New("the discovery url must be an absolute https url")
