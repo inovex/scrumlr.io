@@ -15,10 +15,19 @@
     background-color: var(--admin-surface-subtle);
   }
 
+  tbody th,
   td {
     padding: styles.$spacing--sm styles.$spacing--md;
     vertical-align: middle;
     border-top: 1px solid var(--admin-border);
+  }
+
+  tbody th {
+    font-size: inherit;
+    font-weight: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
   }
 }
 
@@ -85,9 +94,66 @@
     outline-offset: 2px;
   }
 
-  // locked controls keep the color of their state and stay focusable
   &[aria-disabled="true"] {
     cursor: not-allowed;
+  }
+}
+
+// own look of the checkbox: the app styles all checkboxes globally without a check mark.
+// Unchecked: border (contrast of at least 3:1 to the card); checked: accent area with a check mark.
+// A locked checked checkbox (the default must stay allowed) keeps the accent, like locked switches.
+.admin .board-defaults__table .board-defaults__checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  border: 2px solid var(--admin-text-muted);
+  border-radius: 4px;
+  background-color: var(--admin-surface);
+  color: var(--admin-surface);
+  vertical-align: middle;
+
+  &::before {
+    content: "";
+    box-sizing: border-box;
+    width: 6px;
+    height: 11px;
+    margin-top: -2px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    background: none;
+    transform: rotate(45deg) scale(0);
+    transition: transform 80ms ease-in-out;
+  }
+
+  &:checked {
+    border-color: var(--admin-accent-text);
+    background-color: var(--admin-accent-text);
+
+    // the global checkbox style fills the check mark area in dark mode
+    &::before {
+      background: none;
+      transform: rotate(45deg) scale(1);
+    }
+  }
+
+  &:hover {
+    box-shadow: none;
+  }
+
+  &:hover:not([aria-disabled="true"]) {
+    box-shadow: 0 0 0 3px var(--admin-surface-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin .board-defaults__table .board-defaults__checkbox::before {
+    transition: none;
   }
 }
 

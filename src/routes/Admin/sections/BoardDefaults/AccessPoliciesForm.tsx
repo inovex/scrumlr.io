@@ -115,7 +115,7 @@ export const AccessPoliciesForm = ({saved}: AccessPoliciesFormProps) => {
   return (
     <form className="board-defaults__policies" aria-labelledby={TITLE_ID} aria-describedby={DESCRIPTION_ID} onSubmit={save} noValidate>
       <AdminCard title={<span id={TITLE_ID}>{t("Admin.BoardDefaults.accessPolicies")}</span>} description={<span id={DESCRIPTION_ID}>{t("Admin.BoardDefaults.allowedHint")}</span>}>
-        <table className="board-defaults__table">
+        <table className="board-defaults__table" aria-labelledby={TITLE_ID}>
           <thead>
             <tr>
               <th scope="col">{t("Admin.BoardDefaults.policyColumn")}</th>
@@ -143,7 +143,7 @@ export const AccessPoliciesForm = ({saved}: AccessPoliciesFormProps) => {
 
               return (
                 <tr key={policy} className={classNames({"board-defaults__row--not-allowed": !allowed})}>
-                  <td>
+                  <th scope="row">
                     <div className="board-defaults__policy">
                       <span className="board-defaults__policy-icon" aria-hidden>
                         {icon}
@@ -158,7 +158,7 @@ export const AccessPoliciesForm = ({saved}: AccessPoliciesFormProps) => {
                         )}
                       </div>
                     </div>
-                  </td>
+                  </th>
                   <td className="board-defaults__control-column">
                     <input
                       type="checkbox"
@@ -214,14 +214,19 @@ export const AccessPoliciesForm = ({saved}: AccessPoliciesFormProps) => {
               </span>
             )}
           </div>
-          <button
-            type="button"
-            className={classNames("button", "button--secondary", "button--small", getColorClassName(ADMIN_ACCENT_COLOR))}
-            disabled={!dirty || saving}
-            onClick={discard}
-          >
-            {t("Admin.BoardDefaults.discard")}
-          </button>
+          {/* only offered while there is something to discard */}
+          {dirty && (
+            <button
+              type="button"
+              className={classNames("button", "button--secondary", "button--small", getColorClassName(ADMIN_ACCENT_COLOR))}
+              aria-disabled={saving || undefined}
+              onClick={() => {
+                if (!saving) discard();
+              }}
+            >
+              {t("Admin.BoardDefaults.discard")}
+            </button>
+          )}
           <button
             type="submit"
             className={classNames("button", "button--primary", "button--small", getColorClassName(ADMIN_ACCENT_COLOR))}
