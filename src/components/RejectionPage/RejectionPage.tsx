@@ -1,6 +1,6 @@
 import {useTranslation} from "react-i18next";
 import {useEffect, useState, useRef, useCallback} from "react";
-import {useParams} from "react-router";
+import {useLocation, useNavigate, useParams} from "react-router";
 import {ScrumlrLogo} from "components/ScrumlrLogo";
 import {API} from "api";
 import {useAppDispatch} from "store";
@@ -14,7 +14,7 @@ import BackgroundDetails from "assets/pages/404/Details.svg?react";
 import "./RejectionPage.scss";
 
 type RejectionPageProps = {
-  status: "rejected" | "too_many_join_requests" | "banned";
+  status: "rejected" | "too_many_join_requests" | "banned" | "anonymous_join_disabled";
 };
 // retry interval for banned users in milliseconds
 const BANNED_RETRY_INTERVAL_MS = 30_000;
@@ -26,7 +26,20 @@ export const RejectionPage = ({status}: RejectionPageProps) => {
   const [isRetrying, setIsRetrying] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const isBanned = status === "banned";
+  const isAnonymousJoinDisabled = status === "anonymous_join_disabled";
+
+  const describeRejection = () => {
+    if (isBanned) return t("RejectionPage.banned");
+    if (isAnonymousJoinDisabled) return t("RejectionPage.anonymousJoinDisabled");
+    return t("RejectionPage.description");
+  };
+
+  // signing in with an account brings the user back to this board afterwards
+  const signIn = () => navigate("/login", {state: {from: {pathname: location.pathname}}});
 
   // probes the join endpoint without putting the redux store into "pending"
   // so the rejection page (and its retry button) stays mounted when the attempt fails.
@@ -80,12 +93,17 @@ export const RejectionPage = ({status}: RejectionPageProps) => {
       <main className="rejection-page__main">
         <div className="rejection-page__content">
           <div className="rejection-page__title">{t("RejectionPage.title")}</div>
-          <div className="rejection-page__description">{isBanned ? t("RejectionPage.banned") : t("RejectionPage.description")}</div>
+          <div className="rejection-page__description">{describeRejection()}</div>
           {isBanned && <div className="rejection-page__hint">{t("RejectionPage.bannedRetryHint", {interval: BANNED_RETRY_INTERVAL_MS / 1000})}</div>}
           <div className="rejection-page__button-group">
             {isBanned && (
               <Button className="rejection-board__retry" onClick={tryRejoin} disabled={isRetrying} testId="rejection-board__retry" color="backlog-blue">
                 {isRetrying ? t("RejectionPage.retrying") : t("RejectionPage.retry")}
+              </Button>
+            )}
+            {isAnonymousJoinDisabled && (
+              <Button className="rejection-board__sign-in" onClick={signIn} testId="rejection-board__sign-in" color="backlog-blue">
+                {t("RejectionPage.signIn")}
               </Button>
             )}
             <Button

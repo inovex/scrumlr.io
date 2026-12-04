@@ -24,6 +24,8 @@ import {StackView} from "./StackView";
 import RouteChangeObserver from "./RouteChangeObserver";
 import {BoardEditor, TemplateEditor} from "routes/Boards/Editor";
 import {VerifiedAccountGuard} from "./Guards/VerifiedAccountGuard";
+import {InstanceAdminGuard} from "./Guards/InstanceAdminGuard";
+import {Admin} from "./Admin/Admin";
 
 const Router = () => {
   const feedbackEnabled = useAppSelector((state) => state.view.feedbackEnabled);
@@ -116,6 +118,16 @@ const Router = () => {
             </Route>
           </Route>
         </Route>
+        <Route
+          path="/admin/*"
+          element={
+            <RequireAuthentication>
+              <InstanceAdminGuard>
+                <Admin />
+              </InstanceAdminGuard>
+            </RequireAuthentication>
+          }
+        />
         <Route path="/login" element={<LoginBoard />} />
         <Route
           path="/board/:boardId/print"

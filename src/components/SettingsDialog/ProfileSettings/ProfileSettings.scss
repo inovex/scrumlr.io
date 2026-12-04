@@ -44,3 +44,23 @@
     }
   }
 }
+
+.profile-settings__user-id {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xs;
+}
+
+.profile-settings__user-id-hint {
+  margin: 0;
+  font-size: styles.$text--xs;
+  overflow-wrap: anywhere;
+
+  code {
+    user-select: all;
+  }
+}
+
+[data-theme="dark"] .profile-settings__user-id-hint {
+  color: styles.$gray--000;
+}

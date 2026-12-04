@@ -9,6 +9,7 @@ import {getColorClassName} from "constants/colors";
 import {AvatarSettings} from "../Components/AvatarSettings";
 import {UserDeletion} from "../Components/UserDeletion";
 import {SettingsInput} from "../Components/SettingsInput";
+import {UserId} from "./UserId";
 import "./ProfileSettings.scss";
 
 export const ProfileSettings = () => {
@@ -40,6 +41,7 @@ export const ProfileSettings = () => {
           />
 
           <AvatarSettings id={id} />
+          {!self.isAnonymous && <UserId id={id} />}
           <UserDeletion id={id} />
         </div>
       </div>

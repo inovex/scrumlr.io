@@ -8,10 +8,11 @@ import {Portal} from "components/Portal";
 import {ScrumlrLogo} from "components/ScrumlrLogo";
 import {useAppDispatch, useAppSelector} from "store";
 import {dialogTransitionConfig} from "utils/transitionConfig";
-import {ArrowLeftIcon, CloseIcon, LogoutIcon} from "components/Icon";
+import {ArrowLeftIcon, CloseIcon, LockClosedIcon, LogoutIcon} from "components/Icon";
 import {MENU_ENTRIES, MenuEntry, MenuItemConfig, MenuItemKey, MOBILE_BREAKPOINT} from "constants/settings";
 import {getColorClassName} from "constants/colors";
 import {signOut} from "store/features/auth/thunks";
+import {isInstanceAdmin} from "store/features/auth/selectors";
 import "./SettingsDialog.scss";
 
 type SettingsDialogProps = {
@@ -24,6 +25,7 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const me = useAppSelector((state) => state.auth.user!);
+  const isAdmin = useAppSelector(isInstanceAdmin);
   const isBoardModerator = useAppSelector((state) => state.participants?.self?.role === "MODERATOR" || state.participants?.self?.role === "OWNER");
 
   const [activeMenuItem, setActiveMenuItem] = useState<MenuItemConfig>();
@@ -131,6 +133,16 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
               <ScrumlrLogo className="settings-dialog__scrumlr-logo" />
               {/* render all menu items */}
               <nav className="settings-dialog__navigation">{MENU_ENTRIES.map((menuEntry) => renderMenuItem(menuEntry))}</nav>
+              {/* absolute link: the administration page is not part of the settings dialog */}
+              {isAdmin && (
+                <Link to="/admin" className="navigation__item accent-color__backlog-blue">
+                  <LockClosedIcon className="navigation-item__icon" />
+                  <div className="navigation-item__content">
+                    <p className="navigation-item__name">{t("Admin.menuEntry")}</p>
+                    <p className="navigation-item__description">{t("Admin.menuEntryDescription")}</p>
+                  </div>
+                </Link>
+              )}
               <button className="navigation__item navigation__item--logout accent-color__poker-purple" type="button" onClick={handleLogout}>
                 <span className="navigation-item__icon">
                   <LogoutIcon />

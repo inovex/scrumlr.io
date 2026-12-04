@@ -3,7 +3,7 @@ import {createAsyncThunk} from "@reduxjs/toolkit";
 import {ApplicationState, retryable} from "store";
 import {API} from "api";
 import {SERVER_WEBSOCKET_PROTOCOL} from "config";
-import {permittedBoardAccess, bannedFromBoard, incorrectPassphrase, passphraseChallengeRequired, rejectedBoardAccess, tooManyJoinRequests} from "../board";
+import {permittedBoardAccess, anonymousJoinDisabled, bannedFromBoard, incorrectPassphrase, passphraseChallengeRequired, rejectedBoardAccess, tooManyJoinRequests} from "../board";
 
 let socket: Socket | null = null;
 
@@ -62,6 +62,9 @@ export const joinBoard = createAsyncThunk<void, {boardId: string; passphrase?: s
         break;
       case "BANNED":
         dispatch(bannedFromBoard());
+        break;
+      case "ANONYMOUS_JOIN_DISABLED":
+        dispatch(anonymousJoinDisabled());
         break;
       default:
         break;

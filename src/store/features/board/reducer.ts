@@ -3,6 +3,7 @@ import {Board, BoardState} from "store/features/board/types";
 import {Timer} from "utils/timer";
 import {
   bannedFromBoard,
+  anonymousJoinDisabled,
   incorrectPassphrase,
   initializeBoard,
   passphraseChallengeRequired,
@@ -57,6 +58,9 @@ export const boardReducer = createReducer(initialState, (builder) => {
     })
     .addCase(bannedFromBoard, (state) => {
       state.status = "banned";
+    })
+    .addCase(anonymousJoinDisabled, (state) => {
+      state.status = "anonymous_join_disabled";
     })
     .addMatcher(isAnyOf(joinBoard.pending, pendingBoardAccessConfirmation.pending), (state) => {
       state.status = "pending";
