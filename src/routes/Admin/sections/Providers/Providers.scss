@@ -1,0 +1,56 @@
+@use "constants/styles";
+
+.admin-providers__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-providers__item {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--base;
+  padding: styles.$spacing--sm styles.$spacing--lg;
+  color: styles.$navy--900;
+
+  & + & {
+    border-top: 0.5px solid styles.$gray--300;
+  }
+}
+
+.admin-providers__icon {
+  width: styles.$icon--medium;
+  height: styles.$icon--medium;
+  flex-shrink: 0;
+}
+
+.admin-providers__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-providers__name {
+  font-weight: 700;
+}
+
+.admin-providers__detail,
+.admin-providers__current {
+  font-size: styles.$text--xs;
+}
+
+.admin-providers__current {
+  font-weight: 700;
+  color: var(--accent-color--light);
+}
+
+[data-theme="dark"] {
+  .admin-providers__item {
+    color: styles.$gray--000;
+
+    & + .admin-providers__item {
+      border-top-color: styles.$navy--600;
+    }
+  }
+}
