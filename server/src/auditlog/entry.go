@@ -5,12 +5,12 @@ package auditlog
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
+	"unicode/utf8"
 
 	"uuid"
 )
-
-// errNotImplemented is returned by functions that are not implemented yet.
-var errNotImplemented = errors.New("not implemented")
 
 // Action is the kind of a recorded change. Only the actions listed in AllActions can be written or filtered.
 type Action string
@@ -82,17 +82,60 @@ var (
 	ErrUnknownAction = errors.New("unknown audit log action")
 )
 
+// maxTextLength is the length of the varchar(64) columns actor_label, target_id and ticket_ref.
+const maxTextLength = 64
+
+// actionTargets maps every action to the type of its target; actions without target map to "".
+var actionTargets = map[Action]TargetType{
+	ActionSettingsUpdated:       TargetTypeSetting,
+	ActionProviderCreated:       TargetTypeProvider,
+	ActionProviderDeleted:       TargetTypeProvider,
+	ActionProviderEnabled:       TargetTypeProvider,
+	ActionProviderDisabled:      TargetTypeProvider,
+	ActionTemplateCreated:       TargetTypeTemplate,
+	ActionTemplateUpdated:       TargetTypeTemplate,
+	ActionTemplateDeleted:       TargetTypeTemplate,
+	ActionAdminGranted:          TargetTypeUser,
+	ActionAdminRevoked:          TargetTypeUser,
+	ActionUserSearched:          "",
+	ActionUserExported:          TargetTypeUser,
+	ActionUserDeleted:           TargetTypeUser,
+	ActionBoardDeleted:          TargetTypeBoard,
+	ActionBoardOwnerTransferred: TargetTypeBoard,
+	ActionAccessDenied:          "",
+}
+
 // AllActions returns every action that can be written and filtered.
 func AllActions() []Action {
-	return nil
+	return []Action{
+		ActionSettingsUpdated,
+		ActionProviderCreated,
+		ActionProviderDeleted,
+		ActionProviderEnabled,
+		ActionProviderDisabled,
+		ActionTemplateCreated,
+		ActionTemplateUpdated,
+		ActionTemplateDeleted,
+		ActionAdminGranted,
+		ActionAdminRevoked,
+		ActionUserSearched,
+		ActionUserExported,
+		ActionUserDeleted,
+		ActionBoardDeleted,
+		ActionBoardOwnerTransferred,
+		ActionAccessDenied,
+	}
 }
 
 // ParseAction returns the action with the given name or ErrUnknownAction.
 func ParseAction(name string) (Action, error) {
-	return "", errNotImplemented
+	if _, ok := actionTargets[Action(name)]; !ok {
+		return "", fmt.Errorf("%w: %q", ErrUnknownAction, name)
+	}
+	return Action(name), nil
 }
 
-// Actor is who made a change. Admins have an id; the command line and the system have none.
+// Actor is who made a change. Admins and denied users have an id; the command line and the system have none.
 // Label is only stored for deletions (the name of the admin at that time).
 type Actor struct {
 	Type  ActorType
@@ -102,12 +145,12 @@ type Actor struct {
 
 // AdminActor is an instance admin acting through the API.
 func AdminActor(id uuid.UUID) Actor {
-	return Actor{}
+	return Actor{Type: ActorTypeAdmin, ID: &id}
 }
 
 // CLIActor is the operator acting through the server command line.
 func CLIActor() Actor {
-	return Actor{}
+	return Actor{Type: ActorTypeCLI}
 }
 
 // Target is the object a change was made to. ID is a UUID, a provider slug or a setting key.
@@ -129,7 +172,7 @@ type SettingsUpdatedDetails struct {
 	NewValue json.RawMessage `json:"newValue"`
 }
 
-func (SettingsUpdatedDetails) allowedFor(Action) bool { return false }
+func (SettingsUpdatedDetails) allowedFor(action Action) bool { return action == ActionSettingsUpdated }
 
 // ProviderDetails are the details of provider.created and provider.deleted.
 type ProviderDetails struct {
@@ -137,26 +180,35 @@ type ProviderDetails struct {
 	Type string `json:"type"`
 }
 
-func (ProviderDetails) allowedFor(Action) bool { return false }
+func (ProviderDetails) allowedFor(action Action) bool {
+	return action == ActionProviderCreated || action == ActionProviderDeleted
+}
 
 // ProviderToggleDetails are the details of provider.enabled and provider.disabled.
 type ProviderToggleDetails struct {
 	Slug string `json:"slug"`
 }
 
-func (ProviderToggleDetails) allowedFor(Action) bool { return false }
-
-// TemplateDetails are the details of template.created, template.updated and template.deleted.
-type TemplateDetails struct {
-	ColumnCount int `json:"columnCount"`
+func (ProviderToggleDetails) allowedFor(action Action) bool {
+	return action == ActionProviderEnabled || action == ActionProviderDisabled
 }
 
-func (TemplateDetails) allowedFor(Action) bool { return false }
+// TemplateDetails are the details of template.created, template.updated and template.deleted.
+// Templates have at least one column, so a ColumnCount of 0 means the count is unknown and is left out.
+type TemplateDetails struct {
+	ColumnCount int `json:"columnCount,omitempty"`
+}
+
+func (TemplateDetails) allowedFor(action Action) bool {
+	return action == ActionTemplateCreated || action == ActionTemplateUpdated || action == ActionTemplateDeleted
+}
 
 // NoDetails are the (empty) details of admin.granted, admin.revoked and user.exported.
 type NoDetails struct{}
 
-func (NoDetails) allowedFor(Action) bool { return false }
+func (NoDetails) allowedFor(action Action) bool {
+	return action == ActionAdminGranted || action == ActionAdminRevoked || action == ActionUserExported
+}
 
 // UserSearchedDetails are the details of user.searched. The search term is never recorded.
 type UserSearchedDetails struct {
@@ -164,7 +216,7 @@ type UserSearchedDetails struct {
 	ResultCount int      `json:"resultCount"`
 }
 
-func (UserSearchedDetails) allowedFor(Action) bool { return false }
+func (UserSearchedDetails) allowedFor(action Action) bool { return action == ActionUserSearched }
 
 // AccessDeniedDetails are the details of access.denied: the method and the route pattern, never the query.
 type AccessDeniedDetails struct {
@@ -172,7 +224,7 @@ type AccessDeniedDetails struct {
 	Route  string `json:"route"`
 }
 
-func (AccessDeniedDetails) allowedFor(Action) bool { return false }
+func (AccessDeniedDetails) allowedFor(action Action) bool { return action == ActionAccessDenied }
 
 // Entry is a change to be written to the audit log.
 type Entry struct {
@@ -187,64 +239,152 @@ type Entry struct {
 	Details    Details
 }
 
+var reasonCodes = []string{ReasonDataSubjectRequest, ReasonAbuse, ReasonOther, ReasonAbandoned}
+
+var targetTypes = []TargetType{TargetTypeUser, TargetTypeBoard, TargetTypeSetting, TargetTypeProvider, TargetTypeTemplate}
+
 // Validate checks the entry against the rules of its action and returns an error wrapping ErrInvalidEntry.
 func (e Entry) Validate() error {
-	return errNotImplemented
+	expectedTarget, known := actionTargets[e.Action]
+	if !known {
+		return invalid("unknown action %q", e.Action)
+	}
+	if e.Details == nil || !e.Details.allowedFor(e.Action) {
+		return invalid("details %T are not allowed for %s", e.Details, e.Action)
+	}
+	if err := e.validateActor(); err != nil {
+		return err
+	}
+	if err := e.validateTarget(expectedTarget); err != nil {
+		return err
+	}
+	if e.Outcome != "" && e.Outcome != OutcomeSuccess && e.Outcome != OutcomeDenied {
+		return invalid("unknown outcome %q", e.Outcome)
+	}
+	if e.ReasonCode != nil && !slices.Contains(reasonCodes, *e.ReasonCode) {
+		return invalid("unknown reason code %q", *e.ReasonCode)
+	}
+	if e.TicketRef != nil && utf8.RuneCountInString(*e.TicketRef) > maxTextLength {
+		return invalid("ticket reference longer than %d characters", maxTextLength)
+	}
+	return nil
+}
+
+func (e Entry) validateActor() error {
+	switch e.Actor.Type {
+	case ActorTypeAdmin:
+		if e.Actor.ID == nil {
+			return invalid("an admin actor needs an id")
+		}
+	case ActorTypeUser:
+		if e.Action != ActionAccessDenied {
+			return invalid("a user without admin role can only be denied access")
+		}
+		if e.Actor.ID == nil {
+			return invalid("a denied user needs an id")
+		}
+	case ActorTypeCLI, ActorTypeSystem:
+		if e.Actor.ID != nil {
+			return invalid("the %s actor has no id", e.Actor.Type)
+		}
+	default:
+		return invalid("unknown actor type %q", e.Actor.Type)
+	}
+	if e.Actor.Label != nil && utf8.RuneCountInString(*e.Actor.Label) > maxTextLength {
+		return invalid("actor label longer than %d characters", maxTextLength)
+	}
+	return nil
+}
+
+func (e Entry) validateTarget(expected TargetType) error {
+	if expected == "" {
+		if e.Target != nil {
+			return invalid("%s has no target", e.Action)
+		}
+		return nil
+	}
+	if e.Target == nil {
+		return invalid("%s needs a target", e.Action)
+	}
+	if !slices.Contains(targetTypes, e.Target.Type) || e.Target.Type != expected {
+		return invalid("target type %q is not allowed for %s", e.Target.Type, e.Action)
+	}
+	if e.Target.ID == "" || utf8.RuneCountInString(e.Target.ID) > maxTextLength {
+		return invalid("the target id must have 1 to %d characters", maxTextLength)
+	}
+	return nil
+}
+
+func invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalidEntry, fmt.Sprintf(format, args...))
+}
+
+func adminEntry(action Action, actor uuid.UUID, target *Target, details Details) Entry {
+	return Entry{Action: action, Actor: AdminActor(actor), Target: target, Outcome: OutcomeSuccess, Details: details}
 }
 
 // SettingsUpdated records the change of a single instance setting.
 func SettingsUpdated(actor uuid.UUID, key string, oldValue, newValue json.RawMessage) Entry {
-	return Entry{}
+	return adminEntry(ActionSettingsUpdated, actor, &Target{Type: TargetTypeSetting, ID: key},
+		SettingsUpdatedDetails{Key: key, OldValue: oldValue, NewValue: newValue})
 }
 
 // ProviderCreated records a new custom login provider.
 func ProviderCreated(actor uuid.UUID, providerID uuid.UUID, slug, providerType string) Entry {
-	return Entry{}
+	return adminEntry(ActionProviderCreated, actor, &Target{Type: TargetTypeProvider, ID: providerID.String()},
+		ProviderDetails{Slug: slug, Type: providerType})
 }
 
 // ProviderDeleted records the removal of a custom login provider.
 func ProviderDeleted(actor uuid.UUID, providerID uuid.UUID, slug, providerType string) Entry {
-	return Entry{}
+	return adminEntry(ActionProviderDeleted, actor, &Target{Type: TargetTypeProvider, ID: providerID.String()},
+		ProviderDetails{Slug: slug, Type: providerType})
 }
 
 // ProviderEnabled records enabling a login provider. target is the provider UUID, or the slug for providers
 // configured by the deployment.
 func ProviderEnabled(actor uuid.UUID, target, slug string) Entry {
-	return Entry{}
+	return adminEntry(ActionProviderEnabled, actor, &Target{Type: TargetTypeProvider, ID: target}, ProviderToggleDetails{Slug: slug})
 }
 
 // ProviderDisabled records disabling a login provider. target is the provider UUID, or the slug for providers
 // configured by the deployment.
 func ProviderDisabled(actor uuid.UUID, target, slug string) Entry {
-	return Entry{}
+	return adminEntry(ActionProviderDisabled, actor, &Target{Type: TargetTypeProvider, ID: target}, ProviderToggleDetails{Slug: slug})
 }
 
 // TemplateCreated records a new instance template.
 func TemplateCreated(actor uuid.UUID, templateID uuid.UUID, columnCount int) Entry {
-	return Entry{}
+	return adminEntry(ActionTemplateCreated, actor, &Target{Type: TargetTypeTemplate, ID: templateID.String()}, TemplateDetails{ColumnCount: columnCount})
 }
 
 // TemplateUpdated records a replaced instance template.
 func TemplateUpdated(actor uuid.UUID, templateID uuid.UUID, columnCount int) Entry {
-	return Entry{}
+	return adminEntry(ActionTemplateUpdated, actor, &Target{Type: TargetTypeTemplate, ID: templateID.String()}, TemplateDetails{ColumnCount: columnCount})
 }
 
-// TemplateDeleted records a deleted instance template.
+// TemplateDeleted records a deleted instance template. A columnCount of 0 records the deletion without count
+// (e.g. when the template could not be read before it was deleted).
 func TemplateDeleted(actor uuid.UUID, templateID uuid.UUID, columnCount int) Entry {
-	return Entry{}
+	return adminEntry(ActionTemplateDeleted, actor, &Target{Type: TargetTypeTemplate, ID: templateID.String()}, TemplateDetails{ColumnCount: columnCount})
 }
 
 // AdminGranted records granting the instance admin role.
 func AdminGranted(actor Actor, userID uuid.UUID) Entry {
-	return Entry{}
+	return Entry{Action: ActionAdminGranted, Actor: actor, Target: &Target{Type: TargetTypeUser, ID: userID.String()}, Outcome: OutcomeSuccess, Details: NoDetails{}}
 }
 
 // AdminRevoked records removing the instance admin role.
 func AdminRevoked(actor Actor, userID uuid.UUID) Entry {
-	return Entry{}
+	return Entry{Action: ActionAdminRevoked, Actor: actor, Target: &Target{Type: TargetTypeUser, ID: userID.String()}, Outcome: OutcomeSuccess, Details: NoDetails{}}
 }
 
 // AccessDenied records a signed-in user without the admin role trying to use the admin area.
 func AccessDenied(userID uuid.UUID, method, route string) Entry {
-	return Entry{}
+	return Entry{
+		Action:  ActionAccessDenied,
+		Actor:   Actor{Type: ActorTypeUser, ID: &userID},
+		Outcome: OutcomeDenied,
+		Details: AccessDeniedDetails{Method: method, Route: route},
+	}
 }

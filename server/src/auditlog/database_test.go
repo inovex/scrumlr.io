@@ -129,6 +129,46 @@ func (s *DatabaseAuditLogTestSuite) Test_Database_ConstraintsRejectInvalidRows()
 	assert.NoError(t, err, "defaults: occurred_at now, outcome SUCCESS, details {}")
 }
 
+func (s *DatabaseAuditLogTestSuite) Test_Database_StoresDeniedAccessOfAUserWithoutAdminRole() {
+	t := s.T()
+	database := NewDatabase(s.db)
+	row := s.row(ActionAccessDenied, time.Now())
+	row.ActorType = ActorTypeUser
+	row.Outcome = OutcomeDenied
+	row.Details = json.RawMessage(`{"method":"GET","route":"/admin/settings"}`)
+
+	stored, err := database.Insert(context.Background(), row)
+
+	require.NoError(t, err)
+	read, err := database.Get(context.Background(), stored.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ActorTypeUser, read.ActorType)
+	assert.Equal(t, OutcomeDenied, read.Outcome)
+}
+
+func (s *DatabaseAuditLogTestSuite) Test_Database_MigrationCreatesTheIndexesOfTheLogAndTheUserData() {
+	t := s.T()
+	var names []string
+	err := s.db.NewRaw(`select indexname from pg_indexes where schemaname = current_schema()`).Scan(context.Background(), &names)
+	require.NoError(t, err)
+
+	for _, index := range []string{
+		"admin_audit_log_occurred_at_id_idx",
+		"admin_audit_log_action_occurred_at_idx",
+		"admin_audit_log_actor_id_occurred_at_idx",
+		"admin_audit_log_target_id_action_idx",
+		"notes_author_idx",
+		"votes_user_idx",
+		"reactions_user_idx",
+		"board_templates_creator_idx",
+		"users_lower_name_idx",
+		"oidc_users_id_idx",
+		"board_sessions_owner_board_idx",
+	} {
+		assert.Contains(t, names, index)
+	}
+}
+
 func (s *DatabaseAuditLogTestSuite) Test_Database_ListPagesThroughEntriesAtTheSameTime() {
 	t := s.T()
 	database := NewDatabase(s.db)
