@@ -54,22 +54,27 @@ func ConflictError(err error) *APIError {
 
 // BadRequestErrorWithCode returns a 400 error carrying a machine readable code.
 func BadRequestErrorWithCode(err error, code string) *APIError {
-	return notImplementedError(err)
+	apiErr := BadRequestError(err)
+	apiErr.Code = code
+	return apiErr
 }
 
 // ForbiddenErrorWithCode returns a 403 error carrying a machine readable code.
 func ForbiddenErrorWithCode(err error, code string) *APIError {
-	return notImplementedError(err)
+	apiErr := ForbiddenError(err)
+	apiErr.Code = code
+	return apiErr
 }
 
 // UnprocessableEntityErrorWithCode returns a 422 error carrying a machine readable code.
 func UnprocessableEntityErrorWithCode(err error, code string) *APIError {
-	return notImplementedError(err)
-}
-
-// notImplementedError is a placeholder until the coded error helpers are implemented.
-func notImplementedError(err error) *APIError {
-	return &APIError{Err: err, StatusCode: http.StatusNotImplemented, StatusText: "not implemented"}
+	return &APIError{
+		Err:        err,
+		StatusCode: http.StatusUnprocessableEntity,
+		StatusText: "Unprocessable entity.",
+		ErrorText:  err.Error(),
+		Code:       code,
+	}
 }
 
 var NotFoundError = &APIError{StatusCode: http.StatusNotFound, StatusText: "Resource not found."}
