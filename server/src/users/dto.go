@@ -26,6 +26,22 @@ type User struct {
 	InstanceRole InstanceRole `json:"-"`
 }
 
+// CurrentUser is the response for the logged in user. Unlike User it includes the instance role,
+// which nobody but the user themselves may see.
+type CurrentUser struct {
+	User
+	InstanceRole InstanceRole `json:"instanceRole"`
+}
+
+// NewCurrentUser builds the response for the logged in user.
+func NewCurrentUser(user *User) *CurrentUser {
+	return &CurrentUser{User: *user, InstanceRole: user.InstanceRole}
+}
+
+func (*CurrentUser) Render(_ http.ResponseWriter, _ *http.Request) error {
+	return nil
+}
+
 type UserUpdateRequest struct {
 	ID     uuid.UUID      `json:"-"`
 	Name   string         `json:"name"`
@@ -37,6 +53,7 @@ func (u *User) From(user DatabaseUser) *User {
 	u.Name = user.Name
 	u.Avatar = user.Avatar
 	u.AccountType = user.AccountType
+	u.InstanceRole = user.InstanceRole
 	return u
 }
 

@@ -12,3 +12,8 @@ const (
 
 // ErrAnonymousInstanceAdmin is returned when an anonymous user should become an instance admin.
 var ErrAnonymousInstanceAdmin = errors.New("anonymous users cannot be instance admins")
+
+// IsValid reports whether the role is one of the supported instance roles.
+func (r InstanceRole) IsValid() bool {
+	return r == InstanceRoleUser || r == InstanceRoleAdmin
+}
