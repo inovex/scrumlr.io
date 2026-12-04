@@ -77,8 +77,8 @@ func (init *ApiInitializer) InitializeSessionRequestApi() {
 	panic(notImplemented)
 }
 
-func (init *ApiInitializer) InitializeUserApi(userService users.UserService, sessionService sessions.SessionService, allowAnonymousBoardCreation, allowAnonymousCustomTemplates bool) users.UsersApi {
-	usersApi := users.NewUserApi(userService, sessionService, allowAnonymousBoardCreation, allowAnonymousCustomTemplates)
+func (init *ApiInitializer) InitializeUserApi(userService users.UserService, sessionService sessions.SessionService) users.UsersApi {
+	usersApi := users.NewUserApi(userService, sessionService)
 	return usersApi
 }
 

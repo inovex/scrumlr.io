@@ -38,18 +38,14 @@ type UserService interface {
 }
 
 type API struct {
-	service                       UserService
-	sessions                      sessions.SessionService
-	allowAnonymousBoardCreation   bool
-	allowAnonymousCustomTemplates bool
+	service  UserService
+	sessions sessions.SessionService
 }
 
-func NewUserApi(service UserService, sessionService sessions.SessionService, allowAnonymousBoardCreation, allowAnonymousCustomTemplates bool) UsersApi {
+func NewUserApi(service UserService, sessionService sessions.SessionService) UsersApi {
 	api := new(API)
 	api.service = service
 	api.sessions = sessionService
-	api.allowAnonymousBoardCreation = allowAnonymousBoardCreation
-	api.allowAnonymousCustomTemplates = allowAnonymousCustomTemplates
 	return api
 }
 

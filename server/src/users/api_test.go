@@ -32,7 +32,7 @@ func TestApiGetUser(t *testing.T) {
 	broker := new(realtime.Broker)
 	broker.Con = mockBroker
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder("GET", "/", nil).
 		AddToContext(identifiers.UserIdentifier, userId)
@@ -57,7 +57,7 @@ func TestApiGetUserInvalidUUID(t *testing.T) {
 	broker := new(realtime.Broker)
 	broker.Con = mockBroker
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder("GET", "/", nil).
 		AddToContext(identifiers.UserIdentifier, uuid.Nil())
@@ -77,7 +77,7 @@ func TestApiGetUserById(t *testing.T) {
 	mockUserService := NewMockUserService(t)
 	mockSessionService := sessions.NewMockSessionService(t)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 
@@ -104,7 +104,7 @@ func TestApiGetUserByIdInvalidUUID(t *testing.T) {
 	mockUserService := NewMockUserService(t)
 	mockSessionService := sessions.NewMockSessionService(t)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 
@@ -120,7 +120,7 @@ func TestApiGetUserByIdServiceError(t *testing.T) {
 	mockUserService := NewMockUserService(t)
 	mockSessionService := sessions.NewMockSessionService(t)
 	userId := uuid.New()
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 
@@ -149,7 +149,7 @@ func TestApiGetBoardUsers(t *testing.T) {
 
 	mockUserService.EXPECT().GetBoardUsers(mock.Anything, boardID).Return(mockUsers, nil)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 
 	req := technical_helper.NewTestRequestBuilder("GET", "/board/{id}", nil).AddToContext(identifiers.BoardIdentifier, boardID)
@@ -172,7 +172,7 @@ func TestApiGetBoardUsersServiceError(t *testing.T) {
 
 	mockUserService.EXPECT().GetBoardUsers(mock.Anything, boardID).Return(nil, errors.New("db error"))
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 
 	req := technical_helper.NewTestRequestBuilder("GET", "/board/{id}", nil).AddToContext(identifiers.BoardIdentifier, boardID)
@@ -194,7 +194,7 @@ func TestApiUpdateUser(t *testing.T) {
 
 	mockUserService.EXPECT().Update(mock.Anything, updateBody).Return(mockUpdatedUser, nil)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 
 	bodyBytes, _ := json.Marshal(updateBody)
@@ -220,7 +220,7 @@ func TestApiUpdateUserServiceError(t *testing.T) {
 
 	mockUserService.EXPECT().Update(mock.Anything, updateBody).Return(nil, errors.New("db error"))
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 
 	bodyBytes, _ := json.Marshal(updateBody)
@@ -243,7 +243,7 @@ func TestApiUpdateUserBoardsServiceError(t *testing.T) {
 
 	mockUserService.EXPECT().Update(mock.Anything, updateBody).Return(mockUpdatedUser, nil)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 	rr := httptest.NewRecorder()
 
 	bodyBytes, _ := json.Marshal(updateBody)
@@ -264,7 +264,7 @@ func TestApiDeleteUser(t *testing.T) {
 
 	mockSessionService := sessions.NewMockSessionService(t)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder(http.MethodDelete, fmt.Sprintf("/%s", userId), nil).
@@ -288,7 +288,7 @@ func TestApiDeleteUserServiceError(t *testing.T) {
 
 	mockSessionService := sessions.NewMockSessionService(t)
 
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder(http.MethodDelete, fmt.Sprintf("/%s", userId), nil).

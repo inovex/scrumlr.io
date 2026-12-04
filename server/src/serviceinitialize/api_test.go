@@ -126,7 +126,7 @@ func TestInitializeUserApi(t *testing.T) {
 	userService := users.NewMockUserService(t)
 	sessionService := sessions.NewMockSessionService(t)
 
-	userApi := initializer.InitializeUserApi(userService, sessionService, true, true)
+	userApi := initializer.InitializeUserApi(userService, sessionService)
 
 	assert.NotNil(t, userApi)
 }

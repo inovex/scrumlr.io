@@ -33,7 +33,7 @@ func TestApiGetUser_CurrentUserIncludesInstanceRole(t *testing.T) {
 			service := NewMockUserService(t)
 			service.EXPECT().Get(mock.Anything, userID).
 				Return(&User{ID: userID, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: role}, nil)
-			api := NewUserApi(service, sessions.NewMockSessionService(t), true, true)
+			api := NewUserApi(service, sessions.NewMockSessionService(t))
 
 			rr := httptest.NewRecorder()
 			req := technical_helper.NewTestRequestBuilder("GET", "/", nil).
@@ -54,7 +54,7 @@ func TestApiGetUserByID_DoesNotExposeInstanceRole(t *testing.T) {
 	other := User{ID: uuid.New(), Name: "Grace", AccountType: common.TypeOIDC, InstanceRole: InstanceRoleAdmin}
 	service := NewMockUserService(t)
 	service.EXPECT().Get(mock.Anything, other.ID).Return(&other, nil)
-	api := NewUserApi(service, sessions.NewMockSessionService(t), true, true)
+	api := NewUserApi(service, sessions.NewMockSessionService(t))
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder("GET", "/", nil).
@@ -78,7 +78,7 @@ func TestApiGetUsersFromBoard_DoesNotExposeInstanceRole(t *testing.T) {
 	}
 	service := NewMockUserService(t)
 	service.EXPECT().GetBoardUsers(mock.Anything, boardID).Return(participants, nil)
-	api := NewUserApi(service, sessions.NewMockSessionService(t), true, true)
+	api := NewUserApi(service, sessions.NewMockSessionService(t))
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder("GET", "/", nil).
@@ -101,7 +101,7 @@ func TestApiUpdateUser_IgnoresInstanceRoleInBody(t *testing.T) {
 	// Only the plain profile update may reach the service; any role change would be an unexpected call.
 	service.EXPECT().Update(mock.Anything, UserUpdateRequest{ID: userID, Name: "Ada"}).
 		Return(&User{ID: userID, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: InstanceRoleUser}, nil)
-	api := NewUserApi(service, sessions.NewMockSessionService(t), true, true)
+	api := NewUserApi(service, sessions.NewMockSessionService(t))
 
 	rr := httptest.NewRecorder()
 	body := []byte(`{"name":"Ada","instanceRole":"ADMIN"}`)

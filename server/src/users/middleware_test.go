@@ -20,7 +20,7 @@ func TestApiIsAccountOwner(t *testing.T) {
 
 	mockUserService := NewMockUserService(t)
 	mockSessionService := sessions.NewMockSessionService(t)
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder(http.MethodDelete, fmt.Sprintf("/%s", userId), nil).
@@ -45,7 +45,7 @@ func TestApiIsAccountOwner_differentIds(t *testing.T) {
 
 	mockUserService := NewMockUserService(t)
 	mockSessionService := sessions.NewMockSessionService(t)
-	userApi := NewUserApi(mockUserService, mockSessionService, true, true)
+	userApi := NewUserApi(mockUserService, mockSessionService)
 
 	rr := httptest.NewRecorder()
 	req := technical_helper.NewTestRequestBuilder(http.MethodDelete, fmt.Sprintf("/%s", requestId), nil).
