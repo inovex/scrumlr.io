@@ -16,10 +16,11 @@ import (
 	"scrumlr.io/server/users"
 )
 
-// AdminService is the part of the user service the admin commands need.
-// users.UserService satisfies it.
+// AdminService is the part of the instance admin service the admin commands need.
+// users.InstanceAdminService satisfies it.
 type AdminService interface {
-	SetInstanceRole(ctx context.Context, userID uuid.UUID, role users.InstanceRole) (*users.User, error)
+	GrantInstanceAdmin(ctx context.Context, userID uuid.UUID) (*users.User, bool, error)
+	RevokeInstanceAdmin(ctx context.Context, userID uuid.UUID) (*users.User, error)
 	ListAdmins(ctx context.Context) ([]*users.User, error)
 }
 
@@ -31,8 +32,7 @@ var newAdminService = func(ctx context.Context, cmd *cli.Command) (AdminService,
 		return nil, err
 	}
 
-	// Changing and listing instance roles needs neither realtime, sessions nor notes.
-	return users.NewUserService(users.NewUserDatabase(db), nil, nil, nil), nil
+	return users.NewInstanceAdminService(users.NewUserDatabase(db)), nil
 }
 
 // Command returns the "admin" command with the grant, revoke and list sub commands.
@@ -52,8 +52,18 @@ func Command() *cli.Command {
 }
 
 func grant(ctx context.Context, cmd *cli.Command) error {
-	user, err := setRole(ctx, cmd, users.InstanceRoleAdmin)
+	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
+		return err
+	}
+
+	user, granted, err := service.GrantInstanceAdmin(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("failed to make user %s an instance admin: %w", userID, err)
+	}
+
+	if !granted {
+		_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is already an instance admin\n", user.ID, user.Name)
 		return err
 	}
 
@@ -61,10 +71,20 @@ func grant(ctx context.Context, cmd *cli.Command) error {
 	return err
 }
 
+// revoke removes the admin role with the same rule as the admin area: the last admin is never removed.
 func revoke(ctx context.Context, cmd *cli.Command) error {
-	user, err := setRole(ctx, cmd, users.InstanceRoleUser)
+	userID, service, err := userAndService(ctx, cmd)
 	if err != nil {
 		return err
+	}
+
+	user, err := service.RevokeInstanceAdmin(ctx, userID)
+	if errors.Is(err, users.ErrNotInstanceAdmin) {
+		_, err = fmt.Fprintf(cmd.Root().Writer, "user %s is not an instance admin, nothing changed\n", userID)
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("failed to remove the instance admin role of user %s: %w", userID, err)
 	}
 
 	_, err = fmt.Fprintf(cmd.Root().Writer, "user %s (%s) is no longer an instance admin\n", user.ID, user.Name)
@@ -97,29 +117,24 @@ func list(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-// setRole parses the single user id argument and sets the instance role of that user.
-func setRole(ctx context.Context, cmd *cli.Command, role users.InstanceRole) (*users.User, error) {
+// userAndService parses the single user id argument and builds the service.
+func userAndService(ctx context.Context, cmd *cli.Command) (uuid.UUID, AdminService, error) {
 	if cmd.Args().Len() != 1 {
-		return nil, fmt.Errorf("exactly one user id must be given, got %d", cmd.Args().Len())
+		return uuid.Nil(), nil, fmt.Errorf("exactly one user id must be given, got %d", cmd.Args().Len())
 	}
 
 	arg := cmd.Args().First()
 	userID, err := uuid.Parse(arg)
 	if err != nil {
-		return nil, fmt.Errorf("invalid user id %q: %w", arg, err)
+		return uuid.Nil(), nil, fmt.Errorf("invalid user id %q: %w", arg, err)
 	}
 
 	service, err := newAdminService(ctx, cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to database: %w", err)
+		return uuid.Nil(), nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	user, err := service.SetInstanceRole(ctx, userID, role)
-	if err != nil {
-		return nil, fmt.Errorf("failed to set instance role %s for user %s: %w", role, userID, err)
-	}
-
-	return user, nil
+	return userID, service, nil
 }
 
 func openDatabase(ctx context.Context, cmd *cli.Command) (*bun.DB, error) {

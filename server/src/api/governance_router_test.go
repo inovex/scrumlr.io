@@ -37,7 +37,8 @@ func markerRouter(text string) chi.Router {
 	return r
 }
 
-func newRouterFixture(t *testing.T, change func(e *instancesettings.Effective)) *routerFixture {
+// newRouterFixture builds the router; options are applied after the admin provider routes.
+func newRouterFixture(t *testing.T, change func(e *instancesettings.Effective), options ...Option) *routerFixture {
 	t.Helper()
 	f := &routerFixture{
 		t:        t,
@@ -94,7 +95,7 @@ func newRouterFixture(t *testing.T, change func(e *instancesettings.Effective)) 
 		100,
 		100,
 
-		WithAdminProviderRoutes(markerRouter("admin-providers")),
+		append([]Option{WithAdminProviderRoutes(markerRouter("admin-providers"))}, options...)...,
 	)
 	return f
 }

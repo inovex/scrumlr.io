@@ -23,6 +23,7 @@ import (
 	"scrumlr.io/server/instancesettings"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/serviceinitialize"
+	"scrumlr.io/server/users"
 
 	"scrumlr.io/server/auth"
 
@@ -642,6 +643,9 @@ func run(ctx context.Context, cli *cli.Command) error {
 	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService))
 	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService)
 	adminProviderRoutes := authproviders.NewRouter(authproviders.NewAPI(loginProviderService))
+	instanceAdminService := initializer.InitializeInstanceAdminService()
+	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService)
+	adminUsersRoutes := users.NewAdminUsersRouter(instanceAdminService)
 
 	s := api.New(
 		basePath,
@@ -682,6 +686,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 
 		api.WithLoginProviders(loginProviders),
 		api.WithAdminProviderRoutes(adminProviderRoutes),
+		api.WithAdminAdminsRoutes(adminAdminsRoutes),
+		api.WithAdminUsersRoutes(adminUsersRoutes),
 	)
 
 	// other replicas change login providers too: deleted or disabled providers stop working here within this interval
