@@ -28,7 +28,7 @@ type BoardSubscription struct {
 	mux           sync.RWMutex
 	boardId       uuid.UUID
 	eventsChannel chan *realtime.BoardEvent
-	clients       map[uuid.UUID]websocket.Connection
+	clients       map[websocket.Connection]uuid.UUID
 	cancel        context.CancelFunc
 }
 
@@ -63,7 +63,7 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 		subscription = &BoardSubscription{
 			boardId:       boardId,
 			eventsChannel: channel,
-			clients:       make(map[uuid.UUID]websocket.Connection),
+			clients:       make(map[websocket.Connection]uuid.UUID),
 			cancel:        cancel,
 		}
 
@@ -73,13 +73,16 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 	}
 
 	subscription.mux.Lock()
-	subscription.clients[userId] = connection
+	subscription.clients[connection] = userId
 	subscription.mux.Unlock()
 
 	return nil
 }
 
-func (manager *boardConnectionManager) Unregister(ctx context.Context, boardId, userId uuid.UUID) {
+// Unregister removes the given connection from the board. It reports whether the user still has
+// other connections to the board, e.g. another browser tab or a connection that was reestablished
+// before the old one was closed.
+func (manager *boardConnectionManager) Unregister(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) bool {
 	ctx, span := tracer.Start(ctx, "scrumlr.events.board_connection_manager.unregister")
 	defer span.End()
 	log := logger.FromContext(ctx)
@@ -90,16 +93,26 @@ func (manager *boardConnectionManager) Unregister(ctx context.Context, boardId, 
 	subscription, exists := manager.subscriptions[boardId]
 	if !exists {
 		log.Debugw("subscriptions for board does not exists", "boardId", boardId)
-		return
+		return false
 	}
 
 	subscription.mux.Lock()
-	delete(subscription.clients, userId)
+	defer subscription.mux.Unlock()
+
+	delete(subscription.clients, connection)
 	if len(subscription.clients) == 0 {
 		subscription.cancel()
 		delete(manager.subscriptions, boardId)
+		return false
 	}
-	subscription.mux.Unlock()
+
+	for _, connectedUserId := range subscription.clients {
+		if connectedUserId == userId {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (manager *boardConnectionManager) listen(ctx context.Context, subscription *BoardSubscription) {
@@ -120,13 +133,13 @@ func (manager *boardConnectionManager) broadcast(ctx context.Context, subscripti
 	log := logger.FromContext(ctx)
 
 	subscription.mux.RLock()
-	clients := make(map[uuid.UUID]websocket.Connection, len(subscription.clients))
-	for userId, connection := range subscription.clients {
-		clients[userId] = connection
+	clients := make(map[websocket.Connection]uuid.UUID, len(subscription.clients))
+	for connection, userId := range subscription.clients {
+		clients[connection] = userId
 	}
 	subscription.mux.RUnlock()
 
-	for userId, connection := range clients {
+	for connection, userId := range clients {
 		filteredEvent := manager.filter.Filter(ctx, event, subscription.boardId, userId)
 
 		err := connection.WriteJSON(ctx, filteredEvent)

@@ -157,7 +157,8 @@ func TestBoardConnectionManagerUnregister(t *testing.T) {
 	err := manager.Register(ctx, connection, boardId, userId)
 	assert.NoError(t, err)
 
-	manager.Unregister(ctx, boardId, userId)
+	stillConnected := manager.Unregister(ctx, connection, boardId, userId)
+	assert.False(t, stillConnected)
 
 	mgr := manager.(*boardConnectionManager)
 	mgr.mux.RLock()
@@ -197,7 +198,8 @@ func TestBoardConnectionManagerUnregisterPartialClients(t *testing.T) {
 	err = manager.Register(ctx, secondUserConnection, boardId, secondUserId)
 	assert.NoError(t, err)
 
-	manager.Unregister(ctx, boardId, firstUserId)
+	stillConnected := manager.Unregister(ctx, firstUserConnection, boardId, firstUserId)
+	assert.False(t, stillConnected)
 
 	mgr := manager.(*boardConnectionManager)
 	mgr.mux.RLock()
@@ -228,7 +230,7 @@ func TestBoardConnectionManagerUnregisterNonExistingSubscription(t *testing.T) {
 	manager := NewBoardConnectionManager(broker, clock, filter)
 
 	assert.NotPanics(t, func() {
-		manager.Unregister(ctx, boardId, userId)
+		assert.False(t, manager.Unregister(ctx, websocket.NewMockConnection(t), boardId, userId))
 	})
 }
 
@@ -351,4 +353,61 @@ func TestBoardConnectionManagerGetBoardChannelCancel(t *testing.T) {
 	assert.Error(t, err)
 	assert.Equal(t, context.Canceled, err)
 	assert.Nil(t, channel)
+}
+
+func TestBoardConnectionManagerMultipleConnectionsOfSameUser(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	userId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventBoardTimerUpdated,
+		Data: boardId,
+	}
+
+	delivered := make(chan struct{}, 2)
+
+	firstConnection := websocket.NewMockConnection(t)
+	firstConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
+		Return(nil).
+		Once()
+	secondConnection := websocket.NewMockConnection(t)
+	secondConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
+		Return(nil).
+		Twice()
+
+	boardChannel := make(chan *realtime.BoardEvent)
+
+	mockBroker := realtime.NewMockClient(t)
+	mockBroker.EXPECT().SubscribeToBoardEvents(mock.Anything, mock.Anything).
+		Return(boardChannel, nil)
+	broker := new(realtime.Broker)
+	broker.Con = mockBroker
+
+	clock := timeprovider.NewMockTimeProvider(t)
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
+		Return(&event)
+
+	manager := NewBoardConnectionManager(broker, clock, filter)
+
+	assert.NoError(t, manager.Register(ctx, firstConnection, boardId, userId))
+	assert.NoError(t, manager.Register(ctx, secondConnection, boardId, userId))
+
+	// both connections of the user receive the event
+	boardChannel <- &event
+	<-delivered
+	<-delivered
+
+	// closing the first connection must not affect the second one
+	assert.True(t, manager.Unregister(ctx, firstConnection, boardId, userId))
+
+	boardChannel <- &event
+	<-delivered
+
+	assert.False(t, manager.Unregister(ctx, secondConnection, boardId, userId))
 }
