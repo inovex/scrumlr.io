@@ -52,17 +52,20 @@ func TestRouter_AdminManagementRoutesRejectEveryoneElse(t *testing.T) {
 		name           string
 		signIn         func(f *routerFixture) string
 		expectedStatus int
+		expectedCode   string
 	}{
 		{name: "not signed in", signIn: func(*routerFixture) string { return "" }, expectedStatus: http.StatusUnauthorized},
 		{name: "unknown user", signIn: func(f *routerFixture) string {
 			userID := uuid.New()
-			f.userDB.EXPECT().GetUser(mock.Anything, userID).Return(users.DatabaseUser{}, sql.ErrNoRows)
+			// rejected by the existence check before the role check asks for the user
+			f.userDB.EXPECT().GetExistingUserIDs(mock.Anything, []uuid.UUID{userID}).Return([]uuid.UUID{}, nil).Once()
+			f.userDB.EXPECT().GetUser(mock.Anything, userID).Return(users.DatabaseUser{}, sql.ErrNoRows).Maybe()
 			_, token, err := f.jwt.Encode(map[string]any{"id": userID.String()})
 			if err != nil {
 				t.Fatal(err)
 			}
 			return token
-		}, expectedStatus: http.StatusUnauthorized},
+		}, expectedStatus: http.StatusUnauthorized, expectedCode: "USER_DELETED"},
 		{name: "anonymous user", signIn: func(f *routerFixture) string {
 			_, token := f.signedIn(common.Anonymous, users.InstanceRoleUser)
 			return token
@@ -86,6 +89,9 @@ func TestRouter_AdminManagementRoutesRejectEveryoneElse(t *testing.T) {
 				rr := f.serve(http.MethodGet, path, token)
 
 				assert.Equal(t, caller.expectedStatus, rr.Code)
+				if caller.expectedCode != "" {
+					assert.Contains(t, rr.Body.String(), `"code":"`+caller.expectedCode+`"`)
+				}
 				assert.NotContains(t, rr.Body.String(), "admin-admins")
 				assert.NotContains(t, rr.Body.String(), "admin-users")
 			})

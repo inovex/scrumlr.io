@@ -106,6 +106,7 @@ func (f *routerFixture) signedIn(accountType common.AccountType, role users.Inst
 	userID := uuid.New()
 	f.userDB.EXPECT().GetUser(mock.Anything, userID).
 		Return(users.DatabaseUser{ID: userID, Name: "Someone", AccountType: accountType, InstanceRole: role}, nil).Maybe()
+	f.userDB.EXPECT().GetExistingUserIDs(mock.Anything, []uuid.UUID{userID}).Return([]uuid.UUID{userID}, nil).Maybe()
 
 	_, token, err := f.jwt.Encode(map[string]any{"id": userID.String()})
 	require.NoError(f.t, err)

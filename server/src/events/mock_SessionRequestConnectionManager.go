@@ -168,3 +168,49 @@ func (_c *MockSessionRequestConnectionManager_Unregister_Call) RunAndReturn(run 
 	_c.Run(run)
 	return _c
 }
+
+// CloseUser provides a mock function for the type MockSessionRequestConnectionManager
+func (_mock *MockSessionRequestConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
+	_mock.Called(ctx, userId)
+	return
+}
+
+// MockSessionRequestConnectionManager_CloseUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CloseUser'
+type MockSessionRequestConnectionManager_CloseUser_Call struct {
+	*mock.Call
+}
+
+// CloseUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userId uuid.UUID
+func (_e *MockSessionRequestConnectionManager_Expecter) CloseUser(ctx any, userId any) *MockSessionRequestConnectionManager_CloseUser_Call {
+	return &MockSessionRequestConnectionManager_CloseUser_Call{Call: _e.mock.On("CloseUser", ctx, userId)}
+}
+
+func (_c *MockSessionRequestConnectionManager_CloseUser_Call) Run(run func(ctx context.Context, userId uuid.UUID)) *MockSessionRequestConnectionManager_CloseUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSessionRequestConnectionManager_CloseUser_Call) Return() *MockSessionRequestConnectionManager_CloseUser_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockSessionRequestConnectionManager_CloseUser_Call) RunAndReturn(run func(ctx context.Context, userId uuid.UUID)) *MockSessionRequestConnectionManager_CloseUser_Call {
+	_c.Run(run)
+	return _c
+}

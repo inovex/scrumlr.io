@@ -884,7 +884,8 @@
       "signIn": "Sign-in & access",
       "boards": "Boards",
       "problem_one": "{{count}} problem",
-      "problem_other": "{{count}} problems"
+      "problem_other": "{{count}} problems",
+      "management": "Management"
     },
     "TopBar": {
       "breadcrumb": "Breadcrumb"
@@ -1049,6 +1050,59 @@
       "text": "Your changes on this page have not been saved yet and will be lost.",
       "keepEditing": "Keep editing",
       "discard": "Discard changes"
+    },
+    "Administrators": {
+      "title": "Administrators",
+      "description": "People who can change settings of this instance.",
+      "count_one": "{{count}} administrator",
+      "count_other": "{{count}} administrators",
+      "add": "Add administrator",
+      "addTitle": "Add administrator",
+      "addDescription": "Give another person with an account access to Administration.",
+      "empty": "No administrators found.",
+      "loadError": "Couldn't load the administrators.",
+      "you": "You",
+      "remove": "Remove",
+      "removeLabel": "Remove {{name}}",
+      "removing": "Removing …",
+      "selfReason": "You can't remove yourself. Ask another administrator.",
+      "lastReason": "The last administrator can't be removed. Add another administrator first.",
+      "confirmRemoveTitle": "Remove {{name}} as administrator?",
+      "confirmRemoveText": "{{name}} keeps their account and boards but can no longer open Administration.",
+      "removeAccept": "Remove administrator",
+      "cancel": "Cancel",
+      "removed": "{{name}} is no longer an administrator.",
+      "notAnAdmin": "{{name}} isn't an administrator anymore.",
+      "removeFailed": "Couldn't remove {{name}} as administrator.",
+      "emergencyAccess": "Emergency access: this command on the server always works:",
+      "userId": "User ID",
+      "userIdHint": "The person finds it in their profile settings under “Your user ID” and can copy it from there.",
+      "userIdRequired": "Enter the user ID.",
+      "lookUp": "Look up",
+      "lookingUp": "Looking up …",
+      "invalidId": "This doesn't look like a user ID. It has the form 8-4-4-4-12 characters.",
+      "notFound": "No account with this ID on this instance.",
+      "anonymous": "Guests who joined without an account can't become administrators.",
+      "lookUpFailed": "Couldn't look up the user ID. Try again.",
+      "preview": "Account",
+      "boards_one": "Member of {{count}} board",
+      "boards_other": "Member of {{count}} boards",
+      "alreadyAdmin": "Already an administrator",
+      "confirmCheck": "I have confirmed with this person that this is their account",
+      "confirmFirst": "Confirm first that this is the person's account.",
+      "makeAdmin": "Make {{name}} administrator",
+      "adding": "Adding …",
+      "added": "{{name}} is now an administrator.",
+      "addFailed": "Couldn't add {{name}} as administrator. Try again.",
+      "AccountType": {
+        "ANONYMOUS": "Guest",
+        "GOOGLE": "Google",
+        "GITHUB": "GitHub",
+        "MICROSOFT": "Microsoft",
+        "AZURE_AD": "Microsoft Entra ID",
+        "APPLE": "Apple",
+        "OIDC": "OpenID Connect"
+      }
     }
   }
 }

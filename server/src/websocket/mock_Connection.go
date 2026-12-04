@@ -221,3 +221,113 @@ func (_c *MockConnection_WriteJSON_Call) RunAndReturn(run func(ctx context.Conte
 	_c.Call.Return(run)
 	return _c
 }
+
+// CloseWithStatus provides a mock function for the type MockConnection
+func (_mock *MockConnection) CloseWithStatus(code StatusCode, reason string) error {
+	ret := _mock.Called(code, reason)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CloseWithStatus")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(StatusCode, string) error); ok {
+		r0 = returnFunc(code, reason)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockConnection_CloseWithStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CloseWithStatus'
+type MockConnection_CloseWithStatus_Call struct {
+	*mock.Call
+}
+
+// CloseWithStatus is a helper method to define mock.On call
+//   - code StatusCode
+//   - reason string
+func (_e *MockConnection_Expecter) CloseWithStatus(code any, reason any) *MockConnection_CloseWithStatus_Call {
+	return &MockConnection_CloseWithStatus_Call{Call: _e.mock.On("CloseWithStatus", code, reason)}
+}
+
+func (_c *MockConnection_CloseWithStatus_Call) Run(run func(code StatusCode, reason string)) *MockConnection_CloseWithStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 StatusCode
+		if args[0] != nil {
+			arg0 = args[0].(StatusCode)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockConnection_CloseWithStatus_Call) Return(err error) *MockConnection_CloseWithStatus_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockConnection_CloseWithStatus_Call) RunAndReturn(run func(code StatusCode, reason string) error) *MockConnection_CloseWithStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ClosedWithStatus provides a mock function for the type MockConnection
+func (_mock *MockConnection) ClosedWithStatus() (StatusCode, bool) {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClosedWithStatus")
+	}
+
+	var r0 StatusCode
+	var r1 bool
+	if returnFunc, ok := ret.Get(0).(func() (StatusCode, bool)); ok {
+		return returnFunc()
+	}
+	if returnFunc, ok := ret.Get(0).(func() StatusCode); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(StatusCode)
+	}
+	if returnFunc, ok := ret.Get(1).(func() bool); ok {
+		r1 = returnFunc()
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	return r0, r1
+}
+
+// MockConnection_ClosedWithStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClosedWithStatus'
+type MockConnection_ClosedWithStatus_Call struct {
+	*mock.Call
+}
+
+// ClosedWithStatus is a helper method to define mock.On call
+func (_e *MockConnection_Expecter) ClosedWithStatus() *MockConnection_ClosedWithStatus_Call {
+	return &MockConnection_ClosedWithStatus_Call{Call: _e.mock.On("ClosedWithStatus")}
+}
+
+func (_c *MockConnection_ClosedWithStatus_Call) Run(run func()) *MockConnection_ClosedWithStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockConnection_ClosedWithStatus_Call) Return(code StatusCode, closed bool) *MockConnection_ClosedWithStatus_Call {
+	_c.Call.Return(code, closed)
+	return _c
+}
+
+func (_c *MockConnection_ClosedWithStatus_Call) RunAndReturn(run func() (StatusCode, bool)) *MockConnection_ClosedWithStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}

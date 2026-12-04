@@ -16,6 +16,7 @@ vi.mock("api", () => ({
     updateSettings: vi.fn(),
     getProviders: vi.fn(),
     getInstanceTemplates: vi.fn(),
+    getInstanceAdmins: vi.fn(),
   },
 }));
 
@@ -66,6 +67,7 @@ describe("Admin page", () => {
       },
     });
     (API.getInstanceTemplates as Mock).mockResolvedValue([]);
+    (API.getInstanceAdmins as Mock).mockResolvedValue({admins: [{id: "admin-id", name: "Admin", accountType: "GOOGLE", current: true}]});
   });
 
   afterEach(() => {
@@ -89,10 +91,15 @@ describe("Admin page", () => {
       expect(boardLinks[1]).toHaveAccessibleName(/^templates/i);
     });
 
-    it("does not show the reserved management group", () => {
+    // the management group is shown since its first page exists
+    it("lists the administrators in the 'Management' group", () => {
       renderAdmin("/admin/access");
 
-      expect(within(navigation()).queryByRole("group", {name: /management/i})).not.toBeInTheDocument();
+      const management = within(navigation()).getByRole("group", {name: "Management"});
+      const managementLinks = within(management).getAllByRole("link");
+      expect(managementLinks).toHaveLength(1);
+      expect(managementLinks[0]).toHaveAccessibleName(/^administrators/i);
+      expect(managementLinks[0]).toHaveAttribute("href", "/admin/administrators");
     });
 
     it("keeps the address of the anonymous access section", () => {
@@ -144,6 +151,8 @@ describe("Admin page", () => {
       ["/admin/providers", "Sign-in providers"],
       ["/admin/board-defaults", "Board defaults"],
       ["/admin/templates", "Templates"],
+      ["/admin/administrators", "Administrators"],
+      ["/admin/administrators/new", "Add administrator"],
     ])("opens the section %s via its address with exactly one top level heading", async (path, title) => {
       renderAdmin(path);
 

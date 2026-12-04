@@ -29,6 +29,7 @@ import (
 	"scrumlr.io/server/health"
 	"scrumlr.io/server/reactions"
 	"scrumlr.io/server/realtime"
+	"scrumlr.io/server/revocation"
 	"scrumlr.io/server/sessionrequests"
 )
 
@@ -190,4 +191,22 @@ func (init *ServiceInitializer) InitializeEventListener(ws websocket.Upgrader, f
 	listener := events.NewEventListener(ws, init.checkOrigin, boardConnection, sessionRequestconnection, sessionService, noteService)
 
 	return listener
+}
+
+// InitializeUserExistenceChecker creates the existence check of signed-in users with a short positive cache per
+// replica. The same instance must be used by the api and the revocation subscriber, so revocations clear the cache.
+func (init *ServiceInitializer) InitializeUserExistenceChecker(userService users.UserService) *auth.CachedUserExistenceChecker {
+	return auth.NewCachedUserExistenceChecker(auth.NewUserExistenceChecker(userService), init.clock)
+}
+
+// InitializeEventListenerWithRevocation creates the event listener and the subscriber that handles revoked users:
+// the subscriber clears the user from the cache and closes the user's board and session request websockets.
+// The subscriber must be started.
+func (init *ServiceInitializer) InitializeEventListenerWithRevocation(ws websocket.Upgrader, filter eventfilter.EventFilter, sessionService sessions.SessionService, noteService notes.NotesService, cache revocation.CacheInvalidator) (events.EventListener, *revocation.Subscriber) {
+	boardConnection := events.NewBoardConnectionManager(init.broker, init.clock, filter)
+	sessionRequestConnection := events.NewSessionRequestConnectionManager(init.broker, init.clock)
+	listener := events.NewEventListener(ws, init.checkOrigin, boardConnection, sessionRequestConnection, sessionService, noteService)
+	subscriber := revocation.NewSubscriber(init.broker, cache, boardConnection, sessionRequestConnection)
+
+	return listener, subscriber
 }

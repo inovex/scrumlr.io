@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/extra/redisotel/v9"
@@ -198,4 +199,78 @@ func (r *redisClient) SubscribeToBoardEvents(ctx context.Context, subject string
 	}()
 
 	return retChannel, nil
+}
+
+// patternChannelSize is the number of pattern messages go-redis buffers for a slow consumer.
+const patternChannelSize = 4096
+
+// SubscribePattern subscribes to all subjects matching the pattern with PSUBSCRIBE. The Redis glob "*" also matches
+// dots, so channels are additionally checked to match "*" with exactly one subject token, like NATS.
+func (r *redisClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
+	_, span := tracer.Start(ctx, "scrumlr.realtime.redis.subscribe.pattern")
+	defer span.End()
+	log := logger.FromContext(ctx)
+
+	span.SetAttributes(
+		attribute.String("scrumlr.realtime.redis.subscribe.pattern.pattern", pattern),
+	)
+
+	pubsub := r.con.PSubscribe(ctx, pattern)
+
+	// wait for the confirmation, so no message published after the return is missed
+	if _, err := pubsub.Receive(ctx); err != nil {
+		_ = pubsub.Close()
+		otel.RecordErrorSpan(span, err, new("failed to subscribe to pattern"))
+		log.Errorw("failed to subscribe to pattern", "pattern", pattern, "err", err)
+		return nil, fmt.Errorf("failed to subscribe to pattern %s: %w", pattern, err)
+	}
+
+	// a larger buffer than the default, so a slow consumer does not make go-redis drop revocations
+	messages := pubsub.Channel(
+		redis.WithChannelHealthCheckInterval(10*time.Second),
+		redis.WithChannelSize(patternChannelSize),
+	)
+	retChannel := make(chan []byte)
+	go func() {
+		defer func() {
+			_ = pubsub.Close()
+			close(retChannel)
+		}()
+
+		for {
+			select {
+			case msg, ok := <-messages:
+				if !ok {
+					return
+				}
+				if !subjectMatches(pattern, msg.Channel) {
+					continue
+				}
+				select {
+				case retChannel <- []byte(msg.Payload):
+				case <-ctx.Done():
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	return retChannel, nil
+}
+
+// subjectMatches reports whether the dot separated subject matches the pattern, in which "*" stands for one token.
+func subjectMatches(pattern, subject string) bool {
+	patternTokens := strings.Split(pattern, ".")
+	subjectTokens := strings.Split(subject, ".")
+	if len(patternTokens) != len(subjectTokens) {
+		return false
+	}
+	for i, token := range patternTokens {
+		if token != "*" && token != subjectTokens[i] {
+			return false
+		}
+	}
+	return true
 }

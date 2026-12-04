@@ -888,7 +888,8 @@
       "signIn": "Connexion et accès",
       "boards": "Tableaux",
       "problem_one": "{{count}} problème",
-      "problem_other": "{{count}} problèmes"
+      "problem_other": "{{count}} problèmes",
+      "management": "Gestion"
     },
     "TopBar": {
       "breadcrumb": "Fil d'Ariane"
@@ -1053,6 +1054,59 @@
       "text": "Vos modifications sur cette page ne sont pas encore enregistrées et seront perdues.",
       "keepEditing": "Continuer la modification",
       "discard": "Abandonner les modifications"
+    },
+    "Administrators": {
+      "title": "Administrateurs",
+      "description": "Personnes pouvant modifier les paramètres de cette instance.",
+      "count_one": "{{count}} administrateur",
+      "count_other": "{{count}} administrateurs",
+      "add": "Ajouter un administrateur",
+      "addTitle": "Ajouter un administrateur",
+      "addDescription": "Donnez à une autre personne disposant d'un compte l'accès à l'administration.",
+      "empty": "Aucun administrateur trouvé.",
+      "loadError": "Impossible de charger les administrateurs.",
+      "you": "Vous",
+      "remove": "Retirer",
+      "removeLabel": "Retirer {{name}}",
+      "removing": "Retrait …",
+      "selfReason": "Vous ne pouvez pas vous retirer vous-même. Demandez à un autre administrateur.",
+      "lastReason": "Le dernier administrateur ne peut pas être retiré. Ajoutez d'abord un autre administrateur.",
+      "confirmRemoveTitle": "Retirer {{name}} des administrateurs ?",
+      "confirmRemoveText": "{{name}} conserve son compte et ses tableaux mais ne peut plus ouvrir l'administration.",
+      "removeAccept": "Retirer l'administrateur",
+      "cancel": "Annuler",
+      "removed": "{{name}} n'est plus administrateur.",
+      "notAnAdmin": "{{name}} n'est déjà plus administrateur.",
+      "removeFailed": "Impossible de retirer {{name}} des administrateurs.",
+      "emergencyAccess": "Accès d'urgence : cette commande sur le serveur fonctionne toujours :",
+      "userId": "ID utilisateur",
+      "userIdHint": "La personne le trouve dans les paramètres de son profil sous « Votre ID utilisateur » et peut le copier.",
+      "userIdRequired": "Saisissez l'ID utilisateur.",
+      "lookUp": "Rechercher",
+      "lookingUp": "Recherche …",
+      "invalidId": "Cela ne ressemble pas à un ID utilisateur. Il a la forme 8-4-4-4-12 caractères.",
+      "notFound": "Aucun compte avec cet ID sur cette instance.",
+      "anonymous": "Les invités qui ont rejoint sans compte ne peuvent pas devenir administrateurs.",
+      "lookUpFailed": "Impossible de rechercher l'ID utilisateur. Réessayez.",
+      "preview": "Compte",
+      "boards_one": "Membre de {{count}} tableau",
+      "boards_other": "Membre de {{count}} tableaux",
+      "alreadyAdmin": "Déjà administrateur",
+      "confirmCheck": "J'ai vérifié avec cette personne qu'il s'agit bien de son compte",
+      "confirmFirst": "Confirmez d'abord qu'il s'agit du compte de cette personne.",
+      "makeAdmin": "Faire de {{name}} un administrateur",
+      "adding": "Ajout …",
+      "added": "{{name}} est maintenant administrateur.",
+      "addFailed": "Impossible d'ajouter {{name}} comme administrateur. Réessayez.",
+      "AccountType": {
+        "ANONYMOUS": "Invité",
+        "GOOGLE": "Google",
+        "GITHUB": "GitHub",
+        "MICROSOFT": "Microsoft",
+        "AZURE_AD": "Microsoft Entra ID",
+        "APPLE": "Apple",
+        "OIDC": "OpenID Connect"
+      }
     }
   }
 }

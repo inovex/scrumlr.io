@@ -1,11 +1,11 @@
 import {ComponentType, SVGProps} from "react";
-import {GeneralSettingsIcon, KeyWithLockIcon, LockClosedIcon, TemplateGalleryIcon} from "components/Icon";
+import {GeneralSettingsIcon, KeyWithLockIcon, LockClosedIcon, MultipleUserIcon, TemplateGalleryIcon} from "components/Icon";
 import {Color} from "constants/colors";
 
-export type AdminSectionKey = "Providers" | "Access" | "BoardDefaults" | "Templates";
+export type AdminSectionKey = "Providers" | "Access" | "BoardDefaults" | "Templates" | "Administrators";
 
 // groups of the navigation, localization key below `Admin.Navigation.`
-export type AdminSectionGroup = "signIn" | "boards";
+export type AdminSectionGroup = "signIn" | "boards" | "management";
 
 export type AdminSectionConfig = {
   // localization key below `Admin.`
@@ -25,9 +25,10 @@ export const ADMIN_SECTIONS: Record<AdminSectionKey, AdminSectionConfig> = {
   Access: {key: "Access", path: "access", group: "signIn", icon: LockClosedIcon},
   BoardDefaults: {key: "BoardDefaults", path: "board-defaults", group: "boards", icon: GeneralSettingsIcon},
   Templates: {key: "Templates", path: "templates", group: "boards", icon: TemplateGalleryIcon},
+  Administrators: {key: "Administrators", path: "administrators", group: "management", icon: MultipleUserIcon},
 };
 
-export const ADMIN_SECTION_GROUPS: AdminSectionGroup[] = ["signIn", "boards"];
+export const ADMIN_SECTION_GROUPS: AdminSectionGroup[] = ["signIn", "boards", "management"];
 
 export const ADMIN_BASE_PATH = "/admin";
 
