@@ -111,8 +111,7 @@ func (init *ServiceInitializer) InitializeInfoService(authService auth.Auth, fee
 
 // InitializeInstanceSettingsService creates the service that stores and caches the instance settings.
 func (init *ServiceInitializer) InitializeInstanceSettingsService(loginMethods instancesettings.LoginMethodChecker) *instancesettings.Service {
-	// not implemented yet
-	return nil
+	return instancesettings.NewService(instancesettings.NewSettingsDatabase(init.db), init.clock, loginMethods)
 }
 
 func (init *ServiceInitializer) InitializeReactionService() reactions.ReactionService {

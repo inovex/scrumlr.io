@@ -2,7 +2,7 @@ package serviceinitialize
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"scrumlr.io/server/instancesettings"
 )
@@ -18,5 +18,24 @@ type InstanceSettingsSeeder interface {
 // Settings that are already stored keep their value. It returns the settings whose flag was explicitly set
 // (isSet reports this per flag name) but differs from the stored value, so the caller can warn that the flag is ignored.
 func SeedInstanceSettings(ctx context.Context, seeder InstanceSettingsSeeder, flags instancesettings.LegacyFlags, isSet func(flagName string) bool) ([]instancesettings.Key, error) {
-	return nil, errors.New("not implemented")
+	initial := instancesettings.InitialFromFlags(flags)
+	if err := seeder.Seed(ctx, initial); err != nil {
+		return nil, fmt.Errorf("unable to seed instance settings: %w", err)
+	}
+
+	explicit := make(map[instancesettings.Key]any)
+	for flagName, key := range instancesettings.LegacyFlagKeys {
+		if isSet(flagName) {
+			explicit[key] = initial[key]
+		}
+	}
+	if len(explicit) == 0 {
+		return nil, nil
+	}
+
+	diverging, err := seeder.DivergingInitialValues(ctx, explicit)
+	if err != nil {
+		return nil, fmt.Errorf("unable to compare deprecated flags with instance settings: %w", err)
+	}
+	return diverging, nil
 }
