@@ -20,21 +20,8 @@
 .column:nth-child(even) {
   background-color: styles.$gray--200;
 }
-[data-theme="dark"] {
-  .column:nth-child(even) {
-    background-color: styles.$navy--600;
-  }
-  .column:nth-child(odd) {
-    background-color: styles.$navy--500;
-  }
-}
 .column--hidden {
   @include mixins.column-stripes-light;
-}
-[data-theme="dark"] {
-  .column--hidden {
-    @include mixins.column-stripes-dark;
-  }
 }
 
 .column__content {
@@ -59,7 +46,7 @@
 
 .column__header-title {
   display: flex;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   margin-bottom: styles.$spacing--base;
@@ -121,12 +108,6 @@
   max-width: 300px;
   width: 50%;
 }
-[data-theme="dark"] {
-  .column__header-input {
-    color: styles.$gray--000;
-  }
-}
-
 .column__header-card-number {
   margin-bottom: styles.$spacing--base;
   font-size: styles.$text-size--medium;
@@ -166,24 +147,6 @@
   list-style: none;
 }
 
-[data-theme="dark"] {
-  .column {
-    @include mixins.inset-border($top: true, $bottom: true, $color: var(--accent-color--400));
-  }
-
-  .column__header-text {
-    color: styles.$gray--000;
-  }
-
-  .column__header-text--hidden {
-    color: styles.$gray--700;
-  }
-
-  .column__header-text-wrapper .column__tooltip {
-    @include mixins.tooltip--dark;
-  }
-}
-
 .column__header-hidden-icon {
   height: styles.$icon--large;
   width: styles.$icon--large;
@@ -197,12 +160,6 @@
 
 .column__header-hidden-icon:hover {
   color: styles.$navy--900;
-}
-
-[data-theme="dark"] {
-  .column__header-hidden-icon:hover {
-    color: styles.$gray--000;
-  }
 }
 
 .column__header-edit-button {
@@ -232,6 +189,43 @@
   transition: all 0.08s ease-out;
 }
 
-[data-theme="dark"] .column__header-edit-button-icon {
-  color: styles.$gray--000;
+[data-theme="dark"] {
+  .column:nth-child(even) {
+    background-color: styles.$navy--600;
+  }
+  .column:nth-child(odd) {
+    background-color: styles.$navy--500;
+  }
+
+  .column--hidden {
+    @include mixins.column-stripes-dark;
+  }
+
+  .column__header-input {
+    color: styles.$gray--000;
+  }
+
+  .column {
+    @include mixins.inset-border($top: true, $bottom: true, $color: var(--accent-color--400));
+  }
+
+  .column__header-text {
+    color: styles.$gray--000;
+  }
+
+  .column__header-text--hidden {
+    color: styles.$gray--700;
+  }
+
+  .column__header-text-wrapper .column__tooltip {
+    @include mixins.tooltip--dark;
+  }
+
+  .column__header-hidden-icon:hover {
+    color: styles.$gray--000;
+  }
+
+  .column__header-edit-button-icon {
+    color: styles.$gray--000;
+  }
 }

@@ -37,7 +37,7 @@ $max-card-width: 500px;
 
 .templates__container-title {
   all: unset;
-  word-break: break-word; // because the word "Recommendations" is too long, TODO find better solution for this
+  overflow-wrap: anywhere;
   font-size: styles.$text--lg;
   font-weight: 700;
   line-height: 32px; // TODO use constant

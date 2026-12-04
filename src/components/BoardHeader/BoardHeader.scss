@@ -32,18 +32,6 @@
   }
 }
 
-[data-theme="dark"] {
-  .board-header__link {
-    &:focus-visible {
-      box-shadow: 0 0 0 2px rgba(styles.$pink--500, 0.48);
-    }
-
-    &:hover {
-      background-color: rgba(styles.$pink--500, 0.15);
-    }
-  }
-}
-
 .board-header__users {
   position: absolute;
   right: 0;
@@ -82,18 +70,6 @@
   }
 }
 
-[data-theme="dark"] {
-  .board-header_name-and-settings {
-    &:focus-visible {
-      box-shadow: 0 0 0 2px rgba(styles.$pink--500, 0.48);
-    }
-
-    &:hover {
-      background-color: rgba(styles.$pink--500, 0.15); // Ask designer for correct color
-    }
-  }
-}
-
 .board-header__access-policy-status {
   color: styles.$gray--700;
   font-size: styles.$text-size--medium;
@@ -126,6 +102,26 @@
 }
 
 [data-theme="dark"] {
+  .board-header__link {
+    &:focus-visible {
+      box-shadow: 0 0 0 2px rgba(styles.$pink--500, 0.48);
+    }
+
+    &:hover {
+      background-color: rgba(styles.$pink--500, 0.15);
+    }
+  }
+
+  .board-header_name-and-settings {
+    &:focus-visible {
+      box-shadow: 0 0 0 2px rgba(styles.$pink--500, 0.48);
+    }
+
+    &:hover {
+      background-color: rgba(styles.$pink--500, 0.15); // Ask designer for correct color
+    }
+  }
+
   .board-header__name {
     color: styles.$gray--000;
   }

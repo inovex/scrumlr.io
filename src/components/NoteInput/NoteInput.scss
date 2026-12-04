@@ -148,6 +148,13 @@ $note-input__border-width: 2px;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .note-input__icon--image,
+  .note-input__icon--star {
+    animation: none;
+  }
+}
+
 @keyframes fade-in {
   0% {
     opacity: 0;
