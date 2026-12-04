@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/urfave/cli/v3"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/logger"
 	"scrumlr.io/server/users"
 )
@@ -33,6 +34,12 @@ var newAdminService = func(ctx context.Context, cmd *cli.Command) (AdminService,
 	}
 
 	return users.NewInstanceAdminService(users.NewUserDatabase(db)), nil
+}
+
+// newAuditWriter builds the audit log writer from the global database flags of cmd. Grant and revoke are recorded
+// with the command line as actor (best effort). Tests replace it to run without a database.
+var newAuditWriter = func(ctx context.Context, cmd *cli.Command) (auditlog.Writer, error) {
+	return nil, errors.New("not implemented")
 }
 
 // Command returns the "admin" command with the grant, revoke and list sub commands.

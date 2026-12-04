@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
@@ -32,8 +33,23 @@ type API struct {
 	service *Service
 }
 
-func NewAPI(service *Service) *API {
-	return &API{service: service}
+// APIOption configures optional dependencies of the API.
+type APIOption func(*API)
+
+// WithAuditWriter records created, deleted, enabled and disabled providers in the audit log after the change
+// (best effort). Client ids and secrets are never recorded.
+func WithAuditWriter(writer auditlog.Writer) APIOption {
+	return func(a *API) {
+		// not implemented yet
+	}
+}
+
+func NewAPI(service *Service, options ...APIOption) *API {
+	api := &API{service: service}
+	for _, option := range options {
+		option(api)
+	}
+	return api
 }
 
 // GetProviders answers GET / with the Overview.

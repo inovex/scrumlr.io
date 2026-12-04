@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/columntemplates"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
@@ -224,9 +225,23 @@ func NewRecommendedTemplatesRouter(service InstanceTemplateService) chi.Router {
 	return router
 }
 
+// AdminTemplatesOption configures optional dependencies of the admin templates router.
+type AdminTemplatesOption func(*instanceTemplateAPI)
+
+// WithAuditWriter records created, replaced and deleted instance templates in the audit log after the change
+// (best effort). Template names and texts are never recorded.
+func WithAuditWriter(writer auditlog.Writer) AdminTemplatesOption {
+	return func(api *instanceTemplateAPI) {
+		// not implemented yet
+	}
+}
+
 // NewAdminTemplatesRouter serves create, list, replace and delete of instance templates. Authorization is added by the caller.
-func NewAdminTemplatesRouter(service InstanceTemplateService) chi.Router {
+func NewAdminTemplatesRouter(service InstanceTemplateService, options ...AdminTemplatesOption) chi.Router {
 	api := &instanceTemplateAPI{service: service}
+	for _, option := range options {
+		option(api)
+	}
 	router := chi.NewRouter()
 	router.Get("/", api.list)
 	router.Post("/", api.create)

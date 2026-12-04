@@ -1,0 +1,261 @@
+package auditlog
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestAllActions_AreExactlyTheContractActions(t *testing.T) {
+	expected := []Action{
+		"settings.updated",
+		"provider.created", "provider.deleted", "provider.enabled", "provider.disabled",
+		"template.created", "template.updated", "template.deleted",
+		"admin.granted", "admin.revoked",
+		"user.searched", "user.exported", "user.deleted",
+		"board.deleted", "board.owner_transferred",
+		"access.denied",
+	}
+
+	assert.ElementsMatch(t, expected, AllActions())
+}
+
+func TestParseAction_AcceptsEveryKnownAction(t *testing.T) {
+	actions := AllActions()
+	require.NotEmpty(t, actions)
+
+	for _, action := range actions {
+		t.Run(string(action), func(t *testing.T) {
+			parsed, err := ParseAction(string(action))
+
+			require.NoError(t, err)
+			assert.Equal(t, action, parsed)
+		})
+	}
+}
+
+func TestParseAction_RejectsUnknownActions(t *testing.T) {
+	names := map[string]string{
+		"reserved, but not built": "user.anonymized",
+		"empty":                   "",
+		"upper case":              "SETTINGS.UPDATED",
+		"surrounding space":       " settings.updated",
+		"only the prefix":         "settings",
+		"made up":                 "notes.read",
+	}
+
+	for name, value := range names {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseAction(value)
+
+			assert.ErrorIs(t, err, ErrUnknownAction)
+		})
+	}
+}
+
+func TestActors_AdminHasIdAndCommandLineHasNone(t *testing.T) {
+	id := uuid.New()
+
+	admin := AdminActor(id)
+	cli := CLIActor()
+
+	assert.Equal(t, ActorTypeAdmin, admin.Type)
+	require.NotNil(t, admin.ID)
+	assert.Equal(t, id, *admin.ID)
+	assert.Nil(t, admin.Label, "admin names are resolved when the log is read, not stored")
+
+	assert.Equal(t, ActorTypeCLI, cli.Type)
+	assert.Nil(t, cli.ID, "changes made with the command line have no actor id")
+	assert.Nil(t, cli.Label)
+}
+
+func TestEntryConstructors_BuildValidEntriesForTheirAction(t *testing.T) {
+	actor := uuid.New()
+	target := uuid.New()
+
+	tests := []struct {
+		name           string
+		entry          Entry
+		action         Action
+		actorType      ActorType
+		actorID        *uuid.UUID
+		target         *Target
+		outcome        Outcome
+		expectedDetail Details
+	}{
+		{
+			name:   "settings updated",
+			entry:  SettingsUpdated(actor, "anonymousJoinEnabled", json.RawMessage(`true`), json.RawMessage(`false`)),
+			action: ActionSettingsUpdated, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeSetting, ID: "anonymousJoinEnabled"},
+			expectedDetail: SettingsUpdatedDetails{Key: "anonymousJoinEnabled", OldValue: json.RawMessage(`true`), NewValue: json.RawMessage(`false`)},
+		},
+		{
+			name:   "provider created",
+			entry:  ProviderCreated(actor, target, "company-sso", "OIDC"),
+			action: ActionProviderCreated, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeProvider, ID: target.String()},
+			expectedDetail: ProviderDetails{Slug: "company-sso", Type: "OIDC"},
+		},
+		{
+			name:   "provider deleted",
+			entry:  ProviderDeleted(actor, target, "company-sso", "OIDC"),
+			action: ActionProviderDeleted, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeProvider, ID: target.String()},
+			expectedDetail: ProviderDetails{Slug: "company-sso", Type: "OIDC"},
+		},
+		{
+			name:   "custom provider enabled",
+			entry:  ProviderEnabled(actor, target.String(), "company-sso"),
+			action: ActionProviderEnabled, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeProvider, ID: target.String()},
+			expectedDetail: ProviderToggleDetails{Slug: "company-sso"},
+		},
+		{
+			name:   "deployment provider disabled by slug",
+			entry:  ProviderDisabled(actor, "google", "google"),
+			action: ActionProviderDisabled, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeProvider, ID: "google"},
+			expectedDetail: ProviderToggleDetails{Slug: "google"},
+		},
+		{
+			name:   "template created",
+			entry:  TemplateCreated(actor, target, 3),
+			action: ActionTemplateCreated, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeTemplate, ID: target.String()},
+			expectedDetail: TemplateDetails{ColumnCount: 3},
+		},
+		{
+			name:   "template updated",
+			entry:  TemplateUpdated(actor, target, 4),
+			action: ActionTemplateUpdated, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeTemplate, ID: target.String()},
+			expectedDetail: TemplateDetails{ColumnCount: 4},
+		},
+		{
+			name:   "template deleted",
+			entry:  TemplateDeleted(actor, target, 2),
+			action: ActionTemplateDeleted, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeTemplate, ID: target.String()},
+			expectedDetail: TemplateDetails{ColumnCount: 2},
+		},
+		{
+			name:   "admin granted by an admin",
+			entry:  AdminGranted(AdminActor(actor), target),
+			action: ActionAdminGranted, actorType: ActorTypeAdmin, actorID: &actor,
+			target:         &Target{Type: TargetTypeUser, ID: target.String()},
+			expectedDetail: NoDetails{},
+		},
+		{
+			name:   "admin revoked with the command line",
+			entry:  AdminRevoked(CLIActor(), target),
+			action: ActionAdminRevoked, actorType: ActorTypeCLI, actorID: nil,
+			target:         &Target{Type: TargetTypeUser, ID: target.String()},
+			expectedDetail: NoDetails{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.action, tt.entry.Action)
+			assert.Equal(t, tt.actorType, tt.entry.Actor.Type)
+			assert.Equal(t, tt.actorID, tt.entry.Actor.ID)
+			assert.Equal(t, tt.target, tt.entry.Target)
+			assert.Contains(t, []Outcome{"", OutcomeSuccess}, tt.entry.Outcome, "changes are successful")
+			assert.Equal(t, tt.expectedDetail, tt.entry.Details)
+			assert.Nil(t, tt.entry.ReasonCode)
+			assert.Nil(t, tt.entry.TicketRef)
+			assert.NoError(t, tt.entry.Validate())
+		})
+	}
+}
+
+func TestAccessDenied_IsADeniedEntryWithoutTarget(t *testing.T) {
+	user := uuid.New()
+
+	entry := AccessDenied(user, "GET", "/admin/users/{id}")
+
+	assert.Equal(t, ActionAccessDenied, entry.Action)
+	assert.Equal(t, OutcomeDenied, entry.Outcome)
+	require.NotNil(t, entry.Actor.ID)
+	assert.Equal(t, user, *entry.Actor.ID)
+	assert.Nil(t, entry.Target)
+	assert.Equal(t, AccessDeniedDetails{Method: "GET", Route: "/admin/users/{id}"}, entry.Details)
+	assert.NoError(t, entry.Validate())
+}
+
+func validEntry() Entry {
+	actor := uuid.New()
+	return Entry{
+		Action:  ActionAdminGranted,
+		Actor:   Actor{Type: ActorTypeAdmin, ID: &actor},
+		Target:  &Target{Type: TargetTypeUser, ID: uuid.New().String()},
+		Details: NoDetails{},
+	}
+}
+
+func TestEntryValidate_AcceptsAValidEntryWithDefaultOutcome(t *testing.T) {
+	assert.NoError(t, validEntry().Validate())
+}
+
+func TestEntryValidate_AcceptsKnownReasonCodesAndShortTicketReferences(t *testing.T) {
+	for _, reason := range []string{ReasonDataSubjectRequest, ReasonAbuse, ReasonOther, ReasonAbandoned} {
+		t.Run(reason, func(t *testing.T) {
+			entry := validEntry()
+			entry.ReasonCode = new(reason)
+			entry.TicketRef = new(strings.Repeat("x", 64))
+
+			assert.NoError(t, entry.Validate())
+		})
+	}
+}
+
+func TestEntryValidate_RejectsEntriesBreakingTheRules(t *testing.T) {
+	someone := uuid.New()
+
+	tests := []struct {
+		name   string
+		change func(e *Entry)
+	}{
+		{name: "unknown action", change: func(e *Entry) { e.Action = "notes.read" }},
+		{name: "reserved action", change: func(e *Entry) { e.Action = "user.anonymized" }},
+		{name: "missing details", change: func(e *Entry) { e.Details = nil }},
+		{name: "details of another action", change: func(e *Entry) { e.Details = ProviderDetails{Slug: "x", Type: "OIDC"} }},
+		{name: "settings details for a provider change", change: func(e *Entry) {
+			e.Action = ActionProviderCreated
+			e.Target = &Target{Type: TargetTypeProvider, ID: uuid.New().String()}
+			e.Details = SettingsUpdatedDetails{Key: "clientSecret", NewValue: json.RawMessage(`"secret"`)}
+		}},
+		{name: "empty details for a provider change", change: func(e *Entry) {
+			e.Action = ActionProviderCreated
+			e.Target = &Target{Type: TargetTypeProvider, ID: uuid.New().String()}
+			e.Details = NoDetails{}
+		}},
+		{name: "admin without id", change: func(e *Entry) { e.Actor = Actor{Type: ActorTypeAdmin} }},
+		{name: "command line with id", change: func(e *Entry) { e.Actor = Actor{Type: ActorTypeCLI, ID: &someone} }},
+		{name: "unknown actor type", change: func(e *Entry) { e.Actor = Actor{Type: "ROBOT", ID: &someone} }},
+		{name: "actor label longer than 64 characters", change: func(e *Entry) { e.Actor.Label = new(strings.Repeat("a", 65)) }},
+		{name: "target without id", change: func(e *Entry) { e.Target = &Target{Type: TargetTypeUser} }},
+		{name: "unknown target type", change: func(e *Entry) { e.Target = &Target{Type: "NOTE", ID: uuid.New().String()} }},
+		{name: "target id longer than 64 characters", change: func(e *Entry) {
+			e.Target = &Target{Type: TargetTypeSetting, ID: strings.Repeat("k", 65)}
+		}},
+		{name: "unknown outcome", change: func(e *Entry) { e.Outcome = "FAILED" }},
+		{name: "unknown reason code", change: func(e *Entry) { e.ReasonCode = new("BECAUSE") }},
+		{name: "ticket reference longer than 64 characters", change: func(e *Entry) { e.TicketRef = new(strings.Repeat("t", 65)) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := validEntry()
+			tt.change(&entry)
+
+			assert.ErrorIs(t, entry.Validate(), ErrInvalidEntry)
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
 	"uuid"
@@ -33,8 +34,22 @@ type API struct {
 	service SettingsService
 }
 
-func NewAPI(service SettingsService) *API {
-	return &API{service: service}
+// APIOption configures optional dependencies of the API.
+type APIOption func(*API)
+
+// WithAuditWriter records every changed setting in the audit log after the change was stored (best effort).
+func WithAuditWriter(writer auditlog.Writer) APIOption {
+	return func(a *API) {
+		// not implemented yet
+	}
+}
+
+func NewAPI(service SettingsService, options ...APIOption) *API {
+	api := &API{service: service}
+	for _, option := range options {
+		option(api)
+	}
+	return api
 }
 
 // GetSettings responds with the effective value of every instance setting.
