@@ -12,11 +12,12 @@ export const AdminLoading = () => {
   );
 };
 
-export const AdminLoadError = ({onRetry}: {onRetry: () => void}) => {
+// message: what could not be loaded; by default the settings
+export const AdminLoadError = ({onRetry, message}: {onRetry: () => void; message?: string}) => {
   const {t} = useTranslation();
   return (
     <div className="admin-section__load-error">
-      <p>{t("Admin.Error.load")}</p>
+      <p>{message ?? t("Admin.Error.load")}</p>
       <Button color="backlog-blue" onClick={onRetry}>
         {t("Admin.Error.retry")}
       </Button>

@@ -9,6 +9,7 @@ import {Access} from "./sections/Access/Access";
 import {Providers} from "./sections/Providers/Providers";
 import {BoardDefaults} from "./sections/BoardDefaults/BoardDefaults";
 import {InstanceTemplates} from "./sections/Templates/InstanceTemplates";
+import {Administrators} from "./sections/Administrators/Administrators";
 import {AdminTopBar} from "./components/AdminTopBar";
 import {AdminNavigation} from "./components/AdminNavigation";
 import {ADMIN_ACCENT_COLOR, ADMIN_SECTIONS, adminSectionPath} from "./sections";
@@ -45,6 +46,8 @@ export const Admin = () => {
             <Route path={ADMIN_SECTIONS.BoardDefaults.path} element={<BoardDefaults />} />
             {/* list and editor of the instance templates */}
             <Route path={`${ADMIN_SECTIONS.Templates.path}/*`} element={<InstanceTemplates />} />
+            {/* list of the administrators and the page to add one */}
+            <Route path={`${ADMIN_SECTIONS.Administrators.path}/*`} element={<Administrators />} />
             <Route path="*" element={<Navigate to={DEFAULT_SECTION_PATH} replace />} />
           </Routes>
         </main>

@@ -883,7 +883,8 @@
       "signIn": "Inicio de sesión y acceso",
       "boards": "Tableros",
       "problem_one": "{{count}} problema",
-      "problem_other": "{{count}} problemas"
+      "problem_other": "{{count}} problemas",
+      "management": "Gestión"
     },
     "TopBar": {
       "breadcrumb": "Ruta de navegación"
@@ -999,6 +1000,59 @@
       "notFound": "Esta plantilla no existe (o ya no existe).",
       "saveError": "No se pudo guardar la plantilla.",
       "deleteError": "No se pudo eliminar la plantilla."
+    },
+    "Administrators": {
+      "title": "Administradores",
+      "description": "Personas que pueden cambiar la configuración de esta instancia.",
+      "count_one": "{{count}} administrador",
+      "count_other": "{{count}} administradores",
+      "add": "Añadir administrador",
+      "addTitle": "Añadir administrador",
+      "addDescription": "Da acceso a la administración a otra persona con cuenta.",
+      "empty": "No se encontraron administradores.",
+      "loadError": "No se pudieron cargar los administradores.",
+      "you": "Tú",
+      "remove": "Quitar",
+      "removeLabel": "Quitar a {{name}}",
+      "removing": "Quitando …",
+      "selfReason": "No puedes quitarte a ti mismo. Pídeselo a otro administrador.",
+      "lastReason": "El último administrador no se puede quitar. Añade primero otro administrador.",
+      "confirmRemoveTitle": "¿Quitar a {{name}} como administrador?",
+      "confirmRemoveText": "{{name}} conserva su cuenta y sus tableros, pero ya no puede abrir la administración.",
+      "removeAccept": "Quitar administrador",
+      "cancel": "Cancelar",
+      "removed": "{{name}} ya no es administrador.",
+      "notAnAdmin": "{{name}} ya no era administrador.",
+      "removeFailed": "No se pudo quitar a {{name}} como administrador.",
+      "emergencyAccess": "Acceso de emergencia: este comando en el servidor siempre funciona:",
+      "userId": "ID de usuario",
+      "userIdHint": "La persona lo encuentra en la configuración de su perfil en «Tu ID de usuario» y puede copiarlo allí.",
+      "userIdRequired": "Introduce el ID de usuario.",
+      "lookUp": "Buscar",
+      "lookingUp": "Buscando …",
+      "invalidId": "Esto no parece un ID de usuario. Tiene la forma 8-4-4-4-12 caracteres.",
+      "notFound": "No hay ninguna cuenta con este ID en esta instancia.",
+      "anonymous": "Los invitados que se unieron sin cuenta no pueden ser administradores.",
+      "lookUpFailed": "No se pudo buscar el ID de usuario. Inténtalo de nuevo.",
+      "preview": "Cuenta",
+      "boards_one": "Miembro de {{count}} tablero",
+      "boards_other": "Miembro de {{count}} tableros",
+      "alreadyAdmin": "Ya es administrador",
+      "confirmCheck": "He confirmado con esta persona que es su cuenta",
+      "confirmFirst": "Confirma primero que es la cuenta de esta persona.",
+      "makeAdmin": "Hacer administrador a {{name}}",
+      "adding": "Añadiendo …",
+      "added": "{{name}} ahora es administrador.",
+      "addFailed": "No se pudo añadir a {{name}} como administrador. Inténtalo de nuevo.",
+      "AccountType": {
+        "ANONYMOUS": "Invitado",
+        "GOOGLE": "Google",
+        "GITHUB": "GitHub",
+        "MICROSOFT": "Microsoft",
+        "AZURE_AD": "Microsoft Entra ID",
+        "APPLE": "Apple",
+        "OIDC": "OpenID Connect"
+      }
     }
   }
 }
