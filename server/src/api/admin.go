@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 
@@ -32,6 +33,11 @@ func (s *Server) InstanceAdminContext(next http.Handler) http.Handler {
 		}
 
 		isAdmin, err := s.users.IsInstanceAdmin(r.Context(), userID)
+		if errors.Is(err, sql.ErrNoRows) {
+			// the signed-in user does not exist (anymore)
+			common.Throw(w, r, unauthorizedError)
+			return
+		}
 		if err != nil {
 			log.Errorw("unable to check the instance role", "user", userID, "err", err)
 			common.Throw(w, r, common.InternalServerError)
@@ -60,6 +66,11 @@ func (s *Server) AnonymousHistoryContext(next http.Handler) http.Handler {
 			return
 		}
 
+		if s.settings.Current(r.Context()).AnonymousHistoryEnabled {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		user, err := s.users.Get(r.Context(), userID)
 		if err != nil {
 			log.Errorw("could not fetch user", "user", userID, "err", err)
@@ -67,7 +78,7 @@ func (s *Server) AnonymousHistoryContext(next http.Handler) http.Handler {
 			return
 		}
 
-		if user.AccountType == common.Anonymous && !s.settings.Current(r.Context()).AnonymousHistoryEnabled {
+		if user.AccountType == common.Anonymous {
 			common.Throw(w, r, common.ForbiddenErrorWithCode(errors.New("the board history is not available for anonymous users"), codeAnonymousHistoryDisabled))
 			return
 		}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -158,12 +159,26 @@ func TestAnonymousHistoryContext_UserLookupErrorReturnsInternalServerError(t *te
 	userID := uuid.New()
 	mockUsers := users.NewMockUserService(t)
 	mockUsers.EXPECT().Get(mock.Anything, userID).Return(nil, errors.New("database unavailable"))
-	server := &Server{users: mockUsers, settings: newStaticSettings(instancesettings.Defaults())}
+	server := &Server{users: mockUsers, settings: settingsWith(func(e *instancesettings.Effective) { e.AnonymousHistoryEnabled = false })}
 
 	rr, nextCalled := runMiddleware(t, server.AnonymousHistoryContext, &userID)
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	assert.False(t, nextCalled)
+}
+
+func TestAnonymousHistoryContext_DoesNotLoadUserWhileHistoryIsEnabled(t *testing.T) {
+	userID := uuid.New()
+	// the user service mock has no expectation: a lookup would fail the test
+	server := &Server{
+		users:    users.NewMockUserService(t),
+		settings: settingsWith(func(e *instancesettings.Effective) { e.AnonymousHistoryEnabled = true }),
+	}
+
+	rr, nextCalled := runMiddleware(t, server.AnonymousHistoryContext, &userID)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	assert.True(t, nextCalled)
 }
 
 // instanceAdminServer uses the real user service so the admin rule of the users package is applied.
@@ -208,6 +223,16 @@ func TestInstanceAdminContext_UserLookupErrorDoesNotGrantAccess(t *testing.T) {
 	rr, nextCalled := runMiddleware(t, server.InstanceAdminContext, &userID)
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	assert.False(t, nextCalled)
+}
+
+func TestInstanceAdminContext_UserNoLongerStoredIsUnauthorized(t *testing.T) {
+	userID := uuid.New()
+	server := instanceAdminServer(t, users.DatabaseUser{ID: userID}, sql.ErrNoRows)
+
+	rr, nextCalled := runMiddleware(t, server.InstanceAdminContext, &userID)
+
+	assert.Equal(t, http.StatusUnauthorized, rr.Code)
 	assert.False(t, nextCalled)
 }
 
