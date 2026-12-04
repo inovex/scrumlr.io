@@ -3,7 +3,6 @@ package realtime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/nats-io/nats.go"
@@ -122,7 +121,44 @@ func (n *natsClient) SubscribeToBoardEvents(ctx context.Context, subject string)
 	return receiverChan, nil
 }
 
-// SubscribePattern subscribes to all subjects matching the pattern
+// patternBufferSize is the number of pattern messages NATS buffers before it drops messages of a slow consumer.
+const patternBufferSize = 64
+
+// SubscribePattern subscribes to all subjects matching the pattern, using the NATS wildcard "*" for one token.
 func (n *natsClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
-	return nil, errors.New("not implemented")
+	_, span := tracer.Start(ctx, "scrumlr.realtime.nats.subscribe.pattern")
+	defer span.End()
+
+	span.SetAttributes(
+		attribute.String("scrumlr.realtime.nats.subscribe.pattern.pattern", pattern),
+	)
+
+	messages := make(chan *nats.Msg, patternBufferSize)
+	subscription, err := n.con.ChanSubscribe(pattern, messages)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to subcribe to pattern"))
+		return nil, fmt.Errorf("failed to subscribe to pattern %s: %w", pattern, err)
+	}
+
+	// only this goroutine sends to the channel, so it can close it safely
+	receiverChan := make(chan []byte)
+	go func() {
+		defer close(receiverChan)
+		defer func() { _ = subscription.Unsubscribe() }()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg := <-messages:
+				select {
+				case receiverChan <- msg.Data:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+
+	return receiverChan, nil
 }
