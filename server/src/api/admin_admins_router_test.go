@@ -56,7 +56,9 @@ func TestRouter_AdminManagementRoutesRejectEveryoneElse(t *testing.T) {
 		{name: "not signed in", signIn: func(*routerFixture) string { return "" }, expectedStatus: http.StatusUnauthorized},
 		{name: "unknown user", signIn: func(f *routerFixture) string {
 			userID := uuid.New()
-			f.userDB.EXPECT().GetUser(mock.Anything, userID).Return(users.DatabaseUser{}, sql.ErrNoRows)
+			// rejected by the existence check before the role check asks for the user
+			f.userDB.EXPECT().GetExistingUserIDs(mock.Anything, []uuid.UUID{userID}).Return([]uuid.UUID{}, nil).Maybe()
+			f.userDB.EXPECT().GetUser(mock.Anything, userID).Return(users.DatabaseUser{}, sql.ErrNoRows).Maybe()
 			_, token, err := f.jwt.Encode(map[string]any{"id": userID.String()})
 			if err != nil {
 				t.Fatal(err)
