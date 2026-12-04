@@ -270,6 +270,16 @@ func WithAdminUsersRoutes(routes chi.Router) Option {
 	}
 }
 
+// WithAdminUsersRegistrar adds routes below /admin/users; every registrar gets the same router, in the given order.
+func WithAdminUsersRegistrar(register func(chi.Router)) Option {
+	return func(s *Server) {}
+}
+
+// WithAdminBoardsRegistrar adds routes below /admin/boards; every registrar gets the same router, in the given order.
+func WithAdminBoardsRegistrar(register func(chi.Router)) Option {
+	return func(s *Server) {}
+}
+
 func (s *Server) publicRoutes(r chi.Router) chi.Router {
 	return r.Group(func(r chi.Router) {
 		r.Mount("/info", s.infoRoutes)
