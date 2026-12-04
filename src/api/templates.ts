@@ -1,5 +1,6 @@
 import {Template, TemplateWithColumns} from "store/features";
 import {buildUrl} from "./index";
+import {toApiError} from "./apiError";
 
 export const TemplatesAPI = {
   /**
@@ -10,7 +11,15 @@ export const TemplatesAPI = {
    * @returns recommended templates with columns, sorted by the server
    */
   getRecommendedTemplates: async (): Promise<TemplateWithColumns[]> => {
-    throw new Error("not implemented");
+    const response = await fetch(buildUrl(`./templates/recommended`), {
+      method: "GET",
+      credentials: "include",
+    });
+
+    if (response.status !== 200) {
+      throw await toApiError(response, "unable to get recommended templates");
+    }
+    return ((await response.json()) as TemplateWithColumns[]) ?? [];
   },
 
   /**

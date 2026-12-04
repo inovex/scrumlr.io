@@ -67,8 +67,10 @@ describe("InfoAPI.getServerInfo", () => {
     it("allows all access policies", async () => {
       respondWith(legacyInfo);
 
-      expect((await InfoAPI.getServerInfo()).allowedAccessPolicies).toEqual(expect.arrayContaining(["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"]));
-      expect((await InfoAPI.getServerInfo()).allowedAccessPolicies).toHaveLength(3);
+      const {allowedAccessPolicies} = await InfoAPI.getServerInfo();
+
+      expect(allowedAccessPolicies).toEqual(expect.arrayContaining(["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"]));
+      expect(allowedAccessPolicies).toHaveLength(3);
     });
 
     it("uses public boards with all board options enabled as board defaults", async () => {

@@ -22,6 +22,15 @@ export class ApiError extends Error {
  * @param response the failed response
  * @param message a description of the failed request
  */
-export const toApiError = async (_response: Response, _message: string): Promise<ApiError> => {
-  throw new Error("not implemented");
+export const toApiError = async (response: Response, message: string): Promise<ApiError> => {
+  let code: string | undefined;
+  try {
+    const body = (await response.json()) as unknown;
+    if (body && typeof body === "object" && "code" in body && typeof body.code === "string") {
+      code = body.code;
+    }
+  } catch {
+    // body is empty or not JSON: the error has no code
+  }
+  return new ApiError(`${message}: request resulted in status ${response.status}`, response.status, code);
 };
