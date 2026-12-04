@@ -121,6 +121,7 @@ export const Access = () => {
           text={t("Admin.Access.turnOffText")}
           onAccept={() => closeConfirmation(true)}
           onAcceptLabel={t("Admin.Access.turnOffAccept")}
+          variant="danger"
           onDecline={() => closeConfirmation(false)}
           onDeclineLabel={t("ConfirmationDialog.cancel")}
         />

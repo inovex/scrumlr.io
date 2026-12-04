@@ -301,3 +301,20 @@
     color: styles.$critical-carmine--dark;
   }
 }
+
+// confirms a destructive action; the same color in the light and the dark theme (white text: contrast 5.6:1)
+.confirmation-dialog__button.confirmation-dialog__button--danger,
+[data-theme="dark"] .confirmation-dialog__button.confirmation-dialog__button--danger {
+  border-color: styles.$pink--600;
+  color: styles.$gray--000;
+  background-color: styles.$pink--600;
+
+  &:hover {
+    box-shadow: 0 4px 10px 0 rgba($color: styles.$pink--600, $alpha: 0.3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid styles.$pink--600;
+    outline-offset: 2px;
+  }
+}

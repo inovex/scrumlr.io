@@ -1,4 +1,5 @@
 import {FC} from "react";
+import classNames from "classnames";
 import {useTranslation} from "react-i18next";
 import {animated, Transition} from "@react-spring/web";
 import {dialogTransitionConfig} from "utils/transitionConfig";
@@ -23,6 +24,8 @@ type ConfirmationDialogProps = {
   onExtraOptionLabel?: string;
   icon?: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
   warning?: boolean;
+  // "danger": the accept button confirms a destructive action and is shown in the danger color (light and dark theme)
+  variant?: "default" | "danger";
   text?: string;
   items?: string;
   textAfterItems?: string;
@@ -102,7 +105,9 @@ export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
                   </button>
                   <button
                     aria-label={props.onAcceptLabel ?? t("ConfirmationDialog.yes")}
-                    className="confirmation-dialog__button confirmation-dialog__button--accept"
+                    className={classNames("confirmation-dialog__button", "confirmation-dialog__button--accept", {
+                      "confirmation-dialog__button--danger": props.variant === "danger",
+                    })}
                     onClick={() => props.onAccept()}
                     type="button"
                   >
