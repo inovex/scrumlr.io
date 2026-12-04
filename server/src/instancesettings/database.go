@@ -9,10 +9,12 @@ import (
 )
 
 // DatabaseSetting is a row of the instance_settings table.
+// Value holds the JSON text of the setting as is. It deliberately has no `type:jsonb` tag: with that tag bun
+// would encode the string once more and store a JSON string instead of the JSON value.
 type DatabaseSetting struct {
 	bun.BaseModel `bun:"table:instance_settings,alias:s"`
 	Key           Key       `bun:"key,pk"`
-	Value         string    `bun:"value,type:jsonb,notnull"`
+	Value         string    `bun:"value,notnull"`
 	UpdatedAt     time.Time `bun:"updated_at,nullzero,notnull,default:current_timestamp"`
 }
 
