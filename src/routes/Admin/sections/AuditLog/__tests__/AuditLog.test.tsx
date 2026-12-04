@@ -834,6 +834,17 @@ describe("Audit log section", () => {
       expect(screen.getByRole("link", {name: TEXT.backToList})).toHaveAttribute("href", expect.stringMatching(/^\/admin\/audit(\?.*)?$/));
     });
 
+    it("shows the entry below the audit log in the breadcrumb", async () => {
+      const shown = detail();
+      getAuditEntry.mockResolvedValue(shown);
+      renderAuditLog(detailPath(shown.id));
+
+      await screen.findByRole("heading", {level: 1, name: TEXT.detailTitle});
+      const breadcrumb = screen.getByRole("navigation", {name: "Breadcrumb"});
+      expect(within(breadcrumb).getByRole("link", {name: TEXT.title})).toHaveAttribute("href", LIST_PATH);
+      expect(breadcrumb.querySelector('[aria-current="page"]')).toHaveTextContent(TEXT.detailTitle);
+    });
+
     it("shows time, actor, action, target, reference and reason of the entry", async () => {
       const shown = detail({
         action: "board.owner_transferred",
