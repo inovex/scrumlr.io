@@ -49,8 +49,8 @@ func TestCommand_ProvidesGrantRevokeAndList(t *testing.T) {
 func TestGrant_MakesUserInstanceAdmin(t *testing.T) {
 	id := uuid.New()
 	service := NewMockAdminService(t)
-	service.EXPECT().SetInstanceRole(mock.Anything, id, users.InstanceRoleAdmin).
-		Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleAdmin}, nil)
+	service.EXPECT().GrantInstanceAdmin(mock.Anything, id).
+		Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleAdmin}, true, nil)
 
 	out, err := runAdmin(t, service, "grant", id.String())
 
@@ -59,10 +59,23 @@ func TestGrant_MakesUserInstanceAdmin(t *testing.T) {
 	assert.Contains(t, out, "is now an instance admin")
 }
 
+func TestGrant_UserWhoIsAlreadyAdminSucceedsAndSaysSo(t *testing.T) {
+	id := uuid.New()
+	service := NewMockAdminService(t)
+	service.EXPECT().GrantInstanceAdmin(mock.Anything, id).
+		Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleAdmin}, false, nil)
+
+	out, err := runAdmin(t, service, "grant", id.String())
+
+	require.NoError(t, err)
+	assert.Contains(t, out, id.String())
+	assert.Contains(t, out, "already an instance admin")
+}
+
 func TestRevoke_RemovesInstanceAdminRole(t *testing.T) {
 	id := uuid.New()
 	service := NewMockAdminService(t)
-	service.EXPECT().SetInstanceRole(mock.Anything, id, users.InstanceRoleUser).
+	service.EXPECT().RevokeInstanceAdmin(mock.Anything, id).
 		Return(&users.User{ID: id, Name: "Ada", AccountType: common.TypeOIDC, InstanceRole: users.InstanceRoleUser}, nil)
 
 	out, err := runAdmin(t, service, "revoke", id.String())
@@ -72,17 +85,32 @@ func TestRevoke_RemovesInstanceAdminRole(t *testing.T) {
 	assert.Contains(t, out, "is no longer an instance admin")
 }
 
-func TestRevoke_UserWhoIsNotAdminSucceeds(t *testing.T) {
+func TestRevoke_LastAdminIsNeverRemoved(t *testing.T) {
 	id := uuid.New()
 	service := NewMockAdminService(t)
-	// the service treats setting USER on a USER as a no-op success
-	service.EXPECT().SetInstanceRole(mock.Anything, id, users.InstanceRoleUser).
-		Return(&users.User{ID: id, AccountType: common.Google, InstanceRole: users.InstanceRoleUser}, nil)
+	service.EXPECT().RevokeInstanceAdmin(mock.Anything, id).
+		Return(nil, users.CreateUserError(users.BadRequest, users.ErrLastInstanceAdmin.Error(), users.ErrLastInstanceAdmin))
+
+	out, err := runAdmin(t, service, "revoke", id.String())
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, users.ErrLastInstanceAdmin)
+	assert.NotContains(t, out, "is no longer an instance admin")
+}
+
+func TestRevoke_UserWhoIsNotAdminSucceedsAndSaysSo(t *testing.T) {
+	id := uuid.New()
+	service := NewMockAdminService(t)
+	// revoking is idempotent for the operator: a user without the admin role is left as it is
+	service.EXPECT().RevokeInstanceAdmin(mock.Anything, id).
+		Return(nil, users.CreateUserError(users.BadRequest, users.ErrNotInstanceAdmin.Error(), users.ErrNotInstanceAdmin))
 
 	out, err := runAdmin(t, service, "revoke", id.String())
 
 	require.NoError(t, err)
 	assert.Contains(t, out, id.String())
+	assert.Contains(t, out, "is not an instance admin")
+	assert.NotContains(t, out, "is no longer an instance admin")
 }
 
 func TestGrantAndRevoke_InvalidUUIDFailsWithoutChangingRoles(t *testing.T) {
@@ -119,19 +147,23 @@ func TestGrantAndRevoke_RequireExactlyOneUserID(t *testing.T) {
 }
 
 func TestGrantAndRevoke_UnknownUserFails(t *testing.T) {
+	notFound := users.CreateUserError(users.NotFound, "user not found", nil)
 	tests := []struct {
-		sub  string
-		role users.InstanceRole
+		sub    string
+		expect func(service *MockAdminService, id uuid.UUID)
 	}{
-		{"grant", users.InstanceRoleAdmin},
-		{"revoke", users.InstanceRoleUser},
+		{"grant", func(service *MockAdminService, id uuid.UUID) {
+			service.EXPECT().GrantInstanceAdmin(mock.Anything, id).Return(nil, false, notFound)
+		}},
+		{"revoke", func(service *MockAdminService, id uuid.UUID) {
+			service.EXPECT().RevokeInstanceAdmin(mock.Anything, id).Return(nil, notFound)
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.sub, func(t *testing.T) {
 			id := uuid.New()
 			service := NewMockAdminService(t)
-			service.EXPECT().SetInstanceRole(mock.Anything, id, tt.role).
-				Return(nil, users.CreateUserError(users.NotFound, "user not found", nil))
+			tt.expect(service, id)
 
 			out, err := runAdmin(t, service, tt.sub, id.String())
 
@@ -149,8 +181,8 @@ func TestGrantAndRevoke_UnknownUserFails(t *testing.T) {
 func TestGrant_AnonymousUserFails(t *testing.T) {
 	id := uuid.New()
 	service := NewMockAdminService(t)
-	service.EXPECT().SetInstanceRole(mock.Anything, id, users.InstanceRoleAdmin).
-		Return(nil, users.CreateUserError(users.BadRequest, "anonymous users cannot be instance admins", users.ErrAnonymousInstanceAdmin))
+	service.EXPECT().GrantInstanceAdmin(mock.Anything, id).
+		Return(nil, false, users.CreateUserError(users.BadRequest, "anonymous users cannot be instance admins", users.ErrAnonymousInstanceAdmin))
 
 	out, err := runAdmin(t, service, "grant", id.String())
 

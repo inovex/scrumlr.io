@@ -1004,12 +1004,20 @@
     "BoardDefaults": {
       "title": "Board-Standards",
       "description": "Gilt beim Erstellen eines Boards. Bestehende und importierte Boards behalten ihre Einstellungen.",
-      "defaultAccess": "Standardzugang",
-      "allowedAccess": "Erlaubter Zugang",
       "newBoards": "Neue Boards",
-      "isDefault": "Standard",
       "defaultMustStayAllowed": "Der Standardzugang kann nicht verboten werden. Wähle zuerst einen anderen Standard.",
-      "allowedHint": "Nicht erlaubte Optionen werden beim Erstellen und Bearbeiten von Boards ausgeblendet."
+      "allowedHint": "Nicht erlaubte Optionen werden beim Erstellen und Bearbeiten von Boards ausgeblendet.",
+      "accessPolicies": "Zugangsoptionen",
+      "policyColumn": "Zugang",
+      "allowedColumn": "Erlaubt",
+      "defaultColumn": "Standard",
+      "allowPolicy": "{{policy}} erlauben",
+      "makeDefault": "{{policy}} als Standard",
+      "onlyAllowedAsDefault": "Nur erlaubte Zugangsoptionen können Standard sein.",
+      "save": "Speichern",
+      "discard": "Änderungen verwerfen",
+      "policiesSaved": "Zugangsoptionen gespeichert.",
+      "policiesNotSaved": "Zugangsoptionen: {{error}}"
     },
     "Templates": {
       "title": "Vorlagen",
@@ -1020,14 +1028,29 @@
       "columns_other": "{{count}} Spalten",
       "edit": "{{name}} bearbeiten",
       "delete": "{{name}} löschen",
-      "confirmDelete": "Diese Vorlage für alle löschen?",
       "translatedAutomatically": "Wird automatisch übersetzt",
       "notTranslatedAfterEditing": "Nach dem Speichern sind alle Texte dieser Vorlage (Name, Beschreibung und Spalten) nicht mehr übersetzt.",
       "createTitle": "Neue Vorlage",
       "editTitle": "Vorlage bearbeiten",
       "notFound": "Diese Vorlage gibt es nicht (mehr).",
       "saveError": "Die Vorlage konnte nicht gespeichert werden.",
-      "deleteError": "Die Vorlage konnte nicht gelöscht werden."
+      "deleteError": "Die Vorlage konnte nicht gelöscht werden.",
+      "nameColumn": "Name",
+      "columnsColumn": "Spalten",
+      "actionsColumn": "Aktionen",
+      "editAction": "Bearbeiten",
+      "deleteAction": "Löschen",
+      "confirmDeleteTitle": "„{{name}}“ löschen?",
+      "confirmDeleteText": "Die Vorlage wird für alle entfernt und kann für neue Boards nicht mehr gewählt werden. Bestehende Boards, die daraus erstellt wurden, bleiben unverändert.",
+      "deleteAccept": "Vorlage löschen",
+      "deleted": "{{name}} gelöscht.",
+      "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden. Bitte versuche es erneut."
+    },
+    "UnsavedChanges": {
+      "title": "Ungespeicherte Änderungen verwerfen?",
+      "text": "Deine Änderungen auf dieser Seite sind noch nicht gespeichert und gehen verloren.",
+      "keepEditing": "Weiter bearbeiten",
+      "discard": "Änderungen verwerfen"
     }
   }
 }

@@ -999,12 +999,20 @@
     "BoardDefaults": {
       "title": "Valores predeterminados de tableros",
       "description": "Se usan al crear un tablero. Los tableros existentes e importados conservan su configuración.",
-      "defaultAccess": "Acceso predeterminado",
-      "allowedAccess": "Accesos permitidos",
       "newBoards": "Tableros nuevos",
-      "isDefault": "Predeterminado",
       "defaultMustStayAllowed": "El acceso predeterminado no se puede prohibir. Elige primero otro predeterminado.",
-      "allowedHint": "Las opciones no permitidas se ocultan al crear o editar tableros."
+      "allowedHint": "Las opciones no permitidas se ocultan al crear o editar tableros.",
+      "accessPolicies": "Opciones de acceso",
+      "policyColumn": "Acceso",
+      "allowedColumn": "Permitido",
+      "defaultColumn": "Predeterminado",
+      "allowPolicy": "Permitir {{policy}}",
+      "makeDefault": "{{policy}} como predeterminado",
+      "onlyAllowedAsDefault": "Solo las opciones de acceso permitidas pueden ser el acceso predeterminado.",
+      "save": "Guardar",
+      "discard": "Descartar cambios",
+      "policiesSaved": "Opciones de acceso guardadas.",
+      "policiesNotSaved": "Opciones de acceso: {{error}}"
     },
     "Templates": {
       "title": "Plantillas",
@@ -1015,14 +1023,29 @@
       "columns_other": "{{count}} columnas",
       "edit": "Editar {{name}}",
       "delete": "Eliminar {{name}}",
-      "confirmDelete": "¿Eliminar esta plantilla para todos?",
       "translatedAutomatically": "Se traduce automáticamente",
       "notTranslatedAfterEditing": "Después de guardar, ningún texto de esta plantilla (nombre, descripción y columnas) se traduce.",
       "createTitle": "Nueva plantilla",
       "editTitle": "Editar plantilla",
       "notFound": "Esta plantilla no existe (o ya no existe).",
       "saveError": "No se pudo guardar la plantilla.",
-      "deleteError": "No se pudo eliminar la plantilla."
+      "deleteError": "No se pudo eliminar la plantilla.",
+      "nameColumn": "Nombre",
+      "columnsColumn": "Columnas",
+      "actionsColumn": "Acciones",
+      "editAction": "Editar",
+      "deleteAction": "Eliminar",
+      "confirmDeleteTitle": "¿Eliminar «{{name}}»?",
+      "confirmDeleteText": "Se elimina para todos y ya no se puede elegir para tableros nuevos. Los tableros existentes creados a partir de ella no se ven afectados.",
+      "deleteAccept": "Eliminar plantilla",
+      "deleted": "{{name}} eliminada.",
+      "deleteFailed": "No se pudo eliminar «{{name}}». Inténtalo de nuevo."
+    },
+    "UnsavedChanges": {
+      "title": "¿Descartar los cambios sin guardar?",
+      "text": "Los cambios en esta página aún no se han guardado y se perderán.",
+      "keepEditing": "Seguir editando",
+      "discard": "Descartar cambios"
     }
   }
 }

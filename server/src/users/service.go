@@ -53,6 +53,11 @@ type UserDatabase interface {
 
 	SetInstanceRole(ctx context.Context, id uuid.UUID, role InstanceRole) (DatabaseUser, error)
 	GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]DatabaseUser, error)
+	// RevokeInstanceAdmin sets the role of the admin to USER in one atomic step, unless no other non-anonymous admin
+	// would remain (ErrLastInstanceAdmin). sql.ErrNoRows if the user does not exist or is no admin.
+	RevokeInstanceAdmin(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
+	// CountBoardSessions returns the number of boards the user has a session on.
+	CountBoardSessions(ctx context.Context, id uuid.UUID) (int, error)
 }
 
 type Service struct {

@@ -1004,12 +1004,20 @@
     "BoardDefaults": {
       "title": "Paramètres par défaut des tableaux",
       "description": "Utilisés lors de la création d'un tableau. Les tableaux existants et importés conservent leurs paramètres.",
-      "defaultAccess": "Accès par défaut",
-      "allowedAccess": "Accès autorisés",
       "newBoards": "Nouveaux tableaux",
-      "isDefault": "Par défaut",
       "defaultMustStayAllowed": "L'accès par défaut ne peut pas être interdit. Choisissez d'abord un autre accès par défaut.",
-      "allowedHint": "Les options non autorisées sont masquées lors de la création ou de la modification de tableaux."
+      "allowedHint": "Les options non autorisées sont masquées lors de la création ou de la modification de tableaux.",
+      "accessPolicies": "Options d'accès",
+      "policyColumn": "Accès",
+      "allowedColumn": "Autorisé",
+      "defaultColumn": "Par défaut",
+      "allowPolicy": "Autoriser {{policy}}",
+      "makeDefault": "{{policy}} par défaut",
+      "onlyAllowedAsDefault": "Seules les options d'accès autorisées peuvent être l'accès par défaut.",
+      "save": "Enregistrer",
+      "discard": "Annuler les modifications",
+      "policiesSaved": "Options d'accès enregistrées.",
+      "policiesNotSaved": "Options d'accès : {{error}}"
     },
     "Templates": {
       "title": "Modèles",
@@ -1020,14 +1028,29 @@
       "columns_other": "{{count}} colonnes",
       "edit": "Modifier {{name}}",
       "delete": "Supprimer {{name}}",
-      "confirmDelete": "Supprimer ce modèle pour tout le monde ?",
       "translatedAutomatically": "Traduit automatiquement",
       "notTranslatedAfterEditing": "Après l'enregistrement, tous les textes de ce modèle (nom, description et colonnes) ne sont plus traduits.",
       "createTitle": "Nouveau modèle",
       "editTitle": "Modifier le modèle",
       "notFound": "Ce modèle n'existe pas (ou plus).",
       "saveError": "Impossible d'enregistrer le modèle.",
-      "deleteError": "Impossible de supprimer le modèle."
+      "deleteError": "Impossible de supprimer le modèle.",
+      "nameColumn": "Nom",
+      "columnsColumn": "Colonnes",
+      "actionsColumn": "Actions",
+      "editAction": "Modifier",
+      "deleteAction": "Supprimer",
+      "confirmDeleteTitle": "Supprimer « {{name}} » ?",
+      "confirmDeleteText": "Il est supprimé pour tout le monde et ne peut plus être choisi pour de nouveaux tableaux. Les tableaux existants créés à partir de ce modèle ne sont pas affectés.",
+      "deleteAccept": "Supprimer le modèle",
+      "deleted": "{{name}} supprimé.",
+      "deleteFailed": "Impossible de supprimer « {{name}} ». Veuillez réessayer."
+    },
+    "UnsavedChanges": {
+      "title": "Abandonner les modifications non enregistrées ?",
+      "text": "Vos modifications sur cette page ne sont pas encore enregistrées et seront perdues.",
+      "keepEditing": "Continuer la modification",
+      "discard": "Abandonner les modifications"
     }
   }
 }

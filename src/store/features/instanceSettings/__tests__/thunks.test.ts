@@ -8,6 +8,7 @@ import {
   deleteAuthProvider,
   fetchAuthProviders,
   fetchInstanceSettings,
+  saveInstanceSettings,
   setAuthProviderEnabled,
   testAuthProviderDiscovery,
   updateInstanceSetting,
@@ -98,6 +99,39 @@ describe("instance settings", () => {
 
       expect(store.getState().instanceSettings.status).toBe("error");
       expect(store.getState().instanceSettings.errorCode).toBe("FORBIDDEN");
+    });
+  });
+
+  describe("saving several settings together", () => {
+    it("sends the settings in one request and applies them after the server confirmed them", async () => {
+      (API.updateSettings as Mock).mockResolvedValue({settings: {...settings, boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE"]}});
+      const store = storeWith({settings: {...settings, boardDefaultAccessPolicy: "PUBLIC", allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]}});
+
+      await store.dispatch(saveInstanceSettings({boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE"]}));
+
+      expect(API.updateSettings).toHaveBeenCalledTimes(1);
+      expect(API.updateSettings).toHaveBeenCalledWith({boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE"]});
+      expect(store.getState().instanceSettings.settings.boardDefaultAccessPolicy).toBe("BY_INVITE");
+      expect(store.getState().instanceSettings.settings.allowedAccessPolicies).toEqual(["BY_INVITE"]);
+    });
+
+    it("takes over only the saved settings, so a setting changed in parallel is not overwritten by an outdated value", async () => {
+      const flagRequest = deferred<AdminSettingsDto>();
+      const saveRequest = deferred<AdminSettingsDto>();
+      (API.updateSettings as Mock).mockReturnValueOnce(flagRequest.promise).mockReturnValueOnce(saveRequest.promise);
+      const store = storeWith({settings: {...settings, boardDefaultShowAuthors: true, boardDefaultAccessPolicy: "PUBLIC"}});
+
+      const flagUpdate = store.dispatch(updateInstanceSetting({key: "boardDefaultShowAuthors", value: false}));
+      const save = store.dispatch(saveInstanceSettings({boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]}));
+      flagRequest.resolve({settings: {...settings, boardDefaultShowAuthors: false, boardDefaultAccessPolicy: "PUBLIC"}});
+      await flagUpdate;
+      // answered later, but with the value of the flag from before its update
+      saveRequest.resolve({settings: {...settings, boardDefaultShowAuthors: true, boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]}});
+      await save;
+
+      const state = store.getState().instanceSettings.settings;
+      expect(state.boardDefaultShowAuthors).toBe(false);
+      expect(state.boardDefaultAccessPolicy).toBe("BY_INVITE");
     });
   });
 

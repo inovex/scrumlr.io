@@ -1,3 +1,4 @@
+import {useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Link, useNavigate, useParams} from "react-router";
 import {isEqual} from "underscore";
@@ -7,8 +8,7 @@ import {isTranslatedTemplateText, translateTemplateText} from "store/features/te
 import {EditableTemplateColumn} from "store/features/templateColumns";
 import {InstanceTemplateRequest} from "store/features/instanceSettings/types";
 import {DEFAULT_TEMPLATE} from "constants/templates";
-import {InfoIcon, PlusIcon} from "components/Icon";
-import {Toast} from "utils/Toast";
+import {InfoIcon, PlusIcon, WarningIcon} from "components/Icon";
 import {EditorShell, EditorSubmitPayload} from "routes/Boards/Editor/EditorShell";
 import {AdminPageHeader} from "../../components/AdminPageHeader";
 import {INSTANCE_TEMPLATES_PATH} from "./InstanceTemplateList";
@@ -34,15 +34,18 @@ export const InstanceTemplateEditor = () => {
   const template = useAppSelector((state) => (id ? state.templates.find((candidate) => candidate.id === id && candidate.type === "RECOMMENDED") : undefined));
   const columns = useAppSelector((state) => (id ? state.templateColumns.filter((column) => column.template === id).toSorted((a, b) => a.index - b.index) : []), isEqual);
 
+  const [saveFailed, setSaveFailed] = useState(false);
+
   const backToList = () => navigate(INSTANCE_TEMPLATES_PATH);
 
   const save = (payload: EditorSubmitPayload) => {
     const body = toRequest(payload);
+    setSaveFailed(false);
     const request = id ? dispatch(updateInstanceTemplate({id, body})) : dispatch(createInstanceTemplate(body));
     request
       .unwrap()
       .then(backToList)
-      .catch(() => Toast.error({title: t("Admin.Templates.saveError")}));
+      .catch(() => setSaveFailed(true));
   };
 
   const title = t(id ? "Admin.Templates.editTitle" : "Admin.Templates.createTitle");
@@ -76,6 +79,12 @@ export const InstanceTemplateEditor = () => {
           <p className="admin-section__info">
             <InfoIcon aria-hidden />
             {t("Admin.Templates.notTranslatedAfterEditing")}
+          </p>
+        )}
+        {saveFailed && (
+          <p className="instance-templates__error" role="alert">
+            <WarningIcon className="instance-templates__error-icon" aria-hidden />
+            {t("Admin.Templates.saveError")}
           </p>
         )}
         <EditorShell
