@@ -537,7 +537,8 @@
     "subtitle": "Les paramètres d'accès au tableau ne sont pas enregistrés lors de l'exportation. De plus, pour réutiliser un tableau, seul un fichier JSON peut être importé sur la page des modèles.",
     "AccessPolicyPublicLabel": "Ouvert",
     "AccessPolicyByInviteLabel": "Avec approbation",
-    "AccessPolicyByPassphraseLabel": "Protégé par mot de passe"
+    "AccessPolicyByPassphraseLabel": "Protégé par mot de passe",
+    "AccessPolicyNoLongerAllowed": "N'est plus autorisé sur cette instance."
   },
   "Participants": {
     "Title": "Participants",
@@ -625,7 +626,9 @@
     "closeVoting": "Désolé, mais nous avons des difficultés à terminer le vote. Réessaie.",
     "abortVoting": "Désolé, mais nous avons des difficultés à annuler le vote. Réessaie.",
     "editSelf": "Désolé, mais nous avons des difficultés à mettre à jour tes informations. Réessaie.",
-    "deleteAccount": "Désolé, mais nous avons des difficultés à supprimer ton compte. Réessaie."
+    "deleteAccount": "Désolé, mais nous avons des difficultés à supprimer ton compte. Réessaie.",
+    "accessPolicyNotAllowed": "Ce paramètre d'accès n'est pas autorisé sur cette instance. Veuillez en choisir un autre.",
+    "getRecommendedTemplates": "Désolé, nous rencontrons des difficultés pour charger les modèles recommandés. Veuillez réessayer."
   },
   "Validation": {
     "REQUIRED": "requis",
@@ -880,12 +883,13 @@
     "menuEntryDescription": "Paramètres de l'instance",
     "backToBoards": "Retour aux tableaux",
     "loading": "Chargement …",
-    "comingSoon": "Cette section n'est pas encore disponible.",
     "Error": {
       "load": "Impossible de charger les paramètres.",
       "retry": "Réessayer",
       "save": "Impossible d'enregistrer la modification.",
-      "noLoginMethod": "Au moins une méthode de connexion doit rester activée."
+      "noLoginMethod": "Au moins une méthode de connexion doit rester activée.",
+      "defaultPolicyNotAllowed": "L'accès par défaut doit rester autorisé.",
+      "noAllowedPolicy": "Au moins une option d'accès doit rester autorisée."
     },
     "Access": {
       "title": "Accès",
@@ -919,12 +923,32 @@
     "BoardDefaults": {
       "title": "Paramètres par défaut des tableaux",
       "menuDescription": "Accès, visibilité",
-      "description": "Utilisés lors de la création ou de l'importation d'un tableau. Les tableaux existants ne sont pas modifiés."
+      "description": "Utilisés lors de la création d'un tableau. Les tableaux existants et importés conservent leurs paramètres.",
+      "defaultAccess": "Accès par défaut",
+      "allowedAccess": "Accès autorisés",
+      "newBoards": "Nouveaux tableaux",
+      "isDefault": "Par défaut",
+      "defaultMustStayAllowed": "L'accès par défaut ne peut pas être interdit. Choisissez d'abord un autre accès par défaut.",
+      "allowedHint": "Les options non autorisées sont masquées lors de la création ou de la modification de tableaux."
     },
     "Templates": {
       "title": "Modèles",
       "menuDescription": "Recommandés pour tous",
-      "description": "Modèles recommandés que tout le monde voit lors de la création d'un tableau."
+      "description": "Modèles recommandés que tout le monde voit lors de la création d'un tableau.",
+      "new": "Nouveau modèle",
+      "empty": "Aucun modèle recommandé. Il reste possible de créer des tableaux à partir de ses propres modèles.",
+      "columns_one": "{{count}} colonne",
+      "columns_other": "{{count}} colonnes",
+      "edit": "Modifier {{name}}",
+      "delete": "Supprimer {{name}}",
+      "confirmDelete": "Supprimer ce modèle pour tout le monde ?",
+      "translatedAutomatically": "Traduit automatiquement",
+      "notTranslatedAfterEditing": "Après modification, le texte n'est plus traduit.",
+      "createTitle": "Nouveau modèle",
+      "editTitle": "Modifier le modèle",
+      "notFound": "Ce modèle n'existe pas (ou plus).",
+      "saveError": "Impossible d'enregistrer le modèle.",
+      "deleteError": "Impossible de supprimer le modèle."
     }
   }
 }

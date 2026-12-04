@@ -533,7 +533,8 @@
     "subtitle": "Board access settings are not saved when exporting. Additionally, for board reuse, only a JSON file can be imported on the template page.",
     "AccessPolicyPublicLabel": "Open",
     "AccessPolicyByInviteLabel": "With Approval",
-    "AccessPolicyByPassphraseLabel": "Password Protected"
+    "AccessPolicyByPassphraseLabel": "Password Protected",
+    "AccessPolicyNoLongerAllowed": "No longer allowed on this instance."
   },
   "Participants": {
     "Title": "Participants",
@@ -621,7 +622,9 @@
     "closeVoting": "Sorry, but we're having trouble ending the voting. Please try again.",
     "abortVoting": "Sorry, but we're having trouble aborting the voting. Please try again.",
     "editSelf": "Sorry, but we're having trouble updating your information. Please try again.",
-    "deleteAccount": "Sorry, but we're having trouble deleting your account. Please try again."
+    "deleteAccount": "Sorry, but we're having trouble deleting your account. Please try again.",
+    "accessPolicyNotAllowed": "This access setting is not allowed on this instance. Please choose another one.",
+    "getRecommendedTemplates": "Sorry, but we're having trouble loading the recommended templates. Please try again."
   },
   "Validation": {
     "REQUIRED": "required",
@@ -876,12 +879,13 @@
     "menuEntryDescription": "Instance settings",
     "backToBoards": "Back to boards",
     "loading": "Loading …",
-    "comingSoon": "This section is not available yet.",
     "Error": {
       "load": "Couldn't load settings.",
       "retry": "Try again",
       "save": "Couldn't save the change.",
-      "noLoginMethod": "At least one sign-in method must stay enabled."
+      "noLoginMethod": "At least one sign-in method must stay enabled.",
+      "defaultPolicyNotAllowed": "The default access must stay allowed.",
+      "noAllowedPolicy": "At least one access option must stay allowed."
     },
     "Access": {
       "title": "Access",
@@ -915,12 +919,32 @@
     "BoardDefaults": {
       "title": "Board defaults",
       "menuDescription": "Access, visibility",
-      "description": "Used when someone creates or imports a board. Existing boards are not changed."
+      "description": "Used when someone creates a board. Existing and imported boards keep their settings.",
+      "defaultAccess": "Default access",
+      "allowedAccess": "Allowed access",
+      "newBoards": "New boards",
+      "isDefault": "Default",
+      "defaultMustStayAllowed": "The default access cannot be disallowed. Choose another default first.",
+      "allowedHint": "Options that are not allowed are hidden when creating or editing boards."
     },
     "Templates": {
       "title": "Templates",
       "menuDescription": "Recommended for all",
-      "description": "Recommended templates everyone sees when creating a board."
+      "description": "Recommended templates everyone sees when creating a board.",
+      "new": "New template",
+      "empty": "No recommended templates. People can still create boards from their own templates.",
+      "columns_one": "{{count}} column",
+      "columns_other": "{{count}} columns",
+      "edit": "Edit {{name}}",
+      "delete": "Delete {{name}}",
+      "confirmDelete": "Delete this template for everyone?",
+      "translatedAutomatically": "Translated automatically",
+      "notTranslatedAfterEditing": "After editing, the text is no longer translated.",
+      "createTitle": "New template",
+      "editTitle": "Edit template",
+      "notFound": "This template does not exist (anymore).",
+      "saveError": "Couldn't save the template.",
+      "deleteError": "Couldn't delete the template."
     }
   }
 }

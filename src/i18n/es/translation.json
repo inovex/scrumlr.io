@@ -532,7 +532,8 @@
     "subtitle": "Los ajustes de acceso no se guardan al exportar. Además, para reutilizar un tablero solo se puede importar un archivo JSON desde la página de plantillas.",
     "AccessPolicyPublicLabel": "Abierto",
     "AccessPolicyByInviteLabel": "Con aprobación",
-    "AccessPolicyByPassphraseLabel": "Protegido con contraseña"
+    "AccessPolicyByPassphraseLabel": "Protegido con contraseña",
+    "AccessPolicyNoLongerAllowed": "Ya no está permitido en esta instancia."
   },
   "Participants": {
     "Title": "Participantes",
@@ -620,7 +621,9 @@
     "closeVoting": "No hemos podido finalizar la votación. Inténtalo de nuevo.",
     "abortVoting": "No hemos podido cancelar la votación. Inténtalo de nuevo.",
     "editSelf": "No hemos podido actualizar tu información. Inténtalo de nuevo.",
-    "deleteAccount": "No hemos podido eliminar tu cuenta. Inténtalo de nuevo."
+    "deleteAccount": "No hemos podido eliminar tu cuenta. Inténtalo de nuevo.",
+    "accessPolicyNotAllowed": "Esta configuración de acceso no está permitida en esta instancia. Elige otra.",
+    "getRecommendedTemplates": "Lo sentimos, tenemos problemas para cargar las plantillas recomendadas. Inténtalo de nuevo."
   },
   "Validation": {
     "REQUIRED": "obligatorio",
@@ -875,12 +878,13 @@
     "menuEntryDescription": "Configuración de la instancia",
     "backToBoards": "Volver a los tableros",
     "loading": "Cargando …",
-    "comingSoon": "Esta sección aún no está disponible.",
     "Error": {
       "load": "No se pudo cargar la configuración.",
       "retry": "Reintentar",
       "save": "No se pudo guardar el cambio.",
-      "noLoginMethod": "Al menos un método de inicio de sesión debe seguir activo."
+      "noLoginMethod": "Al menos un método de inicio de sesión debe seguir activo.",
+      "defaultPolicyNotAllowed": "El acceso predeterminado debe seguir permitido.",
+      "noAllowedPolicy": "Al menos una opción de acceso debe seguir permitida."
     },
     "Access": {
       "title": "Acceso",
@@ -914,12 +918,32 @@
     "BoardDefaults": {
       "title": "Valores predeterminados de tableros",
       "menuDescription": "Acceso, visibilidad",
-      "description": "Se usan al crear o importar un tablero. Los tableros existentes no cambian."
+      "description": "Se usan al crear un tablero. Los tableros existentes e importados conservan su configuración.",
+      "defaultAccess": "Acceso predeterminado",
+      "allowedAccess": "Accesos permitidos",
+      "newBoards": "Tableros nuevos",
+      "isDefault": "Predeterminado",
+      "defaultMustStayAllowed": "El acceso predeterminado no se puede prohibir. Elige primero otro predeterminado.",
+      "allowedHint": "Las opciones no permitidas se ocultan al crear o editar tableros."
     },
     "Templates": {
       "title": "Plantillas",
       "menuDescription": "Recomendadas para todos",
-      "description": "Plantillas recomendadas que todos ven al crear un tablero."
+      "description": "Plantillas recomendadas que todos ven al crear un tablero.",
+      "new": "Nueva plantilla",
+      "empty": "No hay plantillas recomendadas. Se pueden seguir creando tableros a partir de plantillas propias.",
+      "columns_one": "{{count}} columna",
+      "columns_other": "{{count}} columnas",
+      "edit": "Editar {{name}}",
+      "delete": "Eliminar {{name}}",
+      "confirmDelete": "¿Eliminar esta plantilla para todos?",
+      "translatedAutomatically": "Se traduce automáticamente",
+      "notTranslatedAfterEditing": "Después de editarlo, el texto ya no se traduce.",
+      "createTitle": "Nueva plantilla",
+      "editTitle": "Editar plantilla",
+      "notFound": "Esta plantilla no existe (o ya no existe).",
+      "saveError": "No se pudo guardar la plantilla.",
+      "deleteError": "No se pudo eliminar la plantilla."
     }
   }
 }

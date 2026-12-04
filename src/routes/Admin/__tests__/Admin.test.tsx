@@ -14,6 +14,7 @@ vi.mock("api", () => ({
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
     getProviders: vi.fn(),
+    getInstanceTemplates: vi.fn(),
   },
 }));
 
@@ -45,6 +46,7 @@ describe("Admin page", () => {
       },
     });
     (API.getProviders as Mock).mockResolvedValue({customProvidersAvailable: false, redirectUriBase: "https://scrumlr.example.com/api/login/", providers: []});
+    (API.getInstanceTemplates as Mock).mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -88,7 +90,7 @@ describe("Admin page", () => {
   it.each([
     ["/admin/board-defaults", "Board defaults"],
     ["/admin/templates", "Templates"],
-  ])("shows the section %s as a visible placeholder", async (path, title) => {
+  ])("opens the section %s via its address", async (path, title) => {
     renderAdmin(path);
 
     expect(await screen.findByRole("heading", {level: 2, name: title})).toBeInTheDocument();

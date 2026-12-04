@@ -35,6 +35,7 @@ export const BoardSettings = () => {
       me: applicationState.participants?.self,
       userRole: applicationState.participants?.self?.role ?? "PARTICIPANT",
       hotkeysAreActive: applicationState.view.hotkeysAreActive,
+      allowedAccessPolicies: applicationState.view.allowedAccessPolicies,
     }),
     isEqual
   );
@@ -76,11 +77,15 @@ export const BoardSettings = () => {
     }
   };
 
+  // only policies allowed on this instance are offered. The policy of the board itself stays visible even if it is
+  // no longer allowed, so the board shows its real state; it cannot be chosen again once the board was moved away from it.
   const ACCESS_POLICY_OPTIONS = [
     {policy: "PUBLIC" as const, icon: <OpenIcon />, label: t("BoardSettings.AccessPolicyPublicLabel")},
     {policy: "BY_INVITE" as const, icon: <LockClosedIcon />, label: t("BoardSettings.AccessPolicyByInviteLabel")},
     {policy: "BY_PASSPHRASE" as const, icon: <KeyProtectedIcon />, label: t("BoardSettings.AccessPolicyByPassphraseLabel")},
-  ];
+  ]
+    .map((option) => ({...option, allowed: state.allowedAccessPolicies.includes(option.policy)}))
+    .filter((option) => option.allowed || option.policy === state.board.accessPolicy);
 
   return (
     <div className={classNames("settings-dialog__container", getColorClassName(activeMenuItem?.color))}>
@@ -102,13 +107,15 @@ export const BoardSettings = () => {
           />
 
           <div className="settings-dialog__group board-settings__access-policy-selector">
-            {ACCESS_POLICY_OPTIONS.map(({policy, icon, label}, index) => (
+            {ACCESS_POLICY_OPTIONS.map(({policy, icon, label, allowed}, index) => (
               <Fragment key={policy}>
                 {index > 0 && <hr className="settings-dialog__separator" />}
                 <button
                   className={classNames("board-settings__access-option", {"board-settings__access-option--selected": localPolicy === policy})}
-                  onClick={() => isUserModerator && handlePolicyChange(policy)}
+                  onClick={() => isUserModerator && allowed && handlePolicyChange(policy)}
                   disabled={!isUserModerator}
+                  aria-disabled={!allowed || undefined}
+                  aria-describedby={allowed ? undefined : `board-settings-policy-not-allowed-${policy}`}
                   role="radio"
                   aria-checked={localPolicy === policy}
                 >
@@ -118,6 +125,11 @@ export const BoardSettings = () => {
                   </div>
                   <div className="board-settings__access-option-indicator" />
                 </button>
+                {!allowed && (
+                  <p id={`board-settings-policy-not-allowed-${policy}`} className="board-settings__access-option-hint">
+                    {t("BoardSettings.AccessPolicyNoLongerAllowed")}
+                  </p>
+                )}
               </Fragment>
             ))}
             {localPolicy === "BY_PASSPHRASE" && isUserModerator && (

@@ -44,6 +44,9 @@ const renderTemplatesSection = (path = "/admin/templates") => {
   return store;
 };
 
+// the portal around the dialog has an unnamed dialog role of its own, so the confirmation is found by its title
+const confirmationDialog = () => screen.getByRole("dialog", {name: /delete this template for everyone/i});
+
 const nameInput = () => screen.getByPlaceholderText("Name") as HTMLInputElement;
 
 // the request body of the single create/update call
@@ -58,6 +61,10 @@ describe("Templates section of the administration", () => {
   });
 
   beforeEach(() => {
+    // host element of dialogs, provided by index.html in the app
+    const portal = document.createElement("div");
+    portal.setAttribute("id", "portal");
+    document.body.appendChild(portal);
     // other sections are not part of these tests, but the page may load the settings
     (API.getSettings as Mock).mockResolvedValue({settings: {}});
     (API.getInstanceTemplates as Mock).mockResolvedValue([LEAN_COFFEE, TEAM_RETRO]);
@@ -66,6 +73,7 @@ describe("Templates section of the administration", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    document.getElementById("portal")?.remove();
   });
 
   describe("list", () => {
@@ -121,7 +129,7 @@ describe("Templates section of the administration", () => {
       renderTemplatesSection();
 
       await userEvent.click(await screen.findByRole("button", {name: /delete team retro/i}));
-      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", {name: "Yes"}));
+      await userEvent.click(within(confirmationDialog()).getByRole("button", {name: "Yes"}));
 
       expect(API.deleteInstanceTemplate).toHaveBeenCalledWith(TEAM_RETRO.template.id);
       await waitFor(() => expect(screen.queryByText("Team Retro")).not.toBeInTheDocument());
@@ -132,7 +140,7 @@ describe("Templates section of the administration", () => {
       renderTemplatesSection();
 
       await userEvent.click(await screen.findByRole("button", {name: /delete team retro/i}));
-      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", {name: "No"}));
+      await userEvent.click(within(confirmationDialog()).getByRole("button", {name: "No"}));
 
       expect(API.deleteInstanceTemplate).not.toHaveBeenCalled();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -144,7 +152,7 @@ describe("Templates section of the administration", () => {
       renderTemplatesSection();
 
       await userEvent.click(await screen.findByRole("button", {name: /delete team retro/i}));
-      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", {name: "Yes"}));
+      await userEvent.click(within(confirmationDialog()).getByRole("button", {name: "Yes"}));
 
       await waitFor(() => expect(API.deleteInstanceTemplate).toHaveBeenCalled());
       expect(screen.getByText("Team Retro")).toBeInTheDocument();

@@ -1,0 +1,71 @@
+@use "constants/styles";
+
+// radio options in the look of the access policy selection of the board settings
+.board-defaults__access-option {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--sm;
+  width: 100%;
+  padding: styles.$spacing--sm styles.$spacing--base;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+
+  &[aria-disabled="true"] {
+    cursor: progress;
+  }
+
+  &:focus-visible {
+    border-radius: styles.$rounded--small;
+  }
+}
+
+.board-defaults__access-option-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: styles.$icon--large;
+  height: styles.$icon--large;
+  flex-shrink: 0;
+
+  svg {
+    width: styles.$icon--medium;
+    height: styles.$icon--medium;
+    color: styles.$navy--800;
+  }
+}
+
+.board-defaults__access-option-label {
+  flex: 1;
+  font-size: styles.$text--base;
+  font-weight: 500;
+  color: styles.$navy--800;
+}
+
+.board-defaults__access-option-indicator {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid styles.$gray--400;
+  flex-shrink: 0;
+  transition:
+    border-color 0.1s ease,
+    border-width 0.1s ease;
+}
+
+.board-defaults__access-option--selected .board-defaults__access-option-indicator {
+  border-color: styles.$blue--500;
+  border-width: 6px;
+}
+
+[data-theme="dark"] {
+  .board-defaults__access-option-icon svg,
+  .board-defaults__access-option-label {
+    color: styles.$gray--000;
+  }
+
+  .board-defaults__access-option--selected .board-defaults__access-option-indicator {
+    border-color: styles.$blue--400;
+  }
+}

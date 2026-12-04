@@ -10,7 +10,7 @@ import {TemplateWithColumns} from "store/features";
 import {useAppSelector} from "store";
 import {ThreeDotsIcon as MenuIcon, ColumnsIcon, NextIcon, CloseIcon, TrashIcon, EditIcon} from "components/Icon";
 import {Tooltip} from "components/Tooltip";
-import {dynamicTemplatesKey} from "utils/i18n";
+import {translateTemplateText} from "store/features/templates/translation";
 import "./TemplateCard.scss";
 
 export type TemplateCardType = "RECOMMENDED" | "CUSTOM";
@@ -40,9 +40,10 @@ export const TemplateCard = (props: TemplateCardProps) => {
   } = props;
   const columns = useAppSelector((state) => state.templateColumns.filter((col) => col.template === template.id), isEqual);
 
-  const {t} = useTranslation();
+  const {t, i18n} = useTranslation();
 
-  const getDisplayText = (text: string) => (props.templateType === "RECOMMENDED" ? t(dynamicTemplatesKey(text), {ns: "templates"}) : text);
+  // recommended templates contain keys (seeded templates) or plain text; only existing keys are translated
+  const getDisplayText = (text: string) => (props.templateType === "RECOMMENDED" ? translateTemplateText(text, i18n) : text);
 
   const [showMiniMenu, setShowMiniMenu] = useState(false);
 

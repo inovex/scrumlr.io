@@ -1,6 +1,8 @@
 import {createAsyncThunk, unwrapResult} from "@reduxjs/toolkit";
 import {ApplicationState} from "store";
 import {API} from "api";
+import i18n from "i18n";
+import {Toast} from "utils/Toast";
 import {Template, TemplateWithColumns} from "./types";
 import {getTemplateColumns} from "../templateColumns/thunks";
 import {InstanceTemplateRequest} from "../instanceSettings/types";
@@ -48,27 +50,40 @@ export const deleteTemplate = createAsyncThunk<string, {id: string}, {state: App
 });
 
 // Recommended templates of this instance (GET /templates/recommended), stored as RECOMMENDED templates.
-export const getRecommendedTemplates = createAsyncThunk<TemplateWithColumns[], void, {state: ApplicationState}>("templates/getRecommendedTemplates", async () => {
-  throw new Error("not implemented");
-});
-
-// Administration of the instance templates (/admin/templates); they are the RECOMMENDED templates in the store.
-export const getInstanceTemplates = createAsyncThunk<TemplateWithColumns[], void, {state: ApplicationState}>("templates/getInstanceTemplates", async () => {
-  throw new Error("not implemented");
-});
-
-export const createInstanceTemplate = createAsyncThunk<TemplateWithColumns, InstanceTemplateRequest, {state: ApplicationState}>("templates/createInstanceTemplate", async () => {
-  throw new Error("not implemented");
-});
-
-export const updateInstanceTemplate = createAsyncThunk<TemplateWithColumns, {id: string; body: InstanceTemplateRequest}, {state: ApplicationState}>(
-  "templates/updateInstanceTemplate",
-  async () => {
-    throw new Error("not implemented");
+// There is deliberately no fallback to bundled templates: on failure an error is shown and no recommended templates are offered.
+export const getRecommendedTemplates = createAsyncThunk<TemplateWithColumns[], void, {state: ApplicationState}>(
+  "templates/getRecommendedTemplates",
+  async (_payload, {dispatch}) => {
+    try {
+      return await API.getRecommendedTemplates();
+    } catch (error) {
+      Toast.error({
+        title: i18n.t("Error.getRecommendedTemplates"),
+        buttons: [i18n.t("Error.retry")],
+        firstButtonOnClick: () => dispatch(getRecommendedTemplates()),
+      });
+      throw error;
+    }
   }
 );
 
+// Administration of the instance templates (/admin/templates); they are the RECOMMENDED templates in the store.
+export const getInstanceTemplates = createAsyncThunk<TemplateWithColumns[], void, {state: ApplicationState}>("templates/getInstanceTemplates", async () =>
+  API.getInstanceTemplates()
+);
+
+export const createInstanceTemplate = createAsyncThunk<TemplateWithColumns, InstanceTemplateRequest, {state: ApplicationState}>("templates/createInstanceTemplate", async (body) =>
+  API.createInstanceTemplate(body)
+);
+
+// replaces template and columns completely
+export const updateInstanceTemplate = createAsyncThunk<TemplateWithColumns, {id: string; body: InstanceTemplateRequest}, {state: ApplicationState}>(
+  "templates/updateInstanceTemplate",
+  async ({id, body}) => API.updateInstanceTemplate(id, body)
+);
+
 // resolves with the id of the deleted template
-export const deleteInstanceTemplate = createAsyncThunk<string, string, {state: ApplicationState}>("templates/deleteInstanceTemplate", async () => {
-  throw new Error("not implemented");
+export const deleteInstanceTemplate = createAsyncThunk<string, string, {state: ApplicationState}>("templates/deleteInstanceTemplate", async (id) => {
+  await API.deleteInstanceTemplate(id);
+  return id;
 });

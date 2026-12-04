@@ -19,4 +19,7 @@ export type ExistenceStatus = {
 
 export type EditableTemplateColumn = TemplateColumn & ExistenceStatus;
 
-export type TemplateColumnsState = TemplateColumn[];
+// `recommended` marks columns of recommended (instance) templates, so loading the custom templates keeps them and vice versa
+export type StoredTemplateColumn = TemplateColumn & {recommended?: boolean};
+
+export type TemplateColumnsState = StoredTemplateColumn[];

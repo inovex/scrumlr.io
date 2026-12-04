@@ -4,9 +4,10 @@ import {Link, Navigate, NavLink, Route, Routes} from "react-router";
 import {HeaderBar} from "components/HeaderBar";
 import {ArrowLeftIcon} from "components/Icon";
 import {getColorClassName} from "constants/colors";
-import {AdminSection} from "./components/AdminSection";
 import {Access} from "./sections/Access/Access";
 import {Providers} from "./sections/Providers/Providers";
+import {BoardDefaults} from "./sections/BoardDefaults/BoardDefaults";
+import {InstanceTemplates} from "./sections/Templates/InstanceTemplates";
 import {ADMIN_BASE_PATH, ADMIN_SECTIONS, AdminSectionConfig} from "./sections";
 import "./Admin.scss";
 
@@ -54,22 +55,9 @@ export const Admin = () => {
           <Routes>
             <Route path={ADMIN_SECTIONS.Access.path} element={<Access />} />
             <Route path={ADMIN_SECTIONS.Providers.path} element={<Providers />} />
-            <Route
-              path={ADMIN_SECTIONS.BoardDefaults.path}
-              element={
-                <AdminSection section="BoardDefaults">
-                  <p className="admin-section__hint">{t("Admin.comingSoon")}</p>
-                </AdminSection>
-              }
-            />
-            <Route
-              path={ADMIN_SECTIONS.Templates.path}
-              element={
-                <AdminSection section="Templates">
-                  <p className="admin-section__hint">{t("Admin.comingSoon")}</p>
-                </AdminSection>
-              }
-            />
+            <Route path={ADMIN_SECTIONS.BoardDefaults.path} element={<BoardDefaults />} />
+            {/* list and editor of the instance templates */}
+            <Route path={`${ADMIN_SECTIONS.Templates.path}/*`} element={<InstanceTemplates />} />
             <Route path="*" element={<Navigate to={DEFAULT_SECTION_PATH} replace />} />
           </Routes>
         </main>

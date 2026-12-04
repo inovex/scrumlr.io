@@ -1,12 +1,19 @@
-import recommendedTemplatesJson from "constants/recommendedTemplates.json";
 import {createReducer} from "@reduxjs/toolkit";
 import {DEFAULT_TEMPLATE} from "constants/templates";
-import {TemplateColumnsState, TemplateColumn} from "./types";
-import {ImportReducedTemplateWithColumns} from "../templates/types";
-import {deleteTemplate, getTemplates} from "../templates";
+import {TemplateColumnsState, TemplateColumn, StoredTemplateColumn} from "./types";
+import {TemplateWithColumns} from "../templates/types";
+import {
+  createInstanceTemplate,
+  deleteInstanceTemplate,
+  deleteTemplate,
+  getInstanceTemplates,
+  getRecommendedTemplates,
+  getTemplates,
+  updateInstanceTemplate,
+} from "../templates/thunks";
 import {createTemplateColumn, deleteTemplateColumn, editTemplateColumn, getTemplateColumns} from "./thunks";
 
-// Helper function to add metadata to recommended columns (custom columns metadata is persisted)
+// Helper function to add metadata to the columns of the default template
 // This function will assign an id, template id, and index to each column
 function withMeta(columns: Omit<TemplateColumn, "id" | "template" | "index">[], templateId: string): TemplateColumn[] {
   return columns.map((col, idx) => ({
@@ -19,15 +26,33 @@ function withMeta(columns: Omit<TemplateColumn, "id" | "template" | "index">[], 
 
 const defaultTemplateColumns = withMeta(DEFAULT_TEMPLATE.columns, DEFAULT_TEMPLATE.template.id);
 
-// Generate recommended columns from the recommended templates
-const recommendedColumns = (recommendedTemplatesJson as ImportReducedTemplateWithColumns[]).flatMap((tpl, idx) => withMeta(tpl.columns, `recommended-${idx}`));
+const recommendedColumnsOf = (templates: TemplateWithColumns[]): StoredTemplateColumn[] =>
+  templates.flatMap((twc) => (twc.columns ?? []).map((column) => ({...column, recommended: true})));
 
-const initialState: TemplateColumnsState = [...defaultTemplateColumns, ...recommendedColumns];
+// replaces the columns of all recommended templates, keeps all other columns
+const replaceRecommendedColumns = (state: TemplateColumnsState, templates: TemplateWithColumns[]): TemplateColumnsState => [
+  ...state.filter((column) => !column.recommended),
+  ...recommendedColumnsOf(templates),
+];
+
+// replaces the columns of a single recommended template
+const replaceColumnsOfTemplate = (state: TemplateColumnsState, templateWithColumns: TemplateWithColumns): TemplateColumnsState => [
+  ...state.filter((column) => column.template !== templateWithColumns.template.id),
+  ...recommendedColumnsOf([templateWithColumns]),
+];
+
+const initialState: TemplateColumnsState = [...defaultTemplateColumns];
 
 export const templateColumnsReducer = createReducer(initialState, (builder) => {
   builder
-    // each full template has a column prop which is an array, so we need to map out the columns prop and also flatten the array
-    .addCase(getTemplates.fulfilled, (_state, action) => [...defaultTemplateColumns, ...recommendedColumns, ...action.payload.flatMap((c) => c.columns)])
+    // each full template has a column prop which is an array, so we need to map out the columns prop and also flatten the array.
+    // columns of recommended templates are loaded separately and must not be overwritten here.
+    .addCase(getTemplates.fulfilled, (state, action) => [...defaultTemplateColumns, ...state.filter((column) => column.recommended), ...action.payload.flatMap((c) => c.columns)])
+    .addCase(getRecommendedTemplates.fulfilled, (state, action) => replaceRecommendedColumns(state, action.payload))
+    .addCase(getInstanceTemplates.fulfilled, (state, action) => replaceRecommendedColumns(state, action.payload))
+    .addCase(createInstanceTemplate.fulfilled, (state, action) => replaceColumnsOfTemplate(state, action.payload))
+    .addCase(updateInstanceTemplate.fulfilled, (state, action) => replaceColumnsOfTemplate(state, action.payload))
+    .addCase(deleteInstanceTemplate.fulfilled, (state, action) => state.filter((column) => column.template !== action.payload))
     // when retrieving template columns, update those which already exist and add the ones which don't
     // and return a new state in redux fashion
     .addCase(

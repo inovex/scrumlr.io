@@ -8,7 +8,7 @@ import {ApplicationState, retryable} from "store";
 import i18n from "i18n";
 import {Toast} from "utils/Toast";
 import {findParticipantById, mapMultipleParticipants, mapSingleParticipant} from "utils/participant";
-import {dynamicTemplatesKey} from "utils/i18n";
+import {ApiError} from "api/apiError";
 import {initializeBoard, updatedBoard, updatedBoardTimer} from "./actions";
 import {deletedColumn, updatedColumns} from "../columns";
 import {deletedNote, syncNotes, updatedNotes} from "../notes";
@@ -20,7 +20,8 @@ import {createJoinRequest, updateJoinRequest} from "../requests";
 import {addedBoardReaction, removeBoardReaction} from "../boardReactions";
 import {noteDragStarted, noteDragEnded} from "../dragLocks";
 import {BoardImportData, CreateSessionAccessPolicy, EditBoardRequest, ImportBoardResponse} from "./types";
-import {TemplateWithColumns} from "../templates";
+import {TemplateWithColumns} from "../templates/types";
+import {translateTemplateWithColumns} from "../templates/translation";
 import {Column} from "store/features/columns/types";
 import {Note} from "store/features/notes/types";
 import {Reaction} from "store/features/reactions/types";
@@ -33,6 +34,9 @@ import {Auth} from "store/features/auth/types";
 const redirectToBoardDeletedPage = () => {
   window.location.replace("/?boardDeleted=true");
 };
+
+// the server rejects access policies that are not allowed on this instance
+const isAccessPolicyNotAllowed = (error: unknown) => error instanceof ApiError && error.code === "ACCESS_POLICY_NOT_ALLOWED";
 
 let socket: Socket | null = null;
 
@@ -51,22 +55,9 @@ export const createBoardFromTemplate = createAsyncThunk<
     accessPolicy: CreateSessionAccessPolicy;
   }
 >("board/createBoardFromTemplate", async (payload, {dispatch}) => {
-  // finally, translate names and descriptions, since only the keys were stored until this point
-  const translateRecommendedTemplate = (toBeTranslated: TemplateWithColumns): TemplateWithColumns => ({
-    template: {
-      ...toBeTranslated.template,
-      name: i18n.t(dynamicTemplatesKey(toBeTranslated.template.name), {ns: "templates", defaultValue: ""}),
-      description: i18n.t(dynamicTemplatesKey(toBeTranslated.template.description), {ns: "templates", defaultValue: ""}),
-    },
-    columns: toBeTranslated.columns.map((toBeTranslatedColumn) => ({
-      ...toBeTranslatedColumn,
-      name: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.name), {ns: "templates", defaultValue: ""}),
-      description: i18n.t(dynamicTemplatesKey(toBeTranslatedColumn.description), {ns: "templates", defaultValue: ""}),
-    })),
-  });
-
+  // texts of recommended templates are translated if they are keys of seeded templates; plain texts are kept
   const translatedTemplateWithColumns =
-    payload.templateWithColumns.template.type === "RECOMMENDED" ? translateRecommendedTemplate(payload.templateWithColumns) : payload.templateWithColumns;
+    payload.templateWithColumns.template.type === "RECOMMENDED" ? translateTemplateWithColumns(payload.templateWithColumns, i18n) : payload.templateWithColumns;
 
   try {
     return await API.createBoard(
@@ -76,11 +67,16 @@ export const createBoardFromTemplate = createAsyncThunk<
       translatedTemplateWithColumns.columns
     );
   } catch (error) {
-    Toast.error({
-      title: i18n.t("Error.createBoard"),
-      buttons: [i18n.t("Error.retry")],
-      firstButtonOnClick: () => dispatch(createBoardFromTemplate(payload)),
-    });
+    if (isAccessPolicyNotAllowed(error)) {
+      // retrying with the same access policy would fail again
+      Toast.error({title: i18n.t("Error.accessPolicyNotAllowed")});
+    } else {
+      Toast.error({
+        title: i18n.t("Error.createBoard"),
+        buttons: [i18n.t("Error.retry")],
+        firstButtonOnClick: () => dispatch(createBoardFromTemplate(payload)),
+      });
+    }
     throw error;
   }
 });
@@ -335,26 +331,38 @@ export const editBoard = createAsyncThunk<
 >("board/editBoard", async (payload, {dispatch, getState}) => {
   const board = getState().board.data!;
   const {serverTimeOffset} = getState().view;
-  await retryable(
-    () =>
-      API.editBoard(board.id, {
-        sharedNote: board.sharedNote,
-        showVoting: board.showVoting,
-        timerStart: Timer.removeOffsetFromDate(board.timerStart, serverTimeOffset),
-        timerEnd: Timer.removeOffsetFromDate(board.timerEnd, serverTimeOffset),
-        accessPolicy: payload.accessPolicy,
-        passphrase: payload.passphrase,
-        allowStacking: payload.allowStacking,
-        showAuthors: payload.showAuthors,
-        showNotesOfOtherUsers: payload.showNotesOfOtherUsers,
-        showNoteReactions: payload.showNoteReactions,
-        name: payload.name ?? board.name,
-        isLocked: payload.isLocked,
-      }),
-    dispatch,
-    () => editBoard({...payload}),
-    "editBoard"
-  );
+  const request = () =>
+    API.editBoard(board.id, {
+      sharedNote: board.sharedNote,
+      showVoting: board.showVoting,
+      timerStart: Timer.removeOffsetFromDate(board.timerStart, serverTimeOffset),
+      timerEnd: Timer.removeOffsetFromDate(board.timerEnd, serverTimeOffset),
+      accessPolicy: payload.accessPolicy,
+      passphrase: payload.passphrase,
+      allowStacking: payload.allowStacking,
+      showAuthors: payload.showAuthors,
+      showNotesOfOtherUsers: payload.showNotesOfOtherUsers,
+      showNoteReactions: payload.showNoteReactions,
+      name: payload.name ?? board.name,
+      isLocked: payload.isLocked,
+    });
+
+  try {
+    await request();
+  } catch (error) {
+    if (isAccessPolicyNotAllowed(error)) {
+      // retrying with the same access policy would fail again
+      Toast.error({title: i18n.t("Error.accessPolicyNotAllowed")});
+      throw error;
+    }
+    // any other failure: general message with retry
+    await retryable(
+      () => Promise.reject(error),
+      dispatch,
+      () => editBoard({...payload}),
+      "editBoard"
+    );
+  }
 });
 
 export const setTimer = createAsyncThunk<
