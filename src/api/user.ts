@@ -82,12 +82,14 @@ export const UserAPI = {
    * @returns update user
    */
   editUser: async (user: Auth): Promise<Auth> => {
+    // the instance role is managed by the server and must never be sent back
+    const {instanceRole: _instanceRole, ...editableUser} = user;
     try {
       const url = buildUrl(`./users`);
       const response = await fetch(url, {
         method: "PUT",
         credentials: "include",
-        body: JSON.stringify(user),
+        body: JSON.stringify(editableUser),
       });
 
       if (response.status === 200) {

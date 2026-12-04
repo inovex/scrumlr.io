@@ -31,6 +31,10 @@ const initialState: ViewState = {
   allowAnonymousCustomTemplates: false,
   allowAnonymousBoardCreation: false,
   allowAnonymousHistory: false,
+  allowAnonymousJoin: true,
+  boardDefaults: {accessPolicy: "PUBLIC", showAuthors: true, showNotesOfOtherUsers: true, showNoteReactions: true, allowStacking: true},
+  allowedAccessPolicies: ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"],
+  loginProviders: [],
   enabledAuthProvider: [],
   feedbackEnabled: false,
   hotkeysAreActive: true,
@@ -64,6 +68,10 @@ export const viewReducer = createReducer(initialState, (builder) =>
       state.allowAnonymousHistory = action.payload.allowAnonymousHistory;
       state.serverTimeOffset = Date.now() - action.payload.serverTime;
       state.feedbackEnabled = action.payload.feedbackEnabled;
+      state.allowAnonymousJoin = action.payload.allowAnonymousJoin;
+      state.boardDefaults = action.payload.boardDefaults;
+      state.allowedAccessPolicies = action.payload.allowedAccessPolicies;
+      state.loginProviders = action.payload.loginProviders;
     })
     .addCase(setRoute, (state, action) => {
       state.route = action.payload;

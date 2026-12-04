@@ -1,5 +1,11 @@
 import {ServerInfo} from "store/features";
+import {AccessPolicy} from "store/features/board/types";
+import {BoardDefaults, LoginProvider} from "store/features/view/types";
 import {buildUrl} from "./index";
+
+// used when an older server does not send the corresponding fields
+const DEFAULT_BOARD_DEFAULTS: BoardDefaults = {accessPolicy: "PUBLIC", showAuthors: true, showNotesOfOtherUsers: true, showNoteReactions: true, allowStacking: true};
+const ALL_ACCESS_POLICIES: AccessPolicy[] = ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"];
 
 // type as received from the backend
 interface ServerInformationDto {
@@ -10,6 +16,11 @@ interface ServerInformationDto {
   allowAnonymousCustomTemplates: boolean;
   allowAnonymousBoardCreation: boolean;
   allowAnonymousHistory: boolean;
+  // optional: not sent by older servers
+  allowAnonymousJoin?: boolean;
+  boardDefaults?: BoardDefaults;
+  allowedAccessPolicies?: AccessPolicy[];
+  loginProviders?: LoginProvider[];
 }
 
 export const InfoAPI = {
@@ -37,6 +48,10 @@ export const InfoAPI = {
           allowAnonymousBoardCreation: info.allowAnonymousBoardCreation,
           allowAnonymousHistory: info.allowAnonymousHistory,
           feedbackEnabled: info.feedbackEnabled,
+          allowAnonymousJoin: info.allowAnonymousJoin ?? true,
+          boardDefaults: info.boardDefaults ?? DEFAULT_BOARD_DEFAULTS,
+          allowedAccessPolicies: info.allowedAccessPolicies ?? ALL_ACCESS_POLICIES,
+          loginProviders: info.loginProviders ?? (info.authProvider ?? []).map((type) => ({id: type.toLowerCase(), type})),
         } as ServerInfo;
       }
 

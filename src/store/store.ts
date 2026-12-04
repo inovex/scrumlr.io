@@ -18,6 +18,7 @@ import {
   votesReducer,
   votingsReducer,
   historyReducer,
+  instanceSettingsReducer,
 } from "./features";
 
 export const rootReducer = {
@@ -38,6 +39,7 @@ export const rootReducer = {
   votes: votesReducer,
   votings: votingsReducer,
   history: historyReducer,
+  instanceSettings: instanceSettingsReducer,
 };
 
 export const store = configureStore({

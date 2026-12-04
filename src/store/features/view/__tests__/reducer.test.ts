@@ -2,6 +2,14 @@ import {viewReducer} from "../reducer";
 import {setServerInfo} from "../thunks";
 import {ViewState, ServerInfo} from "../types";
 
+// values of a server that does not restrict anything beyond the legacy flags
+const unrestrictedServerInfo: Pick<ServerInfo, "allowAnonymousJoin" | "boardDefaults" | "allowedAccessPolicies" | "loginProviders"> = {
+  allowAnonymousJoin: true,
+  boardDefaults: {accessPolicy: "PUBLIC", showAuthors: true, showNotesOfOtherUsers: true, showNoteReactions: true, allowStacking: true},
+  allowedAccessPolicies: ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"],
+  loginProviders: [],
+};
+
 describe("viewReducer", () => {
   const initialState: ViewState = {
     moderating: false,
@@ -10,6 +18,7 @@ describe("viewReducer", () => {
     allowAnonymousCustomTemplates: false,
     allowAnonymousBoardCreation: false,
     allowAnonymousHistory: false,
+    ...unrestrictedServerInfo,
     enabledAuthProvider: [],
     feedbackEnabled: false,
     hotkeysAreActive: true,
@@ -25,6 +34,7 @@ describe("viewReducer", () => {
   describe("setServerInfo", () => {
     it("should update state with server info including allowAnonymousBoardCreation", () => {
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: true,
         enabledAuthProvider: ["google", "github"],
         allowAnonymousCustomTemplates: true,
@@ -52,6 +62,7 @@ describe("viewReducer", () => {
       };
 
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: false,
         enabledAuthProvider: [],
         allowAnonymousCustomTemplates: false,
@@ -74,6 +85,7 @@ describe("viewReducer", () => {
       };
 
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: false,
         enabledAuthProvider: [],
         allowAnonymousCustomTemplates: false,
@@ -91,6 +103,7 @@ describe("viewReducer", () => {
 
     it("should handle mixed permission flags correctly", () => {
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: true,
         enabledAuthProvider: ["microsoft"],
         allowAnonymousCustomTemplates: false,
@@ -120,6 +133,7 @@ describe("viewReducer", () => {
       };
 
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: false,
         enabledAuthProvider: ["apple"],
         allowAnonymousCustomTemplates: true,
@@ -163,6 +177,7 @@ describe("viewReducer", () => {
       } as typeof Date;
 
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: false,
         enabledAuthProvider: [],
         allowAnonymousCustomTemplates: false,
@@ -184,6 +199,7 @@ describe("viewReducer", () => {
 
     it("should handle server info with all permission flags disabled", () => {
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: true,
         enabledAuthProvider: [],
         allowAnonymousCustomTemplates: false,
@@ -205,6 +221,7 @@ describe("viewReducer", () => {
 
     it("should handle server info with all permission flags enabled", () => {
       const serverInfo: ServerInfo = {
+        ...unrestrictedServerInfo,
         anonymousLoginDisabled: false,
         enabledAuthProvider: ["google", "github", "microsoft", "apple"],
         allowAnonymousCustomTemplates: true,
@@ -222,6 +239,31 @@ describe("viewReducer", () => {
       expect(newState.allowAnonymousBoardCreation).toBe(true);
       expect(newState.feedbackEnabled).toBe(true);
       expect(newState.enabledAuthProvider).toEqual(["google", "github", "microsoft", "apple"]);
+    });
+    it("stores anonymous join permission, board defaults, allowed access policies and login providers", () => {
+      const serverInfo: ServerInfo = {
+        anonymousLoginDisabled: false,
+        enabledAuthProvider: ["OIDC"],
+        allowAnonymousCustomTemplates: false,
+        allowAnonymousBoardCreation: false,
+        allowAnonymousHistory: false,
+        allowAnonymousJoin: false,
+        boardDefaults: {accessPolicy: "BY_INVITE", showAuthors: false, showNotesOfOtherUsers: false, showNoteReactions: false, allowStacking: false},
+        allowedAccessPolicies: ["BY_INVITE", "BY_PASSPHRASE"],
+        loginProviders: [
+          {id: "oidc", type: "OIDC"},
+          {id: "company-sso", type: "OIDC", displayName: "Company SSO"},
+        ],
+        serverTime: new Date().getTime(),
+        feedbackEnabled: false,
+      };
+
+      const newState = viewReducer(initialState, setServerInfo.fulfilled(serverInfo, "requestId"));
+
+      expect(newState.allowAnonymousJoin).toBe(false);
+      expect(newState.boardDefaults).toEqual(serverInfo.boardDefaults);
+      expect(newState.allowedAccessPolicies).toEqual(["BY_INVITE", "BY_PASSPHRASE"]);
+      expect(newState.loginProviders).toEqual(serverInfo.loginProviders);
     });
   });
 

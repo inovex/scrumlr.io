@@ -12,6 +12,7 @@ import {UserAPI} from "api/user";
 import {BoardReactionAPI} from "api/boardReaction";
 import {TemplatesAPI} from "api/templates";
 import {TemplateColumnsAPI} from "api/templateColumns";
+import {AdminAPI} from "api/admin";
 import {SERVER_HTTP_URL} from "../config";
 
 export const API = {
@@ -29,6 +30,7 @@ export const API = {
   ...BoardReactionAPI,
   ...TemplatesAPI,
   ...TemplateColumnsAPI,
+  ...AdminAPI,
 };
 
 interface QueryParameter {

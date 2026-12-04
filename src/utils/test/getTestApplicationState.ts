@@ -1,5 +1,6 @@
 import {ApplicationState} from "store";
 import {DEFAULT_TEMPLATE} from "constants/templates";
+import {initialInstanceSettingsState} from "store/features/instanceSettings";
 
 export default function getTestApplicationState(overwrite?: Partial<ApplicationState>): ApplicationState {
   return {
@@ -187,6 +188,10 @@ export default function getTestApplicationState(overwrite?: Partial<ApplicationS
       allowAnonymousCustomTemplates: true,
       allowAnonymousBoardCreation: true,
       allowAnonymousHistory: true,
+      allowAnonymousJoin: true,
+      boardDefaults: {accessPolicy: "PUBLIC", showAuthors: true, showNotesOfOtherUsers: true, showNoteReactions: true, allowStacking: true},
+      allowedAccessPolicies: ["PUBLIC", "BY_INVITE", "BY_PASSPHRASE"],
+      loginProviders: [],
       enabledAuthProvider: [],
       feedbackEnabled: false,
       hotkeysAreActive: true,
@@ -262,6 +267,7 @@ export default function getTestApplicationState(overwrite?: Partial<ApplicationS
       lockedNotes: {},
     },
     history: [],
+    instanceSettings: initialInstanceSettingsState,
     ...overwrite,
   };
 }

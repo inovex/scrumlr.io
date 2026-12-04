@@ -1,5 +1,6 @@
 import {ParticipantWithUserId, ParticipantRole} from "store/features/participants/types";
 import {buildUrl} from "./index";
+import {toApiError} from "./apiError";
 
 export const ParticipantsAPI = {
   /**
@@ -101,9 +102,15 @@ export const ParticipantsAPI = {
     }
 
     if (response.status === 403) {
+      const {code} = await toApiError(response, "unable to join board");
+      if (code === "ANONYMOUS_JOIN_DISABLED") {
+        return {
+          status: "ANONYMOUS_JOIN_DISABLED",
+        };
+      }
       return {
         status: "BANNED",
-      }
+      };
     }
     if (response.status === 400) {
       if (passphrase === undefined) {
