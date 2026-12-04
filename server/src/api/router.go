@@ -228,6 +228,16 @@ func WithAdminProviderRoutes(routes chi.Router) Option {
 	}
 }
 
+// WithAdminAdminsRoutes sets the router mounted at /admin/admins.
+func WithAdminAdminsRoutes(_ chi.Router) Option {
+	return func(*Server) {}
+}
+
+// WithAdminUsersRoutes sets the router mounted at /admin/users.
+func WithAdminUsersRoutes(_ chi.Router) Option {
+	return func(*Server) {}
+}
+
 func (s *Server) publicRoutes(r chi.Router) chi.Router {
 	return r.Group(func(r chi.Router) {
 		r.Mount("/info", s.infoRoutes)

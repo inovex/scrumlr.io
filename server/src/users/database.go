@@ -299,3 +299,11 @@ func (db *DB) GetUsersByInstanceRole(ctx context.Context, role InstanceRole) ([]
 
 	return users, nil
 }
+
+func (db *DB) RevokeInstanceAdmin(_ context.Context, _ uuid.UUID) (DatabaseUser, error) {
+	return DatabaseUser{}, errNotImplemented
+}
+
+func (db *DB) CountBoardSessions(_ context.Context, _ uuid.UUID) (int, error) {
+	return 0, errNotImplemented
+}
