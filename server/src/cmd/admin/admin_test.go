@@ -13,16 +13,31 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/users"
 )
 
 // runAdmin runs "admin <args...>" against the given service and returns everything written to the output.
+// Audit log entries are accepted but not checked.
 func runAdmin(t *testing.T, service AdminService, args ...string) (string, error) {
 	t.Helper()
+	writer := auditlog.NewMockWriter(t)
+	writer.EXPECT().Write(mock.Anything, mock.Anything).Return(uuid.New(), nil).Maybe()
+	return runAdminWithAudit(t, service, writer, args...)
+}
+
+// runAdminWithAudit runs "admin <args...>" against the given service and audit writer.
+func runAdminWithAudit(t *testing.T, service AdminService, writer auditlog.Writer, args ...string) (string, error) {
+	t.Helper()
 	original := newAdminService
-	t.Cleanup(func() { newAdminService = original })
+	originalWriter := newAuditWriter
+	t.Cleanup(func() {
+		newAdminService = original
+		newAuditWriter = originalWriter
+	})
 	newAdminService = func(context.Context, *cli.Command) (AdminService, error) { return service, nil }
+	newAuditWriter = func(context.Context, *cli.Command) (auditlog.Writer, error) { return writer, nil }
 
 	var out bytes.Buffer
 	command := Command()

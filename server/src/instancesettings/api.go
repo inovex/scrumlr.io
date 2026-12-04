@@ -1,12 +1,15 @@
 package instancesettings
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
 	"uuid"
@@ -31,10 +34,25 @@ type ErrorResponse struct {
 
 type API struct {
 	service SettingsService
+	audit   auditlog.Writer
 }
 
-func NewAPI(service SettingsService) *API {
-	return &API{service: service}
+// APIOption configures optional dependencies of the API.
+type APIOption func(*API)
+
+// WithAuditWriter records every changed setting in the audit log after the change was stored (best effort).
+func WithAuditWriter(writer auditlog.Writer) APIOption {
+	return func(a *API) {
+		a.audit = writer
+	}
+}
+
+func NewAPI(service SettingsService, options ...APIOption) *API {
+	api := &API{service: service}
+	for _, option := range options {
+		option(api)
+	}
+	return api
 }
 
 // GetSettings responds with the effective value of every instance setting.
@@ -59,6 +77,13 @@ func (a *API) PutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	actor, _ := ctx.Value(identifiers.UserIdentifier).(uuid.UUID)
+	// The old values for the audit log come from Current(), i.e. the settings cache of this replica. If another
+	// replica changed a setting shortly before (or at the same time), the recorded old value can be outdated; the
+	// new value is always the stored one. Exact old values would need the update and the audit in one transaction.
+	var before Effective
+	if a.audit != nil {
+		before = a.service.Current(ctx)
+	}
 	result, err := a.service.Update(ctx, body.Settings, actor)
 	if err != nil {
 		var settingsErr *SettingsError
@@ -71,8 +96,45 @@ func (a *API) PutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if a.audit != nil {
+		a.recordChanges(ctx, actor, before, result)
+	}
+
 	render.Status(r, http.StatusOK)
 	render.Respond(w, r, SettingsResponse{Settings: result})
+}
+
+// recordChanges writes one audit log entry per setting whose value changed (best effort); keys of the patch that
+// kept their value are not recorded.
+func (a *API) recordChanges(ctx context.Context, actor uuid.UUID, before, after Effective) {
+	oldValues, err := valuesByKey(before)
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to compare instance settings for the audit log", "err", err)
+		return
+	}
+	newValues, err := valuesByKey(after)
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to compare instance settings for the audit log", "err", err)
+		return
+	}
+	for _, key := range AllKeys() {
+		oldValue, newValue := oldValues[string(key)], newValues[string(key)]
+		if bytes.Equal(oldValue, newValue) {
+			continue
+		}
+		auditlog.WriteBestEffort(ctx, a.audit, auditlog.SettingsUpdated(actor, string(key), oldValue, newValue))
+	}
+}
+
+// valuesByKey returns the JSON value of every setting by its key.
+func valuesByKey(settings Effective) (map[string]json.RawMessage, error) {
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]json.RawMessage
+	err = json.Unmarshal(encoded, &values)
+	return values, err
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, status int, message string, code ErrorCode) {

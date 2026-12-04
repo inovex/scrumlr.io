@@ -28,6 +28,7 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/logger"
 	"scrumlr.io/server/reactions"
@@ -77,6 +78,10 @@ type Server struct {
 	// adminAdminsRoutes and adminUsersRoutes serve /admin/admins and /admin/users, only reachable for instance admins
 	adminAdminsRoutes chi.Router
 	adminUsersRoutes  chi.Router
+	// adminAuditLogRoutes serves /admin/audit-log, only reachable for instance admins
+	adminAuditLogRoutes chi.Router
+	// deniedAccess records denied access to the admin area; nil records nothing
+	deniedAccess *auditlog.DeniedAccessRecorder
 
 	// userExistence rejects signed-in users that do not exist anymore, by default with an uncached lookup
 	userExistence auth.UserExistenceChecker
@@ -324,6 +329,9 @@ func (s *Server) protectedRoutes(r chi.Router) {
 			}
 			if s.adminUsersRoutes != nil {
 				r.Mount("/users", s.adminUsersRoutes)
+			}
+			if s.adminAuditLogRoutes != nil {
+				r.Mount("/audit-log", s.adminAuditLogRoutes)
 			}
 		})
 		r.Route("/boards/{id}", func(r chi.Router) {

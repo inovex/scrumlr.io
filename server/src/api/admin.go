@@ -14,7 +14,8 @@ import (
 
 var unauthorizedError = &common.APIError{StatusCode: http.StatusUnauthorized, StatusText: "Unauthorized."}
 
-// InstanceAdminContext lets only instance admins pass. Anonymous users and users without the admin role get 403.
+// InstanceAdminContext lets only instance admins pass. Anonymous users and users without the admin role get 403,
+// which is recorded in the audit log as access.denied (best effort); unknown users get 401 and are not recorded.
 func (s *Server) InstanceAdminContext(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log := logger.FromRequest(r)
@@ -38,6 +39,7 @@ func (s *Server) InstanceAdminContext(next http.Handler) http.Handler {
 		}
 
 		if !isAdmin {
+			s.recordDeniedAccess(r, userID)
 			common.Throw(w, r, common.ForbiddenError(errors.New("only instance admins are allowed to do this")))
 			return
 		}

@@ -1,6 +1,7 @@
 package authproviders
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
@@ -30,10 +32,26 @@ type TestRequest struct {
 // the acting user is read from identifiers.UserIdentifier. Errors use common.APIError with "code".
 type API struct {
 	service *Service
+	audit   auditlog.Writer
 }
 
-func NewAPI(service *Service) *API {
-	return &API{service: service}
+// APIOption configures optional dependencies of the API.
+type APIOption func(*API)
+
+// WithAuditWriter records created, deleted, enabled and disabled providers in the audit log after the change
+// (best effort). Client ids and secrets are never recorded.
+func WithAuditWriter(writer auditlog.Writer) APIOption {
+	return func(a *API) {
+		a.audit = writer
+	}
+}
+
+func NewAPI(service *Service, options ...APIOption) *API {
+	api := &API{service: service}
+	for _, option := range options {
+		option(api)
+	}
+	return api
 }
 
 // GetProviders answers GET / with the Overview.
@@ -67,6 +85,9 @@ func (a *API) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		a.throw(w, r, err)
 		return
 	}
+	if created, ok := a.registered(provider.ID); ok {
+		auditlog.WriteBestEffort(r.Context(), a.audit, auditlog.ProviderCreated(actor, created.ID, created.Slug, string(created.Type)))
+	}
 	render.Status(r, http.StatusCreated)
 	render.Respond(w, r, provider)
 }
@@ -82,10 +103,15 @@ func (a *API) SetEnabled(w http.ResponseWriter, r *http.Request) {
 		common.Throw(w, r, common.BadRequestError(errors.New(`the body must be {"enabled": true|false}`)))
 		return
 	}
-	provider, err := a.service.SetEnabled(r.Context(), actor, chi.URLParam(r, "id"), *request.Enabled)
+	slug := chi.URLParam(r, "id")
+	before, known := a.registered(slug)
+	provider, err := a.service.SetEnabled(r.Context(), actor, slug, *request.Enabled)
 	if err != nil {
 		a.throw(w, r, err)
 		return
+	}
+	if known && before.Enabled != provider.Enabled {
+		a.recordToggle(r.Context(), actor, before, provider.Enabled)
 	}
 	render.Status(r, http.StatusOK)
 	render.Respond(w, r, provider)
@@ -97,11 +123,39 @@ func (a *API) DeleteProvider(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.service.Delete(r.Context(), actor, chi.URLParam(r, "id")); err != nil {
+	slug := chi.URLParam(r, "id")
+	before, known := a.registered(slug)
+	if err := a.service.Delete(r.Context(), actor, slug); err != nil {
 		a.throw(w, r, err)
 		return
 	}
+	if known {
+		auditlog.WriteBestEffort(r.Context(), a.audit, auditlog.ProviderDeleted(actor, before.ID, before.Slug, string(before.Type)))
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// registered returns the provider with the given slug as currently known, including its UUID that the admin
+// view does not show. Without audit writer nothing needs to be looked up.
+func (a *API) registered(slug string) (Provider, bool) {
+	if a.audit == nil {
+		return Provider{}, false
+	}
+	return a.service.config.Registry.Get(slug)
+}
+
+// recordToggle records enabling or disabling a provider. Custom providers are identified by their UUID,
+// providers of the deployment by their slug. Client ids and secrets are never recorded.
+func (a *API) recordToggle(ctx context.Context, actor uuid.UUID, provider Provider, enabled bool) {
+	target := provider.Slug
+	if provider.Source == SourceDatabase {
+		target = provider.ID.String()
+	}
+	entry := auditlog.ProviderDisabled(actor, target, provider.Slug)
+	if enabled {
+		entry = auditlog.ProviderEnabled(actor, target, provider.Slug)
+	}
+	auditlog.WriteBestEffort(ctx, a.audit, entry)
 }
 
 // TestProvider answers POST /test with 200 and a TestResult.
