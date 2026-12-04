@@ -1,97 +1,218 @@
 @use "constants/styles";
 
-.admin-providers__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+// status line below the page header
+.admin-providers__summary {
+  margin: calc(-1 * styles.$spacing--sm) 0 0;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-text-muted);
 }
 
-.admin-providers__item {
+// warning bar: a provider does not work or only one way to sign in is left
+.admin-providers__warning {
   display: flex;
-  align-items: center;
-  gap: styles.$spacing--base;
-  padding: styles.$spacing--sm styles.$spacing--lg;
+  align-items: flex-start;
+  gap: styles.$spacing--sm;
+  padding: styles.$spacing--sm styles.$spacing--md;
+  border: 1px solid styles.$orange--300;
+  border-radius: styles.$rounded--small;
+  background-color: styles.$orange--100;
   color: styles.$navy--900;
+  font-size: styles.$text--sm;
 
-  & + & {
-    border-top: 0.5px solid styles.$gray--300;
+  p {
+    margin: 0;
   }
 }
 
-.admin-providers__icon {
+.admin-providers__warning-icon {
   width: styles.$icon--medium;
   height: styles.$icon--medium;
   flex-shrink: 0;
+  color: styles.$orange--800;
 }
 
-.admin-providers__text {
+.admin-providers__warning-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: styles.$spacing--xxs;
 }
 
-.admin-providers__name {
-  font-weight: 700;
-}
-
-// switch of a provider: the icon of the row stands in front of it, the details below its label
-.admin-providers__body {
-  flex: 1;
-  min-width: 0;
-
-  .settings-option-button {
-    height: auto;
-    min-height: 40px;
-    padding: 0;
-    background: none;
-  }
-
-  .admin-section__error {
-    padding: 0;
-  }
-}
-
-.admin-providers__details {
+.admin-providers__hint {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px styles.$spacing--sm;
+  align-items: flex-start;
+  gap: styles.$spacing--xs;
   margin: 0;
-
-  &:empty {
-    display: none;
-  }
-}
-
-.admin-providers__icon-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: styles.$icon--large;
-  height: styles.$icon--large;
-  padding: 0;
-  border: none;
-  border-radius: styles.$rounded--small;
-  background: none;
-  color: inherit;
-  cursor: pointer;
+  padding: styles.$spacing--base styles.$spacing--md;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
 
   svg {
-    width: styles.$icon--medium;
-    height: styles.$icon--medium;
-  }
-
-  &:hover,
-  &:focus-visible {
-    background-color: rgba(var(--accent-color--light-rgb), 0.1);
+    width: styles.$icon--small;
+    height: styles.$icon--small;
+    margin-top: 2px;
+    flex-shrink: 0;
   }
 }
 
-.admin-providers__actions {
+.admin-providers__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// a provider: icon, name (from the setting row), switch and "Remove" in the first line, badges below
+.admin-provider-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "icon text control action"
+    ". meta meta meta";
+  align-items: center;
+  column-gap: styles.$spacing--base;
+  row-gap: styles.$spacing--xxs;
+  padding: styles.$spacing--base styles.$spacing--md;
+  color: var(--admin-text);
+
+  & + & {
+    border-top: 1px solid var(--admin-border);
+  }
+
+  // the setting row only contributes its text and its switch to the grid of the provider row
+  .admin-setting-row {
+    display: contents;
+  }
+
+  .admin-setting-row__text,
+  .admin-provider-row__text {
+    grid-area: text;
+  }
+
+  .admin-setting-row__control,
+  .admin-provider-row__control {
+    grid-area: control;
+    justify-self: end;
+  }
+}
+
+.admin-provider-row__icon {
+  grid-area: icon;
+  width: styles.$icon--medium;
+  height: styles.$icon--medium;
+}
+
+.admin-provider-row__name {
+  font-size: styles.$text--base;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-provider-row__action {
+  grid-area: action;
+}
+
+.admin-provider-row__remove {
+  min-height: 32px;
+  padding: 0 styles.$spacing--sm;
+  border: 1px solid var(--admin-border);
+  border-radius: styles.$rounded--small;
+  background: none;
+  font: inherit;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-danger);
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--admin-surface-subtle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled="true"] {
+    color: var(--admin-text-muted);
+    cursor: not-allowed;
+
+    &:hover {
+      background: none;
+    }
+  }
+}
+
+.admin-provider-row__meta {
+  grid-area: meta;
   display: flex;
-  justify-content: flex-end;
-  margin-top: styles.$spacing--sm;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: styles.$spacing--xxs styles.$spacing--sm;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
+}
+
+.admin-provider-row__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: styles.$spacing--xxs;
+}
+
+.admin-provider-row__state--on {
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.admin-provider-row__link {
+  font-weight: 600;
+  color: var(--admin-accent-text);
+}
+
+.admin-provider-row__reason,
+.admin-provider-row__error {
+  display: flex;
+  flex-basis: 100%;
+  align-items: flex-start;
+  gap: styles.$spacing--xxs;
+  margin: 0;
+}
+
+.admin-provider-row__error {
+  font-weight: 600;
+  color: var(--admin-danger);
+}
+
+.admin-provider-row__inline-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+// page to add a provider without encryption key
+.admin-providers__unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: styles.$spacing--sm;
+
+  .admin-providers__hint {
+    padding: 0;
+    color: var(--admin-text);
+  }
+}
+
+.admin-providers__back {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  font-weight: 600;
+  color: var(--admin-accent-text);
+
+  svg {
+    width: styles.$icon--small;
+    height: styles.$icon--small;
+  }
 }
 
 // form to add a custom OpenID Connect provider
@@ -99,9 +220,53 @@
   display: flex;
   flex-direction: column;
   gap: styles.$spacing--base;
-  margin-top: styles.$spacing--sm;
-  padding: styles.$spacing--base styles.$spacing--lg;
-  color: styles.$navy--900;
+  color: var(--admin-text);
+}
+
+// the shared text input marks every empty field red, in this form only fields with an error are red
+.admin-oidc-form .text-input,
+.admin-oidc-form .text-input[value=""] {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+
+  &::placeholder {
+    color: var(--admin-text-muted);
+  }
+}
+
+.admin-oidc-form .text-input:hover,
+.admin-oidc-form .text-input:focus-visible {
+  border-color: var(--admin-accent-text);
+}
+
+.admin-oidc-form .text-input[aria-invalid="true"] {
+  border-color: var(--admin-danger);
+}
+
+.admin-oidc-form .text-input[readonly] {
+  background: var(--admin-surface-subtle);
+}
+
+.admin-oidc-form__card {
+  padding: styles.$spacing--base styles.$spacing--md;
+}
+
+.admin-oidc-form__fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--base;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.admin-oidc-form__legend {
+  margin-bottom: styles.$spacing--sm;
+  padding: 0;
+  font-size: styles.$text--base;
+  font-weight: 700;
 }
 
 .admin-oidc-form__field {
@@ -110,17 +275,33 @@
   gap: styles.$spacing--xs;
 }
 
-.admin-oidc-form__hint,
-.admin-oidc-form__test-result {
-  margin: 0;
-  font-size: styles.$text--xs;
-}
-
-.admin-oidc-form__test {
+// the test of the discovery URL directly next to the field
+.admin-oidc-form__with-addon {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: styles.$spacing--sm;
+
+  > :first-child {
+    flex: 1 1 240px;
+  }
+}
+
+.admin-oidc-form__hint,
+.admin-oidc-form__test-result,
+.admin-oidc-form__locked {
+  margin: 0;
+  font-size: styles.$text--sm;
+  color: var(--admin-text-muted);
+}
+
+.admin-oidc-form__test-result {
+  margin-top: calc(-1 * styles.$spacing--sm);
+  color: var(--admin-text);
+
+  &:empty {
+    display: none;
+  }
 
   code {
     word-break: break-all;
@@ -131,40 +312,151 @@
   font-weight: 700;
 }
 
+.admin-oidc-form__locked {
+  display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xxs;
+}
+
+.admin-oidc-form__inline-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.admin-oidc-form__disclosure {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: styles.$spacing--xxs;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-accent-text);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+
+  &[aria-expanded="true"] .admin-oidc-form__disclosure-icon {
+    transform: rotate(180deg);
+  }
+}
+
+.admin-oidc-form__disclosure-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+}
+
 .admin-oidc-form__checkbox {
   display: flex;
   align-items: center;
   gap: styles.$spacing--xs;
   cursor: pointer;
+
+  &--locked {
+    color: var(--admin-text-muted);
+    cursor: not-allowed;
+  }
 }
 
-.admin-oidc-form__actions {
+// problems found when saving, at the top of the form
+.admin-oidc-form__summary {
+  padding: styles.$spacing--sm styles.$spacing--md;
+  border: 1px solid var(--admin-danger);
+  border-left-width: 4px;
+  border-radius: styles.$rounded--small;
+  background-color: var(--admin-surface);
+  font-size: styles.$text--sm;
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+.admin-oidc-form__summary-title {
   display: flex;
+  align-items: flex-start;
+  gap: styles.$spacing--xxs;
+  margin: 0;
+  font-weight: 700;
+  color: var(--admin-danger);
+}
+
+.admin-oidc-form__summary-list {
+  margin: styles.$spacing--xs 0 0;
+  padding-left: styles.$spacing--lg;
+}
+
+.admin-oidc-form__summary-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--admin-accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.admin-oidc-form__saving {
+  display: inline-flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  font-size: styles.$text--sm;
+  font-weight: 600;
+  color: var(--admin-text-muted);
+}
+
+.admin-oidc-form__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: admin-oidc-form-spin 0.8s linear infinite;
+}
+
+@keyframes admin-oidc-form-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-oidc-form__spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+// Cancel and Save stay visible while scrolling through the form
+.admin-oidc-form__footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: styles.$spacing--sm;
-}
-
-.admin-providers__detail,
-.admin-providers__current {
-  font-size: styles.$text--xs;
-}
-
-.admin-providers__current {
-  font-weight: 700;
-  color: var(--accent-color--light);
+  padding: styles.$spacing--sm 0;
+  border-top: 1px solid var(--admin-border);
+  background-color: var(--admin-bg);
 }
 
 [data-theme="dark"] {
-  .admin-providers__item {
-    color: styles.$gray--000;
-
-    & + .admin-providers__item {
-      border-top-color: styles.$navy--600;
-    }
+  .admin-providers__warning {
+    border-color: styles.$orange--300;
+    background-color: var(--admin-surface);
+    color: var(--admin-text);
   }
 
-  .admin-providers__body .settings-option-button__label,
-  .admin-oidc-form {
-    color: styles.$gray--000;
+  .admin-providers__warning-icon {
+    color: styles.$orange--300;
   }
 }

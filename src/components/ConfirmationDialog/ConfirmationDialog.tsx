@@ -1,4 +1,5 @@
 import {FC} from "react";
+import classNames from "classnames";
 import {useTranslation} from "react-i18next";
 import {animated, Transition} from "@react-spring/web";
 import {dialogTransitionConfig} from "utils/transitionConfig";
@@ -23,6 +24,8 @@ type ConfirmationDialogProps = {
   onExtraOptionLabel?: string;
   icon?: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
   warning?: boolean;
+  // "danger": the accept button confirms a destructive action and is shown in the danger color (light and dark theme)
+  variant?: "default" | "danger";
   text?: string;
   items?: string;
   textAfterItems?: string;
@@ -32,12 +35,21 @@ type ConfirmationDialogProps = {
 
 export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
   const {t} = useTranslation();
+  const danger = props.variant === "danger";
+  // next to a destructive action, the other choices are neutral
+  const otherButtonClassName = classNames("confirmation-dialog__button", "confirmation-dialog__button--decline", {"confirmation-dialog__button--neutral": danger});
 
   return (
     <Portal onClose={props.onDecline} align="center" backdrop="blur">
       <Transition {...dialogTransitionConfig}>
         {(styles) => (
-          <animated.aside aria-modal="true" aria-label={props.title} className="confirmation-dialog" role="dialog" style={styles}>
+          <animated.aside
+            aria-modal="true"
+            aria-label={props.title}
+            className={classNames("confirmation-dialog", {"confirmation-dialog--danger": danger})}
+            role="dialog"
+            style={styles}
+          >
             <button aria-label="Close dialog" className="confirmation-dialog__close-button" onClick={() => props.onDecline()} type="button">
               <CloseIcon className="dialog__close-icon" />
             </button>
@@ -92,29 +104,21 @@ export const ConfirmationDialog: FC<ConfirmationDialogProps> = (props) => {
                   </div>
                 )}
                 <div className="confirmation-dialog__buttons">
-                  <button
-                    aria-label={props.onDeclineLabel ?? t("ConfirmationDialog.no")}
-                    className="confirmation-dialog__button confirmation-dialog__button--decline"
-                    onClick={() => props.onDecline()}
-                    type="button"
-                  >
+                  <button aria-label={props.onDeclineLabel ?? t("ConfirmationDialog.no")} className={otherButtonClassName} onClick={() => props.onDecline()} type="button">
                     {props.onDeclineLabel ?? t("ConfirmationDialog.no")}
                   </button>
                   <button
                     aria-label={props.onAcceptLabel ?? t("ConfirmationDialog.yes")}
-                    className="confirmation-dialog__button confirmation-dialog__button--accept"
+                    className={classNames("confirmation-dialog__button", "confirmation-dialog__button--accept", {
+                      "confirmation-dialog__button--danger": props.variant === "danger",
+                    })}
                     onClick={() => props.onAccept()}
                     type="button"
                   >
                     {props.onAcceptLabel ?? t("ConfirmationDialog.yes")}
                   </button>
                   {props.onExtraOption && props.onExtraOptionLabel && (
-                    <button
-                      aria-label={props.onExtraOptionLabel}
-                      className="confirmation-dialog__button confirmation-dialog__button--decline"
-                      onClick={() => props.onExtraOption!()}
-                      type="button"
-                    >
+                    <button aria-label={props.onExtraOptionLabel} className={otherButtonClassName} onClick={() => props.onExtraOption!()} type="button">
                       {props.onExtraOptionLabel}
                     </button>
                   )}

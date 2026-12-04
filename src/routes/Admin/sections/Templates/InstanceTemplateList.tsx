@@ -150,6 +150,7 @@ const TemplateRows = ({templates, columnCounts}: TemplateRowsProps) => {
           title={t("Admin.Templates.confirmDeleteTitle", {name: translateTemplateText(templateToDelete.name, i18n), ...UNESCAPED})}
           text={t("Admin.Templates.confirmDeleteText")}
           icon={TrashIcon}
+          variant="danger"
           onAccept={() => deleteTemplate(templateToDelete)}
           onAcceptLabel={t("Admin.Templates.deleteAccept")}
           onDecline={() => cancelDelete(templateToDelete)}
