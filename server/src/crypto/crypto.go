@@ -1,7 +1,16 @@
 // Package crypto encrypts secrets that are stored in the database (AES-256-GCM).
 package crypto
 
-import "errors"
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"strings"
+)
+
+const keySize = 32
 
 // EncryptionKeyEnv is the environment variable holding the base64 encoded 32 byte key.
 const EncryptionKeyEnv = "SCRUMLR_SETTINGS_ENCRYPTION_KEY"
@@ -24,15 +33,51 @@ type Cipher struct {
 // NewCipher creates a cipher from a base64 encoded 32 byte key.
 // An empty key returns ErrNoKey, a malformed key ErrInvalidKey.
 func NewCipher(base64Key string) (*Cipher, error) {
-	panic("not implemented")
+	trimmed := strings.TrimSpace(base64Key)
+	if trimmed == "" {
+		return nil, ErrNoKey
+	}
+	key, err := base64.StdEncoding.DecodeString(trimmed)
+	if err != nil || len(key) != keySize {
+		return nil, ErrInvalidKey
+	}
+	return &Cipher{key: key}, nil
+}
+
+func (c *Cipher) aead() (cipher.AEAD, error) {
+	block, err := aes.NewCipher(c.key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
 }
 
 // Encrypt seals the plaintext with a fresh random nonce.
 func (c *Cipher) Encrypt(plaintext, associatedData []byte) ([]byte, error) {
-	panic("not implemented")
+	aead, err := c.aead()
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, aead.NonceSize(), aead.NonceSize()+len(plaintext)+aead.Overhead())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return aead.Seal(nonce, nonce, plaintext, associatedData), nil
 }
 
 // Decrypt opens a ciphertext created by Encrypt with the same key and associated data. Any mismatch returns ErrDecrypt.
 func (c *Cipher) Decrypt(ciphertext, associatedData []byte) ([]byte, error) {
-	panic("not implemented")
+	aead, err := c.aead()
+	if err != nil {
+		return nil, ErrDecrypt
+	}
+	if len(ciphertext) < aead.NonceSize()+aead.Overhead() {
+		return nil, ErrDecrypt
+	}
+	nonce, sealed := ciphertext[:aead.NonceSize()], ciphertext[aead.NonceSize():]
+	plaintext, err := aead.Open(nil, nonce, sealed, associatedData)
+	if err != nil {
+		return nil, ErrDecrypt
+	}
+	return plaintext, nil
 }
