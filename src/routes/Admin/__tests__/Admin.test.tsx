@@ -122,6 +122,14 @@ describe("Admin page", () => {
       expect(providersLink()).toHaveAttribute("aria-current", "page");
     });
 
+    it("loads the sign-in providers only once when the page is opened without a section", async () => {
+      renderAdmin("/admin");
+
+      await screen.findByRole("heading", {level: 1, name: "Sign-in providers"});
+      await waitFor(() => expect(API.getProviders).toHaveBeenCalled());
+      expect(API.getProviders).toHaveBeenCalledTimes(1);
+    });
+
     it("switches to the sign-in providers section via the navigation", async () => {
       renderAdmin("/admin/access");
 
