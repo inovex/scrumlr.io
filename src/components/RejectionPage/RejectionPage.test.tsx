@@ -1,7 +1,8 @@
 import {fireEvent, screen, waitFor} from "@testing-library/react";
 import {API} from "api";
 import {Mock} from "vitest";
-import {render} from "testUtils";
+import {render, renderWithoutRouter} from "testUtils";
+import {MemoryRouter, Route, Routes, useLocation} from "react-router";
 import {RejectionPage} from "./RejectionPage";
 
 const mockDispatch = vi.fn();
@@ -87,6 +88,25 @@ describe("RejectionPage", () => {
 
       expect(screen.getByRole("button", {name: /sign in/i})).toBeInTheDocument();
       expect(screen.queryByTestId("rejection-board__retry")).not.toBeInTheDocument();
+    });
+
+    it("leads to the sign-in page and back to the board afterwards", () => {
+      const LoginProbe = () => {
+        const location = useLocation();
+        return <p>login page, return to {(location.state as {from?: {pathname?: string}} | null)?.from?.pathname ?? "nowhere"}</p>;
+      };
+      renderWithoutRouter(
+        <MemoryRouter initialEntries={["/board/board-id"]}>
+          <Routes>
+            <Route path="/board/:boardId" element={<RejectionPage status="anonymous_join_disabled" />} />
+            <Route path="/login" element={<LoginProbe />} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole("button", {name: /sign in/i}));
+
+      expect(screen.getByText("login page, return to /board/board-id")).toBeInTheDocument();
     });
   });
 });
