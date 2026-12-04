@@ -99,7 +99,7 @@ describe("Board defaults section", () => {
   it("shows the default access, the allowed access and the defaults for new boards confirmed by the server", async () => {
     renderBoardDefaults();
 
-    expect(await screen.findByRole("heading", {level: 2, name: "Board defaults"})).toBeInTheDocument();
+    expect(await screen.findByRole("heading", {level: 1, name: "Board defaults"})).toBeInTheDocument();
     expect(defaultRadio("PUBLIC")).toHaveAttribute("aria-checked", "true");
     expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "false");
     expect(allowedSwitch("PUBLIC")).toHaveAttribute("aria-checked", "true");
@@ -120,7 +120,7 @@ describe("Board defaults section", () => {
   it("offers only allowed access options as default", async () => {
     renderBoardDefaults({...serverSettings, allowedAccessPolicies: ["PUBLIC", "BY_INVITE"]});
 
-    await screen.findByRole("heading", {level: 2, name: "Board defaults"});
+    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
     expect(defaultRadio("PUBLIC")).toBeInTheDocument();
     expect(defaultRadio("BY_INVITE")).toBeInTheDocument();
     expect(defaultRadio("BY_PASSPHRASE")).not.toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("Board defaults section", () => {
   it("does not let the default access option be disallowed", async () => {
     renderBoardDefaults({...serverSettings, boardDefaultAccessPolicy: "BY_INVITE"});
 
-    await screen.findByRole("heading", {level: 2, name: "Board defaults"});
+    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
     expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-disabled", "true");
     expect(allowedSwitch("PUBLIC")).not.toHaveAttribute("aria-disabled", "true");
 
@@ -219,7 +219,7 @@ describe("Board defaults section", () => {
   it("with only one allowed access option it stays allowed and is the only default choice", async () => {
     renderBoardDefaults({...serverSettings, boardDefaultAccessPolicy: "BY_INVITE", allowedAccessPolicies: ["BY_INVITE"]});
 
-    await screen.findByRole("heading", {level: 2, name: "Board defaults"});
+    await screen.findByRole("heading", {level: 1, name: "Board defaults"});
     expect(within(defaultAccessGroup()).getAllByRole("radio")).toHaveLength(1);
     expect(defaultRadio("BY_INVITE")).toHaveAttribute("aria-checked", "true");
     expect(allowedSwitch("BY_INVITE")).toHaveAttribute("aria-disabled", "true");
