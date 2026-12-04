@@ -19,6 +19,9 @@ import (
 )
 
 const MaxRetries = 10
+
+// AccountDeletedCloseReason is the close reason sent with websocket.StatusAccountDeleted.
+const AccountDeletedCloseReason = "account deleted"
 const SleepBetweenRetries = time.Second * 2
 
 type EventListener interface {
@@ -29,11 +32,17 @@ type EventListener interface {
 type BoardConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
 	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	// CloseUser closes all connections of the user with websocket.StatusAccountDeleted and removes them,
+	// without disconnecting the user's board sessions.
+	CloseUser(ctx context.Context, userId uuid.UUID)
 }
 
 type SessionRequestConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
 	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	// CloseUser closes all connections of the user with websocket.StatusAccountDeleted and removes them,
+	// without disconnecting the user's board sessions.
+	CloseUser(ctx context.Context, userId uuid.UUID)
 }
 
 type eventListener struct {

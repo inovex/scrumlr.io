@@ -151,3 +151,7 @@ func (manager *sessionRequestConnectionManager) getSessionRequestChannel(reqCtx 
 
 	return nil, errors.New("failed to subscribe to session request channel")
 }
+
+func (manager *sessionRequestConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
+	// not implemented yet
+}

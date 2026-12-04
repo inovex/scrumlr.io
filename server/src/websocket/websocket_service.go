@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/coder/websocket"
@@ -23,6 +24,14 @@ func (c *webSocketConnection) Read(ctx context.Context) (MessageType, []byte, er
 
 func (c *webSocketConnection) Close(reason string) error {
 	return c.conn.Close(websocket.StatusNormalClosure, reason)
+}
+
+func (c *webSocketConnection) CloseWithStatus(code StatusCode, reason string) error {
+	return errors.New("not implemented")
+}
+
+func (c *webSocketConnection) ClosedWithStatus() (StatusCode, bool) {
+	return 0, false
 }
 
 type webSocketUpgrader struct{}

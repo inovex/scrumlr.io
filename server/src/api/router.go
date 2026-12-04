@@ -238,6 +238,13 @@ func WithAdminAdminsRoutes(routes chi.Router) Option {
 	}
 }
 
+// WithUserExistenceChecker sets the check that rejects signed-in users who do not exist anymore on every protected
+// route with 401 USER_DELETED.
+func WithUserExistenceChecker(checker auth.UserExistenceChecker) Option {
+	return func(s *Server) {
+	}
+}
+
 // WithAdminUsersRoutes sets the router mounted at /admin/users.
 func WithAdminUsersRoutes(routes chi.Router) Option {
 	return func(s *Server) {

@@ -163,3 +163,7 @@ func (manager *boardConnectionManager) getBoardChannel(reqCtx context.Context, s
 
 	return nil, errors.New("failed to subscribe to board channel")
 }
+
+func (manager *boardConnectionManager) CloseUser(ctx context.Context, userId uuid.UUID) {
+	// not implemented yet
+}

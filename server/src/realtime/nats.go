@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/nats-io/nats.go"
@@ -119,4 +120,9 @@ func (n *natsClient) SubscribeToBoardEvents(ctx context.Context, subject string)
 	}()
 
 	return receiverChan, nil
+}
+
+// SubscribePattern subscribes to all subjects matching the pattern
+func (n *natsClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
+	return nil, errors.New("not implemented")
 }

@@ -3,6 +3,7 @@ package realtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -198,4 +199,9 @@ func (r *redisClient) SubscribeToBoardEvents(ctx context.Context, subject string
 	}()
 
 	return retChannel, nil
+}
+
+// SubscribePattern subscribes to all subjects matching the pattern
+func (r *redisClient) SubscribePattern(ctx context.Context, pattern string) (chan []byte, error) {
+	return nil, errors.New("not implemented")
 }
