@@ -52,12 +52,36 @@ type Effective struct {
 
 // AllKeys returns every known setting key in contract order.
 func AllKeys() []Key {
-	panic("not implemented")
+	return []Key{
+		KeyAnonymousLoginEnabled,
+		KeyAnonymousBoardCreationEnabled,
+		KeyAnonymousJoinEnabled,
+		KeyAnonymousCustomTemplatesEnabled,
+		KeyAnonymousHistoryEnabled,
+		KeyBoardDefaultAccessPolicy,
+		KeyBoardDefaultShowAuthors,
+		KeyBoardDefaultShowNotesOfOtherUsers,
+		KeyBoardDefaultShowNoteReactions,
+		KeyBoardDefaultAllowStacking,
+		KeyAllowedAccessPolicies,
+	}
 }
 
 // Defaults returns the built-in values, which match the behaviour of an instance without any configuration.
 func Defaults() Effective {
-	panic("not implemented")
+	return Effective{
+		AnonymousLoginEnabled:             true,
+		AnonymousBoardCreationEnabled:     true,
+		AnonymousJoinEnabled:              true,
+		AnonymousCustomTemplatesEnabled:   false,
+		AnonymousHistoryEnabled:           false,
+		BoardDefaultAccessPolicy:          AccessPolicyPublic,
+		BoardDefaultShowAuthors:           true,
+		BoardDefaultShowNotesOfOtherUsers: true,
+		BoardDefaultShowNoteReactions:     true,
+		BoardDefaultAllowStacking:         true,
+		AllowedAccessPolicies:             []string{AccessPolicyPublic, AccessPolicyByInvite, AccessPolicyByPassphrase},
+	}
 }
 
 // LegacyFlags are the values of the deployment flags that used to configure the anonymous access settings.
@@ -78,7 +102,12 @@ var LegacyFlagKeys = map[string]Key{
 
 // InitialFromFlags translates the deployment flag values into initial setting values.
 func InitialFromFlags(flags LegacyFlags) map[Key]any {
-	panic("not implemented")
+	return map[Key]any{
+		KeyAnonymousLoginEnabled:           !flags.DisableAnonymousLogin,
+		KeyAnonymousBoardCreationEnabled:   flags.AllowAnonymousBoardCreation,
+		KeyAnonymousCustomTemplatesEnabled: flags.AllowAnonymousCustomTemplates,
+		KeyAnonymousHistoryEnabled:         flags.AllowAnonymousHistory,
+	}
 }
 
 // Reader gives error free access to the effective settings.

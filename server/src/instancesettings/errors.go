@@ -1,5 +1,10 @@
 package instancesettings
 
+import (
+	"fmt"
+	"net/http"
+)
+
 // ErrorCode is the machine readable code of a rejected settings change. It is sent to clients as "code".
 type ErrorCode string
 
@@ -19,10 +24,16 @@ type SettingsError struct {
 }
 
 func (e *SettingsError) Error() string {
-	panic("not implemented")
+	if e.Key != "" {
+		return fmt.Sprintf("%s: %s (%s)", e.Code, e.Message, e.Key)
+	}
+	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
 // HTTPStatus returns the HTTP status code that belongs to the error code.
 func (e *SettingsError) HTTPStatus() int {
-	panic("not implemented")
+	if e.Code == CodeInvalidSetting {
+		return http.StatusBadRequest
+	}
+	return http.StatusUnprocessableEntity
 }
