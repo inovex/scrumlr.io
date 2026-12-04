@@ -285,41 +285,54 @@ func (r *Registry) GetByID(id uuid.UUID) (Provider, bool) {
 	return Provider{}, false
 }
 
-// Resolve returns the provider if it can be used to sign in right now: it is enabled and its status is OK.
+// Resolve returns the provider if it can be used to sign in right now: it is enabled, its status is OK and, for
+// custom providers, its setup (OIDC discovery) has finished.
 func (r *Registry) Resolve(slug string) (Provider, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	if p, ok := r.deploymentLocked(slug); ok {
-		if p.Enabled && p.Status == StatusOK {
+		if usableDeployment(p) {
 			return copyProvider(p), true
 		}
 		return Provider{}, false
 	}
-	if entry := r.customLocked(slug); entry != nil {
-		if entry.provider.Enabled && entry.ready && entry.provider.Status == StatusOK {
-			return copyProvider(entry.provider), true
-		}
+	if entry := r.customLocked(slug); entry != nil && entry.usable() {
+		return copyProvider(entry.provider), true
 	}
 	return Provider{}, false
 }
 
-// HasActiveLoginProvider reports whether at least one provider is enabled, regardless of its status, so that a
-// provider whose discovery is still running after a restart counts. It implements
-// instancesettings.LoginMethodChecker.
+// HasActiveLoginProvider reports whether at least one provider can be used to sign in right now, by the same rule
+// as Resolve: providers with status ERROR and custom providers whose setup is still running do not count.
+// It implements instancesettings.LoginMethodChecker.
 func (r *Registry) HasActiveLoginProvider(_ context.Context) bool {
+	return r.hasUsableProviderExcept("")
+}
+
+// hasUsableProviderExcept reports whether a provider other than the slug can be used to sign in right now.
+func (r *Registry) hasUsableProviderExcept(slug string) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, p := range r.deployment {
-		if p.Enabled {
+		if p.Slug != slug && usableDeployment(p) {
 			return true
 		}
 	}
 	for _, entry := range r.custom {
-		if entry.provider.Enabled {
+		if entry.provider.Slug != slug && entry.usable() {
 			return true
 		}
 	}
 	return false
+}
+
+func usableDeployment(p Provider) bool {
+	return p.Enabled && p.Status == StatusOK
+}
+
+// usable is true if the custom provider is enabled and its goth provider is built and registered.
+func (e *customEntry) usable() bool {
+	return e.provider.Enabled && e.ready && e.provider.Status == StatusOK
 }
 
 // setDeploymentEnabled applies a stored state of a deployment provider to this replica right away.

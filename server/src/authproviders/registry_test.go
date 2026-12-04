@@ -535,9 +535,9 @@ func TestRegistry_HasActiveLoginProvider(t *testing.T) {
 			expected: false,
 		},
 		{
-			name:     "enabled deployment provider whose setup failed still counts",
+			name:     "enabled deployment provider whose setup failed does not count",
 			deployed: []DeploymentProvider{{Type: common.TypeOIDC, Err: errors.New("discovery failed")}},
-			expected: true,
+			expected: false,
 		},
 		{
 			name: "enabled custom provider",
@@ -547,12 +547,12 @@ func TestRegistry_HasActiveLoginProvider(t *testing.T) {
 			expected: true,
 		},
 		{
-			name: "enabled custom provider with failed discovery still counts",
+			name: "enabled custom provider with failed discovery does not count",
 			prepare: func(t *testing.T, db *fakeDatabase) {
 				storedCustomProvider(t, db, newTestCipher(t, 1), "acme", "https://sso.acme.example/.well-known/openid-configuration", true)
 			},
 			builder:  &recordingBuilder{result: func(OIDCConfig) error { return errors.New("unreachable") }},
-			expected: true,
+			expected: false,
 		},
 		{
 			name: "disabled custom provider",
@@ -575,6 +575,7 @@ func TestRegistry_HasActiveLoginProvider(t *testing.T) {
 			}
 			registry := registryWith(t, db, 1, tt.deployed, builder)
 			require.NoError(t, registry.Reconcile(t.Context()))
+			waitUntilSetUp(t, registry)
 
 			assert.Equal(t, tt.expected, registry.HasActiveLoginProvider(t.Context()))
 		})
@@ -602,4 +603,34 @@ func TestDeploymentProvidersFrom_ListsConfiguredProvidersWithSetupErrors(t *test
 		{Type: common.Apple},
 		{Type: common.TypeOIDC, Err: setupErr},
 	}, providers)
+}
+
+// waitUntilSetUp waits until the setup of every enabled custom provider has finished, successfully or not.
+func waitUntilSetUp(t *testing.T, registry *Registry) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		for _, p := range registry.List() {
+			if p.Source != SourceDatabase || !p.Enabled {
+				continue
+			}
+			if _, usable := registry.Resolve(p.Slug); !usable && p.Status != StatusError {
+				return false
+			}
+		}
+		return true
+	}, eventually, tick)
+}
+
+func TestRegistry_ProviderWhoseSetupIsRunningIsNoActiveLoginProvider(t *testing.T) {
+	db := newFakeDatabase()
+	release := make(chan struct{})
+	builder := &recordingBuilder{result: func(OIDCConfig) error { <-release; return nil }}
+	registry := registryWith(t, db, 1, nil, builder)
+	storedCustomProvider(t, db, newTestCipher(t, 1), "slow", "https://slow.example/.well-known/openid-configuration", true)
+	require.NoError(t, registry.Reconcile(t.Context()))
+
+	assert.False(t, registry.HasActiveLoginProvider(t.Context()), "nobody can sign in with a provider that is not set up yet")
+
+	close(release)
+	assert.Eventually(t, func() bool { return registry.HasActiveLoginProvider(t.Context()) }, eventually, tick)
 }

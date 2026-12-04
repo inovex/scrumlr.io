@@ -274,7 +274,7 @@ func (s *Service) Test(ctx context.Context, discoveryURL string) TestResult {
 }
 
 // checkLoginReachable rejects taking the provider away (disabling or deleting) if the actor signs in with it or if no
-// login method would remain: anonymous login is disabled and no other provider is enabled and usable.
+// login method would remain: anonymous login is disabled and no other provider can be used to sign in right now.
 func (s *Service) checkLoginReachable(ctx context.Context, provider Provider, current string) error {
 	if provider.Slug == current {
 		return &ProviderError{
@@ -289,10 +289,9 @@ func (s *Service) checkLoginReachable(ctx context.Context, provider Provider, cu
 	if s.config.Settings != nil && s.config.Settings.Current(ctx).AnonymousLoginEnabled {
 		return nil
 	}
-	for _, other := range s.config.Registry.List() {
-		if other.Slug != provider.Slug && other.Enabled && other.Status == StatusOK {
-			return nil
-		}
+	// only providers that can be used right now count: not ERROR and, for custom providers, set up completely
+	if s.config.Registry.hasUsableProviderExcept(provider.Slug) {
+		return nil
 	}
 	return &ProviderError{
 		HTTPStatus: http.StatusUnprocessableEntity,
