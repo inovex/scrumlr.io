@@ -33,4 +33,24 @@ describe("<ConfirmationDialog />", () => {
 
     expect(screen.getByRole("button", {name: "Yes"})).not.toHaveClass("confirmation-dialog__button--danger");
   });
+
+  test("keeps the other choices of a destructive confirmation neutral", () => {
+    render(
+      <ConfirmationDialog
+        title="Remove it?"
+        onAcceptLabel="Remove"
+        onDeclineLabel="Cancel"
+        onExtraOptionLabel="Disable instead"
+        onExtraOption={vi.fn()}
+        onAccept={vi.fn()}
+        onDecline={vi.fn()}
+        variant="danger"
+      />,
+      {container: global.document.querySelector("#portal")!}
+    );
+
+    expect(screen.getByRole("button", {name: "Cancel"})).toHaveClass("confirmation-dialog__button--neutral");
+    expect(screen.getByRole("button", {name: "Disable instead"})).toHaveClass("confirmation-dialog__button--neutral");
+    expect(screen.getByRole("button", {name: "Disable instead"})).not.toHaveClass("confirmation-dialog__button--danger");
+  });
 });

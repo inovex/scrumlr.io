@@ -184,6 +184,16 @@ describe("Templates section of the administration", () => {
       expect(API.deleteInstanceTemplate).not.toHaveBeenCalled();
     });
 
+    // the danger color is defined in the stylesheet for the modifier class of the dialog button only
+    it("shows the confirmation of deleting in the danger color", async () => {
+      renderTemplatesSection();
+
+      await userEvent.click(await screen.findByRole("button", {name: /delete team retro/i}));
+
+      expect(within(confirmationDialog()).getByRole("button", {name: /^delete template$/i})).toHaveClass("confirmation-dialog__button--danger");
+      expect(within(confirmationDialog()).getByRole("button", {name: /^cancel$/i})).not.toHaveClass("confirmation-dialog__button--danger");
+    });
+
     it("deletes the template after confirming, removes it from the list and announces it without a toast", async () => {
       (API.deleteInstanceTemplate as Mock).mockResolvedValue(undefined);
       renderTemplatesSection();

@@ -238,6 +238,26 @@ describe("Adding a custom OpenID Connect provider", () => {
       expect(field.name()).toHaveValue("");
     });
 
+    it("asks before leaving via the breadcrumb while something was entered", async () => {
+      await openForm();
+      await userEvent.type(field.name(), "Company SSO");
+
+      await userEvent.click(within(breadcrumb()).getByRole("link", {name: "Sign-in providers"}));
+
+      expect(await screen.findByRole("dialog", {name: /discard unsaved changes/i})).toBeInTheDocument();
+      expect(await pageHeading()).toBeInTheDocument();
+      expect(field.name()).toHaveValue("Company SSO");
+    });
+
+    it("leaves via the breadcrumb without asking when nothing was entered", async () => {
+      await openForm();
+
+      await userEvent.click(within(breadcrumb()).getByRole("link", {name: "Sign-in providers"}));
+
+      expect(await listHeading()).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", {name: /discard unsaved changes/i})).not.toBeInTheDocument();
+    });
+
     it("asks the browser to confirm leaving the page while something was entered", async () => {
       await openForm();
 
@@ -289,6 +309,20 @@ describe("Adding a custom OpenID Connect provider", () => {
       await userEvent.clear(field.id());
       await userEvent.type(field.id(), "corp");
       expect(field.redirectUrl()).toHaveValue(`${REDIRECT_URI_BASE}corp/callback`);
+    });
+
+    it("shows where the identifier goes in the redirect URL and offers no copy before there is one", async () => {
+      await openForm();
+
+      expect(field.redirectUrl()).toHaveValue("");
+      expect(field.redirectUrl()).toHaveAttribute("placeholder", `${REDIRECT_URI_BASE}<identifier>/callback`);
+      expect(field.redirectUrl()).toHaveAccessibleDescription(/enter an identifier first/i);
+      expect(screen.getByRole("button", {name: /copy redirect url/i})).toBeDisabled();
+
+      await userEvent.type(field.name(), "Company SSO");
+
+      expect(field.redirectUrl()).not.toHaveAccessibleDescription(/enter an identifier first/i);
+      expect(screen.getByRole("button", {name: /copy redirect url/i})).toBeEnabled();
     });
 
     it("copies the redirect URL", async () => {
@@ -380,6 +414,17 @@ describe("Adding a custom OpenID Connect provider", () => {
 
       expect(await screen.findByText(/couldn.t load the discovery document/i)).toBeInTheDocument();
       expect(screen.queryByText(/discovery document found/i)).not.toBeInTheDocument();
+    });
+
+    it("hides the result of a test once the discovery URL changes", async () => {
+      await openForm();
+      await userEvent.type(field.discoveryUrl(), DISCOVERY_URL);
+      await testConnectionSuccessfully();
+
+      await userEvent.type(field.discoveryUrl(), "x");
+
+      expect(screen.queryByText(/discovery document found/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(ISSUER)).not.toBeInTheDocument();
     });
 
     it("does not require a successful test before saving", async () => {
@@ -595,6 +640,21 @@ describe("Adding a custom OpenID Connect provider", () => {
       await userEvent.click(saveButton());
 
       expect(API.createProvider).toHaveBeenCalledTimes(1);
+      request.resolve(createdProvider);
+      await listHeading();
+    });
+
+    it("shows that it is saving at the save button", async () => {
+      const request = deferred<AdminProviderDto>();
+      (API.createProvider as Mock).mockReturnValue(request.promise);
+      await openForm();
+      await fillRequiredFields();
+
+      expect(saveButton()).not.toHaveAttribute("aria-busy", "true");
+      await userEvent.click(saveButton());
+
+      expect(saveButton()).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByText(/^saving\s?…$/i)).toBeInTheDocument();
       request.resolve(createdProvider);
       await listHeading();
     });

@@ -423,6 +423,56 @@ describe("Sign-in providers section", () => {
       expect(within(dialog).getByRole("button", {name: /^remove provider$/i})).toBeInTheDocument();
     });
 
+    it("does not switch a provider while its removal is running", async () => {
+      const request = deferred<void>();
+      (API.deleteProvider as Mock).mockReturnValue(request.promise);
+      renderProviders([google, healthySso]);
+
+      const dialog = await openRemoveDialog("company sso");
+      await userEvent.click(within(dialog).getByRole("button", {name: /^remove provider$/i}));
+      await waitFor(() => expect(API.deleteProvider).toHaveBeenCalledTimes(1));
+
+      expect(switchNamed("Company SSO")).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(switchNamed("Company SSO"));
+
+      expect(API.setProviderEnabled).not.toHaveBeenCalled();
+      expect(switchNamed("Company SSO")).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("button", {name: /remove company sso/i})).toHaveAttribute("aria-disabled", "true");
+      request.resolve();
+    });
+
+    it("moves the focus to the switch of the provider after disabling it instead", async () => {
+      (API.setProviderEnabled as Mock).mockResolvedValue({...healthySso, enabled: false});
+      renderProviders([google, healthySso]);
+
+      const dialog = await openRemoveDialog("company sso");
+      await userEvent.click(within(dialog).getByRole("button", {name: /^disable instead$/i}));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: /remove company sso/i})).not.toBeInTheDocument());
+      await waitFor(() => expect(switchNamed("Company SSO")).toHaveFocus());
+    });
+
+    it("returns the focus to 'Remove' when the removal is cancelled", async () => {
+      renderProviders([google, healthySso]);
+
+      const dialog = await openRemoveDialog("company sso");
+      await userEvent.click(within(dialog).getByRole("button", {name: /^cancel$/i}));
+
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: /remove company sso/i})).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole("button", {name: /remove company sso/i})).toHaveFocus());
+    });
+
+    it("moves the focus to the page title after the provider was removed", async () => {
+      (API.deleteProvider as Mock).mockResolvedValue(undefined);
+      renderProviders([google, github, healthySso]);
+
+      const dialog = await openRemoveDialog("company sso");
+      await userEvent.click(within(dialog).getByRole("button", {name: /^remove provider$/i}));
+
+      await waitFor(() => expect(screen.queryByRole("switch", {name: "Company SSO"})).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole("heading", {level: 1, name: "Sign-in providers"})).toHaveFocus());
+    });
+
     it("removes the provider after confirming and takes it out of the list", async () => {
       (API.deleteProvider as Mock).mockResolvedValue(undefined);
       renderProviders([google, github, healthySso]);
