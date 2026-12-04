@@ -1,12 +1,12 @@
 import {
   AdminProviderDto,
-  AdminUserPreviewDto,
-  InstanceAdminDto,
-  InstanceAdminListDto,
   AdminProvidersDto,
   AdminSettingsDto,
+  AdminUserPreviewDto,
   CreateAuthProviderRequest,
   DiscoveryTestResult,
+  InstanceAdminDto,
+  InstanceAdminListDto,
   InstanceSettings,
   InstanceTemplateRequest,
 } from "store/features/instanceSettings/types";
@@ -18,16 +18,16 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /**
  * Sends an authenticated request and returns the parsed JSON body (or nothing for 204).
- * Throws an `ApiError` with the status and the server's `code` if the status is not the expected one.
+ * Throws an `ApiError` with the status and the server's `code` if the status is not one of the expected ones.
  */
-const request = async <T>(method: Method, path: string, expectedStatus: number, message: string, body?: unknown): Promise<T> => {
+const request = async <T>(method: Method, path: string, expectedStatus: number | number[], message: string, body?: unknown): Promise<T> => {
   const response = await fetch(buildUrl(path), {
     method,
     credentials: "include",
     ...(body === undefined ? {} : {body: JSON.stringify(body)}),
   });
 
-  if (response.status !== expectedStatus) {
+  if (![expectedStatus].flat().includes(response.status)) {
     throw await toApiError(response, message);
   }
   if (response.status === 204) {
@@ -75,14 +75,14 @@ export const AdminAPI = {
   deleteInstanceTemplate: (id: string): Promise<void> => request("DELETE", `./admin/templates/${encodeURIComponent(id)}`, 204, "unable to delete instance template"),
 
   /** GET /admin/admins */
-  getInstanceAdmins: (): Promise<InstanceAdminListDto> => Promise.reject(new Error("not implemented")),
+  getInstanceAdmins: (): Promise<InstanceAdminListDto> => request("GET", "./admin/admins", 200, "unable to load instance admins"),
 
   /** GET /admin/users/{id} */
-  getAdminUserPreview: (_userId: string): Promise<AdminUserPreviewDto> => Promise.reject(new Error("not implemented")),
+  getAdminUserPreview: (userId: string): Promise<AdminUserPreviewDto> => request("GET", `./admin/users/${encodeURIComponent(userId)}`, 200, "unable to load user"),
 
   /** POST /admin/admins with body `{userId}`; resolves for a new admin (201) and for an existing admin (200) */
-  addInstanceAdmin: (_userId: string): Promise<InstanceAdminDto> => Promise.reject(new Error("not implemented")),
+  addInstanceAdmin: (userId: string): Promise<InstanceAdminDto> => request("POST", "./admin/admins", [201, 200], "unable to add instance admin", {userId}),
 
   /** DELETE /admin/admins/{id} */
-  removeInstanceAdmin: (_userId: string): Promise<void> => Promise.reject(new Error("not implemented")),
+  removeInstanceAdmin: (userId: string): Promise<void> => request("DELETE", `./admin/admins/${encodeURIComponent(userId)}`, 204, "unable to remove instance admin"),
 };
