@@ -1102,6 +1102,179 @@
         "APPLE": "Apple",
         "OIDC": "OpenID Connect"
       }
+    },
+    "AuditLog": {
+      "title": "Registro de auditoría",
+      "description": "Cada cambio realizado en la administración. Las entradas no se pueden modificar ni eliminar.",
+      "retention_one": "Las entradas se conservan {{count}} día.",
+      "retention_other": "Las entradas se conservan {{count}} días.",
+      "Columns": {
+        "time": "Hora",
+        "actor": "Autor",
+        "action": "Acción",
+        "target": "Objetivo",
+        "reference": "Referencia",
+        "details": "Detalles"
+      },
+      "details": "Detalles",
+      "utc": "{{time}} UTC",
+      "serverCli": "CLI del servidor",
+      "system": "Sistema",
+      "unknownActor": "Desconocido",
+      "deletedUser": "Usuario eliminado (…{{id}})",
+      "deletedTarget": "eliminado (…{{id}})",
+      "noReference": "Ninguna",
+      "TargetType": {
+        "USER": "Usuario",
+        "BOARD": "Tablero",
+        "SETTING": "Ajuste",
+        "PROVIDER": "Proveedor de inicio de sesión",
+        "TEMPLATE": "Plantilla"
+      },
+      "Outcome": {
+        "SUCCESS": "Correcto",
+        "DENIED": "Denegado"
+      },
+      "actions": {
+        "settings": {
+          "updated": "Ajuste cambiado"
+        },
+        "provider": {
+          "created": "Proveedor de inicio de sesión añadido",
+          "deleted": "Proveedor de inicio de sesión eliminado",
+          "enabled": "Proveedor de inicio de sesión activado",
+          "disabled": "Proveedor de inicio de sesión desactivado"
+        },
+        "template": {
+          "created": "Plantilla creada",
+          "updated": "Plantilla editada",
+          "deleted": "Plantilla eliminada"
+        },
+        "admin": {
+          "granted": "Administrador añadido",
+          "revoked": "Administrador retirado"
+        },
+        "user": {
+          "searched": "Búsqueda de usuarios",
+          "exported": "Datos de un usuario exportados",
+          "deleted": "Usuario eliminado"
+        },
+        "board": {
+          "deleted": "Tablero eliminado",
+          "owner_transferred": "Propiedad del tablero transferida"
+        },
+        "access": {
+          "denied": "Acceso a la administración denegado"
+        }
+      },
+      "Filters": {
+        "title": "Filtros",
+        "action": "Acción",
+        "outcome": "Resultado",
+        "allOutcomes": "Todos",
+        "from": "Desde",
+        "to": "Hasta",
+        "targetId": "ID del objetivo",
+        "actorId": "ID del autor",
+        "idHint": "El ID completo, p. ej. copiado de una entrada.",
+        "apply": "Aplicar filtros",
+        "clear": "Borrar filtros",
+        "invalidId": "Introduce un ID completo (8-4-4-4-12 caracteres).",
+        "invalidDate": "Esta fecha no es válida.",
+        "fromAfterTo": "«Desde» debe ser igual o anterior a «Hasta».",
+        "invalid": "Estos filtros no son válidos. Cámbialos o bórralos."
+      },
+      "empty": "Todavía no se ha registrado ningún cambio.",
+      "noMatches": "Ninguna entrada coincide con estos filtros.",
+      "loadError": "No se pudo cargar el registro de auditoría.",
+      "Pages": {
+        "label": "Páginas",
+        "current": "Página {{page}}",
+        "previous": "Página anterior",
+        "next": "Página siguiente"
+      },
+      "Entry": {
+        "title": "Entrada del registro de auditoría",
+        "description": "Un cambio registrado. No se puede modificar ni eliminar.",
+        "backToList": "Volver al registro de auditoría",
+        "notFound": "Esta entrada no existe o ya no se conserva.",
+        "loadError": "No se pudo cargar la entrada.",
+        "time": "Hora",
+        "actor": "Autor",
+        "action": "Acción",
+        "outcome": "Resultado",
+        "target": "Objetivo",
+        "reference": "Referencia",
+        "reason": "Motivo",
+        "changes": "Cambio",
+        "before": "Antes",
+        "after": "Después",
+        "on": "Activado",
+        "off": "Desactivado",
+        "emptyValue": "(vacío)",
+        "identifier": "Identificador",
+        "providerType": "Tipo",
+        "secretsHidden": "Los secretos y los datos de conexión nunca se registran.",
+        "columns": "Columnas",
+        "resultCount": "Resultados",
+        "results_one": "{{count}} resultado",
+        "results_other": "{{count}} resultados",
+        "matchedBy": "Encontrado por",
+        "searchTermHidden": "El término de búsqueda no se registra.",
+        "request": "Solicitud",
+        "newOwner": "Nuevo propietario",
+        "previousOwner": "Propietario anterior",
+        "PreviousOwnerHandling": {
+          "DEMOTE_TO_MODERATOR": "El propietario anterior pasó a ser moderador.",
+          "REMOVE": "El propietario anterior fue retirado del tablero."
+        },
+        "causedByUser": "Parte de la eliminación del usuario"
+      },
+      "Reason": {
+        "DATA_SUBJECT_REQUEST": "Solicitud de eliminación de la persona",
+        "ABUSE": "Abuso o contenido denunciado",
+        "OTHER": "Otro motivo",
+        "ABANDONED": "Tablero abandonado"
+      },
+      "Receipt": {
+        "title": "Comprobante",
+        "description": "Entrega este texto a la persona que pidió la eliminación o guárdalo con el ticket.",
+        "copy": "Copiar texto",
+        "copied": "Copiado al portapapeles.",
+        "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+        "entryId": "Entrada del registro de auditoría",
+        "userId": "ID del usuario",
+        "boardId": "ID del tablero",
+        "accountType": "Tipo de cuenta",
+        "deletedAt": "Eliminado el",
+        "deletedBy": "Eliminado por",
+        "reason": "Motivo",
+        "reference": "Referencia",
+        "scope": "Eliminado",
+        "notes_one": "{{count}} nota",
+        "notes_other": "{{count}} notas",
+        "votes_one": "{{count}} voto",
+        "votes_other": "{{count}} votos",
+        "reactions_one": "{{count}} reacción",
+        "reactions_other": "{{count}} reacciones",
+        "templates_one": "{{count}} plantilla",
+        "templates_other": "{{count}} plantillas",
+        "foreignVotes_one": "{{count}} voto de otras personas en sus notas",
+        "foreignVotes_other": "{{count}} votos de otras personas en sus notas",
+        "foreignReactions_one": "{{count}} reacción de otras personas en sus notas",
+        "foreignReactions_other": "{{count}} reacciones de otras personas en sus notas",
+        "participants_one": "{{count}} participante",
+        "participants_other": "{{count}} participantes",
+        "boardsDeleted_one": "{{count}} tablero eliminado",
+        "boardsDeleted_other": "{{count}} tableros eliminados",
+        "boardsTransferred_one": "{{count}} tablero entregado a otro propietario",
+        "boardsTransferred_other": "{{count}} tableros entregados a otros propietarios",
+        "boardsLeft_one": "Retirado de {{count}} tablero",
+        "boardsLeft_other": "Retirado de {{count}} tableros",
+        "backupGeneral": "Las copias de seguridad pueden contener los datos hasta que se sustituyan.",
+        "backupWithDays_one": "Las copias de seguridad pueden contener los datos durante {{count}} día como máximo.",
+        "backupWithDays_other": "Las copias de seguridad pueden contener los datos durante {{count}} días como máximo."
+      }
     }
   }
 }

@@ -1107,6 +1107,179 @@
         "APPLE": "Apple",
         "OIDC": "OpenID Connect"
       }
+    },
+    "AuditLog": {
+      "title": "Journal d'audit",
+      "description": "Chaque modification faite dans l'administration. Les entrées ne peuvent être ni modifiées ni supprimées.",
+      "retention_one": "Les entrées sont conservées {{count}} jour.",
+      "retention_other": "Les entrées sont conservées {{count}} jours.",
+      "Columns": {
+        "time": "Heure",
+        "actor": "Auteur",
+        "action": "Action",
+        "target": "Cible",
+        "reference": "Référence",
+        "details": "Détails"
+      },
+      "details": "Détails",
+      "utc": "{{time}} UTC",
+      "serverCli": "CLI du serveur",
+      "system": "Système",
+      "unknownActor": "Inconnu",
+      "deletedUser": "Utilisateur supprimé (…{{id}})",
+      "deletedTarget": "supprimé (…{{id}})",
+      "noReference": "Aucune",
+      "TargetType": {
+        "USER": "Utilisateur",
+        "BOARD": "Tableau",
+        "SETTING": "Paramètre",
+        "PROVIDER": "Fournisseur de connexion",
+        "TEMPLATE": "Modèle"
+      },
+      "Outcome": {
+        "SUCCESS": "Réussi",
+        "DENIED": "Refusé"
+      },
+      "actions": {
+        "settings": {
+          "updated": "Paramètre modifié"
+        },
+        "provider": {
+          "created": "Fournisseur de connexion ajouté",
+          "deleted": "Fournisseur de connexion supprimé",
+          "enabled": "Fournisseur de connexion activé",
+          "disabled": "Fournisseur de connexion désactivé"
+        },
+        "template": {
+          "created": "Modèle créé",
+          "updated": "Modèle modifié",
+          "deleted": "Modèle supprimé"
+        },
+        "admin": {
+          "granted": "Administrateur ajouté",
+          "revoked": "Administrateur retiré"
+        },
+        "user": {
+          "searched": "Recherche d'utilisateurs",
+          "exported": "Données d'un utilisateur exportées",
+          "deleted": "Utilisateur supprimé"
+        },
+        "board": {
+          "deleted": "Tableau supprimé",
+          "owner_transferred": "Propriété du tableau transférée"
+        },
+        "access": {
+          "denied": "Accès à l'administration refusé"
+        }
+      },
+      "Filters": {
+        "title": "Filtres",
+        "action": "Action",
+        "outcome": "Résultat",
+        "allOutcomes": "Tous",
+        "from": "Du",
+        "to": "Au",
+        "targetId": "ID de la cible",
+        "actorId": "ID de l'auteur",
+        "idHint": "L'ID complet, par ex. copié depuis une entrée.",
+        "apply": "Appliquer les filtres",
+        "clear": "Réinitialiser les filtres",
+        "invalidId": "Saisissez un ID complet (8-4-4-4-12 caractères).",
+        "invalidDate": "Cette date n'est pas valide.",
+        "fromAfterTo": "« Du » doit être antérieur ou égal à « Au ».",
+        "invalid": "Ces filtres ne sont pas valides. Modifiez-les ou réinitialisez-les."
+      },
+      "empty": "Aucune modification enregistrée pour l'instant.",
+      "noMatches": "Aucune entrée ne correspond à ces filtres.",
+      "loadError": "Impossible de charger le journal d'audit.",
+      "Pages": {
+        "label": "Pages",
+        "current": "Page {{page}}",
+        "previous": "Page précédente",
+        "next": "Page suivante"
+      },
+      "Entry": {
+        "title": "Entrée du journal d'audit",
+        "description": "Une modification enregistrée. Elle ne peut être ni modifiée ni supprimée.",
+        "backToList": "Retour au journal d'audit",
+        "notFound": "Cette entrée n'existe pas ou n'est plus conservée.",
+        "loadError": "Impossible de charger l'entrée.",
+        "time": "Heure",
+        "actor": "Auteur",
+        "action": "Action",
+        "outcome": "Résultat",
+        "target": "Cible",
+        "reference": "Référence",
+        "reason": "Motif",
+        "changes": "Modification",
+        "before": "Avant",
+        "after": "Après",
+        "on": "Activé",
+        "off": "Désactivé",
+        "emptyValue": "(vide)",
+        "identifier": "Identifiant",
+        "providerType": "Type",
+        "secretsHidden": "Les secrets et les données de connexion ne sont jamais enregistrés.",
+        "columns": "Colonnes",
+        "resultCount": "Résultats",
+        "results_one": "{{count}} résultat",
+        "results_other": "{{count}} résultats",
+        "matchedBy": "Trouvé par",
+        "searchTermHidden": "Le terme recherché n'est pas enregistré.",
+        "request": "Requête",
+        "newOwner": "Nouveau propriétaire",
+        "previousOwner": "Ancien propriétaire",
+        "PreviousOwnerHandling": {
+          "DEMOTE_TO_MODERATOR": "L'ancien propriétaire est devenu modérateur.",
+          "REMOVE": "L'ancien propriétaire a été retiré du tableau."
+        },
+        "causedByUser": "Dans le cadre de la suppression de l'utilisateur"
+      },
+      "Reason": {
+        "DATA_SUBJECT_REQUEST": "Demande de suppression de la personne",
+        "ABUSE": "Abus ou contenu signalé",
+        "OTHER": "Autre motif",
+        "ABANDONED": "Tableau abandonné"
+      },
+      "Receipt": {
+        "title": "Récépissé",
+        "description": "Transmettez ce texte à la personne qui a demandé la suppression ou joignez-le au ticket.",
+        "copy": "Copier le texte",
+        "copied": "Copié dans le presse-papiers.",
+        "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le vous-même.",
+        "entryId": "Entrée du journal d'audit",
+        "userId": "ID de l'utilisateur",
+        "boardId": "ID du tableau",
+        "accountType": "Type de compte",
+        "deletedAt": "Supprimé le",
+        "deletedBy": "Supprimé par",
+        "reason": "Motif",
+        "reference": "Référence",
+        "scope": "Supprimé",
+        "notes_one": "{{count}} note",
+        "notes_other": "{{count}} notes",
+        "votes_one": "{{count}} vote",
+        "votes_other": "{{count}} votes",
+        "reactions_one": "{{count}} réaction",
+        "reactions_other": "{{count}} réactions",
+        "templates_one": "{{count}} modèle",
+        "templates_other": "{{count}} modèles",
+        "foreignVotes_one": "{{count}} vote d'autres personnes sur ses notes",
+        "foreignVotes_other": "{{count}} votes d'autres personnes sur ses notes",
+        "foreignReactions_one": "{{count}} réaction d'autres personnes sur ses notes",
+        "foreignReactions_other": "{{count}} réactions d'autres personnes sur ses notes",
+        "participants_one": "{{count}} participant",
+        "participants_other": "{{count}} participants",
+        "boardsDeleted_one": "{{count}} tableau supprimé",
+        "boardsDeleted_other": "{{count}} tableaux supprimés",
+        "boardsTransferred_one": "{{count}} tableau transmis à un autre propriétaire",
+        "boardsTransferred_other": "{{count}} tableaux transmis à d'autres propriétaires",
+        "boardsLeft_one": "Retiré de {{count}} tableau",
+        "boardsLeft_other": "Retiré de {{count}} tableaux",
+        "backupGeneral": "Les sauvegardes peuvent encore contenir les données jusqu'à leur remplacement.",
+        "backupWithDays_one": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jour au plus.",
+        "backupWithDays_other": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jours au plus."
+      }
     }
   }
 }
