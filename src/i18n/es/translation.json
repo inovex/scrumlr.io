@@ -1117,13 +1117,11 @@
         "details": "Detalles"
       },
       "details": "Detalles",
-      "utc": "{{time}} UTC",
       "serverCli": "CLI del servidor",
       "system": "Sistema",
       "unknownActor": "Desconocido",
       "deletedUser": "Usuario eliminado (…{{id}})",
       "deletedTarget": "eliminado (…{{id}})",
-      "noReference": "Ninguna",
       "TargetType": {
         "USER": "Usuario",
         "BOARD": "Tablero",
@@ -1176,13 +1174,19 @@
         "to": "Hasta",
         "targetId": "ID del objetivo",
         "actorId": "ID del autor",
-        "idHint": "El ID completo, p. ej. copiado de una entrada.",
         "apply": "Aplicar filtros",
         "clear": "Borrar filtros",
         "invalidId": "Introduce un ID completo (8-4-4-4-12 caracteres).",
         "invalidDate": "Esta fecha no es válida.",
         "fromAfterTo": "«Desde» debe ser igual o anterior a «Hasta».",
-        "invalid": "Estos filtros no son válidos. Cámbialos o bórralos."
+        "invalid": "Estos filtros no son válidos. Cámbialos o bórralos.",
+        "targetHint": "Un ID, el identificador de un proveedor de inicio de sesión o la clave de un ajuste.",
+        "actorHint": "El ID completo del usuario.",
+        "localTime": "Días en tu hora local.",
+        "tooLong": "Como máximo 64 caracteres.",
+        "unknownAction": "Contiene una acción que esta página no conoce. Se omite al aplicar los filtros.",
+        "active_one": "{{count}} activo",
+        "active_other": "{{count}} activos"
       },
       "empty": "Todavía no se ha registrado ningún cambio.",
       "noMatches": "Ninguna entrada coincide con estos filtros.",
@@ -1250,7 +1254,7 @@
         "deletedBy": "Eliminado por",
         "reason": "Motivo",
         "reference": "Referencia",
-        "scope": "Eliminado",
+        "scope": "Alcance",
         "notes_one": "{{count}} nota",
         "notes_other": "{{count}} notas",
         "votes_one": "{{count}} voto",
@@ -1267,13 +1271,20 @@
         "participants_other": "{{count}} participantes",
         "boardsDeleted_one": "{{count}} tablero eliminado",
         "boardsDeleted_other": "{{count}} tableros eliminados",
-        "boardsTransferred_one": "{{count}} tablero entregado a otro propietario",
-        "boardsTransferred_other": "{{count}} tableros entregados a otros propietarios",
+        "boardsTransferred_one": "{{count}} tablero entregado a un nuevo propietario",
+        "boardsTransferred_other": "{{count}} tableros entregados a nuevos propietarios",
         "boardsLeft_one": "Retirado de {{count}} tablero",
         "boardsLeft_other": "Retirado de {{count}} tableros",
         "backupGeneral": "Las copias de seguridad pueden contener los datos hasta que se sustituyan.",
         "backupWithDays_one": "Las copias de seguridad pueden contener los datos durante {{count}} día como máximo.",
         "backupWithDays_other": "Las copias de seguridad pueden contener los datos durante {{count}} días como máximo."
+      },
+      "Announce": {
+        "results_one": "{{count}} entrada, página {{page}}",
+        "results_other": "{{count}} entradas, página {{page}}",
+        "noMatches": "No se encontraron entradas coincidentes.",
+        "empty": "El registro de auditoría aún no tiene entradas.",
+        "loadError": "Error al cargar el registro de auditoría."
       }
     }
   }

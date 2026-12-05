@@ -1118,13 +1118,11 @@
         "details": "Details"
       },
       "details": "Details",
-      "utc": "{{time}} UTC",
       "serverCli": "Server CLI",
       "system": "System",
       "unknownActor": "Unknown",
       "deletedUser": "Deleted user (…{{id}})",
       "deletedTarget": "deleted (…{{id}})",
-      "noReference": "None",
       "TargetType": {
         "USER": "User",
         "BOARD": "Board",
@@ -1177,13 +1175,19 @@
         "to": "To",
         "targetId": "Target ID",
         "actorId": "Actor ID",
-        "idHint": "The complete ID, e.g. copied from an entry.",
         "apply": "Apply filters",
         "clear": "Clear filters",
         "invalidId": "Enter a complete ID (8-4-4-4-12 characters).",
         "invalidDate": "This is not a valid date.",
         "fromAfterTo": "“From” must be on or before “To”.",
-        "invalid": "These filters aren't valid. Change or clear them."
+        "invalid": "These filters aren't valid. Change or clear them.",
+        "targetHint": "An ID, the identifier of a sign-in provider or the key of a setting.",
+        "actorHint": "The complete user ID.",
+        "localTime": "Days in your local time.",
+        "tooLong": "Use at most 64 characters.",
+        "unknownAction": "Contains an action this page doesn't know. It is left out when you apply the filters.",
+        "active_one": "{{count}} active",
+        "active_other": "{{count}} active"
       },
       "empty": "No changes recorded yet.",
       "noMatches": "No entries match these filters.",
@@ -1242,7 +1246,7 @@
         "description": "Hand this text to the person who asked for the deletion or keep it with the ticket.",
         "copy": "Copy text",
         "copied": "Copied to the clipboard.",
-        "copyFailed": "Couldn't copy. Select the text and copy it yourself.",
+        "copyFailed": "Copy failed. Select the text and copy it yourself.",
         "entryId": "Audit log entry",
         "userId": "User ID",
         "boardId": "Board ID",
@@ -1251,7 +1255,7 @@
         "deletedBy": "Deleted by",
         "reason": "Reason",
         "reference": "Reference",
-        "scope": "Deleted",
+        "scope": "Scope",
         "notes_one": "{{count}} note",
         "notes_other": "{{count}} notes",
         "votes_one": "{{count}} vote",
@@ -1268,13 +1272,20 @@
         "participants_other": "{{count}} participants",
         "boardsDeleted_one": "{{count}} board deleted",
         "boardsDeleted_other": "{{count}} boards deleted",
-        "boardsTransferred_one": "{{count}} board handed over to another owner",
-        "boardsTransferred_other": "{{count}} boards handed over to other owners",
+        "boardsTransferred_one": "{{count}} board handed over to a new owner",
+        "boardsTransferred_other": "{{count}} boards handed over to new owners",
         "boardsLeft_one": "Removed from {{count}} board",
         "boardsLeft_other": "Removed from {{count}} boards",
         "backupGeneral": "Backups may still contain the data until they are replaced.",
         "backupWithDays_one": "Backups may still contain the data for up to {{count}} day.",
         "backupWithDays_other": "Backups may still contain the data for up to {{count}} days."
+      },
+      "Announce": {
+        "results_one": "{{count}} entry, page {{page}}",
+        "results_other": "{{count}} entries, page {{page}}",
+        "noMatches": "No matching entries found.",
+        "empty": "The audit log has no entries yet.",
+        "loadError": "Loading the audit log failed."
       }
     }
   }

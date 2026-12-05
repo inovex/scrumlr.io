@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
-import {Link, useSearchParams} from "react-router";
+import {Link, useLocation, useSearchParams} from "react-router";
 import classNames from "classnames";
 import {AdminAuditAPI} from "api/adminAudit";
 import {ApiError} from "api/apiError";
@@ -10,12 +10,13 @@ import {AdminSection} from "../../components/AdminSection";
 import {AdminCard} from "../../components/AdminCard";
 import {AdminStatusBadge} from "../../components/AdminStatusBadge";
 import {AdminLoadError, AdminLoading} from "../../components/LoadState";
+import {useAdminAnnounce} from "../../components/AdminLiveRegion";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {AuditLogFilters} from "./AuditLogFilters";
 import {AuditTime} from "./AuditTime";
-import {auditEntryPath, AuditFilterValues, EMPTY_FILTERS, AuditLogLocationState, hasFilters, parseSearch, toSearch, useAuditTexts} from "./auditLogModel";
+import {auditEntryPath, AuditFilterValues, AuditLogListState, AuditLogLocationState, EMPTY_FILTERS, hasFilters, parseSearch, toSearch, useAuditTexts} from "./auditLogModel";
 
-type LoadState = {status: "loading"} | {status: "loaded"; page: AuditLogPage} | {status: "error"} | {status: "rejected"};
+type LoadStatus = "loading" | "loaded" | "error" | "rejected";
 
 // codes of a rejected filter, explained at the filters instead of as a load error
 const FILTER_ERROR_CODES = ["INVALID_FILTER", "INVALID_ID"];
@@ -25,21 +26,34 @@ const HEADING_ID = "admin-section-AuditLog";
 
 /**
  * List of the audit log, newest first, filtered by the query of the address (so it can be shared and the back button works)
- * and loaded page by page with the cursors of the server. The cursors of the pages before are remembered for "Previous page".
+ * and loaded page by page with the cursors of the server. The cursors of the pages before are remembered for "Previous page"
+ * in the state of the address, so the same page is shown again when returning from an entry (link or back button).
+ * While another page is loading, the shown entries stay (marked as busy), so the focus stays where it is.
  */
 export const AuditLogList = () => {
   const {t} = useTranslation();
+  const announce = useAdminAnnounce();
   const {actorLabel, actionLabel, targetLabel} = useAuditTexts();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.toString();
   const {values, query: filterQuery, errors} = useMemo(() => parseSearch(new URLSearchParams(search)), [search]);
+  // invalid filters of the address are explained at the filters; loading without them would show entries that don't match the address
+  const invalidAddress = Object.keys(errors).length > 0;
 
-  // cursors of the shown page and the pages before it; they belong to the filters they were loaded with
-  const [paging, setPaging] = useState<{search: string; cursors: (string | undefined)[]}>({search, cursors: [undefined]});
-  const cursors = paging.search === search ? paging.cursors : [undefined];
-  const cursor = cursors[cursors.length - 1];
+  // cursors of the pages after the first up to the shown one; they belong to the filters they were loaded with
+  const paging = (location.state as AuditLogListState | null)?.paging;
+  const laterCursors = useMemo(() => (paging && paging.search === search ? paging.cursors : []), [paging, search]);
+  const cursor = laterCursors[laterCursors.length - 1];
+  const pageNumber = laterCursors.length + 1;
+  const setLaterCursors = (next: string[]) => {
+    const state: AuditLogListState = {paging: {search, cursors: next}};
+    setSearchParams(new URLSearchParams(search), {replace: true, state});
+  };
 
-  const [state, setState] = useState<LoadState>({status: "loading"});
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  // the last loaded page; shown while the next one is loading
+  const [page, setPage] = useState<AuditLogPage>();
   const [retentionDays, setRetentionDays] = useState<number>();
   const [reloads, setReloads] = useState(0);
   // answers of earlier requests are ignored, e.g. of filters that were changed while loading
@@ -50,19 +64,31 @@ export const AuditLogList = () => {
   useEffect(() => {
     loadRequest.current += 1;
     const request = loadRequest.current;
-    setState({status: "loading"});
+    if (invalidAddress) {
+      setStatus("rejected");
+      return;
+    }
+    setStatus("loading");
     AdminAuditAPI.getAuditLog(query)
-      .then((page) => {
+      .then((loaded) => {
         if (request !== loadRequest.current) return;
-        setState({status: "loaded", page});
-        setRetentionDays(page.retentionDays);
+        setPage(loaded);
+        setStatus("loaded");
+        setRetentionDays(loaded.retentionDays);
+        if (loaded.entries.length > 0) {
+          announce(t("Admin.AuditLog.Announce.results", {count: loaded.entries.length, page: pageNumber}));
+        } else {
+          announce(t(hasFilters(query) ? "Admin.AuditLog.Announce.noMatches" : "Admin.AuditLog.Announce.empty"));
+        }
       })
       .catch((error: unknown) => {
         if (request !== loadRequest.current) return;
         const rejected = error instanceof ApiError && error.status === 400 && FILTER_ERROR_CODES.includes(error.code ?? "");
-        setState({status: rejected ? "rejected" : "error"});
+        setStatus(rejected ? "rejected" : "error");
+        if (!rejected) announce(t("Admin.AuditLog.Announce.loadError"));
       });
-  }, [query, reloads]);
+    // the page number belongs to the query (cursor), so it is no reason of its own to load again
+  }, [query, invalidAddress, reloads]);
 
   const reload = useCallback(() => setReloads((count) => count + 1), []);
 
@@ -70,8 +96,8 @@ export const AuditLogList = () => {
     const nextSearch = toSearch(next);
     if (nextSearch.toString() === search) {
       // the same filters again start at the first page
-      setPaging({search, cursors: [undefined]});
-      if (cursors.length === 1) reload();
+      if (laterCursors.length > 0) setLaterCursors([]);
+      else reload();
       return;
     }
     setSearchParams(nextSearch);
@@ -79,14 +105,14 @@ export const AuditLogList = () => {
 
   const clearFilters = () => applyFilters(EMPTY_FILTERS);
 
-  const nextCursor = state.status === "loaded" ? state.page.nextCursor : null;
+  const nextCursor = status === "loaded" ? page?.nextCursor : null;
   const showNext = () => {
     if (!nextCursor) return;
-    setPaging({search, cursors: [...cursors, nextCursor]});
+    setLaterCursors([...laterCursors, nextCursor]);
   };
   const showPrevious = () => {
-    if (cursors.length < 2) return;
-    setPaging({search, cursors: cursors.slice(0, -1)});
+    if (laterCursors.length === 0) return;
+    setLaterCursors(laterCursors.slice(0, -1));
   };
 
   const renderTarget = (entry: AuditEntry) => {
@@ -104,7 +130,7 @@ export const AuditLogList = () => {
 
   const renderRow = (entry: AuditEntry) => {
     const sentence = actionLabel(entry.action);
-    const linkState: AuditLogLocationState = {listSearch: search};
+    const linkState: AuditLogLocationState = {listSearch: search, listCursors: laterCursors};
     return (
       <tr key={entry.id}>
         <td className="admin-audit__time">
@@ -129,7 +155,7 @@ export const AuditLogList = () => {
   };
 
   const renderPagination = () => {
-    const previousUnavailable = cursors.length < 2;
+    const previousUnavailable = laterCursors.length === 0;
     const nextUnavailable = !nextCursor;
     const buttonClass = classNames("button", "button--secondary", "button--small", "admin-audit__page-button", getColorClassName(ADMIN_ACCENT_COLOR));
     return (
@@ -138,9 +164,7 @@ export const AuditLogList = () => {
         <button type="button" className={buttonClass} aria-disabled={previousUnavailable || undefined} onClick={showPrevious}>
           {t("Admin.AuditLog.Pages.previous")}
         </button>
-        <span className="admin-audit__page" aria-live="polite">
-          {t("Admin.AuditLog.Pages.current", {page: cursors.length})}
-        </span>
+        <span className="admin-audit__page">{t("Admin.AuditLog.Pages.current", {page: pageNumber})}</span>
         <button type="button" className={buttonClass} aria-disabled={nextUnavailable || undefined} onClick={showNext}>
           {t("Admin.AuditLog.Pages.next")}
         </button>
@@ -149,30 +173,34 @@ export const AuditLogList = () => {
   };
 
   const renderContent = () => {
-    switch (state.status) {
+    const busy = status === "loading";
+    switch (status) {
       case "rejected":
         // explained at the filters
         return null;
-      case "loading":
-        return (
-          <>
-            <AdminLoading />
-            {cursors.length > 1 && renderPagination()}
-          </>
-        );
       case "error":
         return (
           <>
             <AdminLoadError message={t("Admin.AuditLog.loadError")} onRetry={reload} />
-            {cursors.length > 1 && renderPagination()}
+            {pageNumber > 1 && renderPagination()}
           </>
         );
       default:
         break;
     }
 
-    const {entries} = state.page;
-    if (entries.length === 0 && cursors.length === 1) {
+    // the first load, or nothing shown that could stay while loading
+    if (!page || (busy && page.entries.length === 0)) {
+      return (
+        <>
+          <AdminLoading />
+          {pageNumber > 1 && renderPagination()}
+        </>
+      );
+    }
+
+    const {entries} = page;
+    if (entries.length === 0 && pageNumber === 1) {
       if (!hasFilters(filterQuery)) {
         return <p className="admin-audit__empty">{t("Admin.AuditLog.empty")}</p>;
       }
@@ -188,9 +216,9 @@ export const AuditLogList = () => {
 
     return (
       <>
-        <AdminCard className="admin-audit__card">
+        <AdminCard className={classNames("admin-audit__card", {"admin-audit__card--busy": busy})}>
           {/* only the table scrolls sideways on small screens, never the whole page; the links of the rows make it reachable by keyboard */}
-          <div className="admin-audit__table-wrapper">
+          <div className="admin-audit__table-wrapper" aria-busy={busy || undefined}>
             <table className="admin-audit__table" aria-labelledby={HEADING_ID}>
               <thead>
                 <tr>
@@ -216,7 +244,7 @@ export const AuditLogList = () => {
   return (
     <AdminSection section="AuditLog">
       {retentionDays !== undefined && <p className="admin-section__hint admin-audit__retention">{t("Admin.AuditLog.retention", {count: retentionDays})}</p>}
-      <AuditLogFilters values={values} errors={errors} rejected={state.status === "rejected"} onApply={applyFilters} onClear={clearFilters} />
+      <AuditLogFilters values={values} errors={errors} rejected={status === "rejected"} onApply={applyFilters} onClear={clearFilters} />
       {renderContent()}
     </AdminSection>
   );

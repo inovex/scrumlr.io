@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
+import classNames from "classnames";
 import {Link, useLocation, useParams} from "react-router";
 import {AdminAuditAPI} from "api/adminAudit";
 import {ApiError} from "api/apiError";
@@ -12,7 +13,7 @@ import {AuditEntryChanges} from "./AuditEntryChanges";
 import {AuditField} from "./AuditField";
 import {AuditReceipt} from "./AuditReceipt";
 import {AuditTime} from "./AuditTime";
-import {AUDIT_LOG_PATH, AuditLogLocationState, useAuditTexts} from "./auditLogModel";
+import {AUDIT_LOG_PATH, AuditLogListState, AuditLogLocationState, useAuditTexts} from "./auditLogModel";
 
 type LoadState = {status: "loading"} | {status: "loaded"; entry: AuditEntryDetail} | {status: "notFound"} | {status: "error"};
 
@@ -34,8 +35,10 @@ export const AuditLogEntry = () => {
   const [state, setState] = useState<LoadState>({status: "loading"});
   const loadRequest = useRef(0);
 
-  const listSearch = (location.state as AuditLogLocationState | null)?.listSearch;
+  // the way back shows the filters and the page the entry was opened from
+  const {listSearch = "", listCursors = []} = (location.state as AuditLogLocationState | null) ?? {};
   const backTo = listSearch ? `${AUDIT_LOG_PATH}?${listSearch}` : AUDIT_LOG_PATH;
+  const backState: AuditLogListState = {paging: {search: listSearch, cursors: listCursors}};
 
   const load = useCallback(() => {
     loadRequest.current += 1;
@@ -73,7 +76,7 @@ export const AuditLogEntry = () => {
             {target && (
               <AuditField label={t("Admin.AuditLog.Entry.target")}>
                 {target.type && <span className="admin-audit__target-type">{target.type}</span>}
-                <span>{target.name}</span>
+                <span className={classNames("admin-audit__target-name", {"admin-audit__target-name--deleted": target.deleted})}>{target.name}</span>
               </AuditField>
             )}
             {entry.ticketRef && <AuditField label={t("Admin.AuditLog.Entry.reference")}>{entry.ticketRef}</AuditField>}
@@ -103,7 +106,7 @@ export const AuditLogEntry = () => {
     <section className="admin-section admin-audit-entry" aria-labelledby={`${ID}-title`}>
       <AdminPageHeader title={t("Admin.AuditLog.Entry.title")} description={t("Admin.AuditLog.Entry.description")} titleId={`${ID}-title`} />
       <div className="admin-section__content">
-        <Link to={backTo} className="admin-audit-entry__back">
+        <Link to={backTo} state={backState} className="admin-audit-entry__back">
           <ArrowLeftIcon aria-hidden />
           {t("Admin.AuditLog.Entry.backToList")}
         </Link>

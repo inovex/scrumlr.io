@@ -82,7 +82,7 @@
 }
 
 .admin-audit__target-name {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 
   &--deleted {
     font-style: italic;
@@ -90,7 +90,7 @@
 }
 
 .admin-audit__reference {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-audit__details {
@@ -150,7 +150,8 @@
   display: flex;
   flex-direction: column;
   gap: styles.$spacing--base;
-  padding: styles.$spacing--base styles.$spacing--md;
+  padding: styles.$spacing--sm styles.$spacing--md styles.$spacing--base;
+  border-top: 1px solid var(--admin-border);
 }
 
 .admin-audit-filters__title {
@@ -158,6 +159,42 @@
   font-size: styles.$text--base;
   font-weight: 700;
   color: var(--admin-text);
+}
+
+.admin-audit-filters__toggle {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--xs;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 styles.$spacing--md;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--admin-accent-text);
+    outline-offset: -2px;
+  }
+}
+
+.admin-audit-filters__toggle-icon {
+  width: styles.$icon--small;
+  height: styles.$icon--small;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+
+  &--open {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 .admin-audit-filters__rejected,
@@ -212,7 +249,7 @@
 }
 
 .admin-audit-filters__hint {
-  margin: calc(-1 * styles.$spacing--xs) 0 0;
+  margin: 0;
   font-size: styles.$text--sm;
   color: var(--admin-text-muted);
 }
@@ -253,6 +290,11 @@
   gap: styles.$spacing--sm;
 }
 
+// while another page is loading, the shown entries stay but are dimmed
+.admin-audit__card--busy .admin-audit__table {
+  opacity: 0.6;
+}
+
 // entry
 
 .admin-audit-entry__back {
@@ -291,7 +333,7 @@
   min-width: 0;
   font-size: styles.$text--base;
   color: var(--admin-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .admin-audit-entry__note {
@@ -300,6 +342,11 @@
   border-top: 1px solid var(--admin-border);
   font-size: styles.$text--sm;
   color: var(--admin-text-muted);
+}
+
+.admin-audit-entry__values {
+  margin: 0;
+  padding-left: styles.$spacing--base;
 }
 
 // receipt

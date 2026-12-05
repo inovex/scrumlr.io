@@ -1122,13 +1122,11 @@
         "details": "Details"
       },
       "details": "Details",
-      "utc": "{{time}} UTC",
       "serverCli": "Server-CLI",
       "system": "System",
       "unknownActor": "Unbekannt",
       "deletedUser": "Gelöschte Person (…{{id}})",
       "deletedTarget": "gelöscht (…{{id}})",
-      "noReference": "Keine",
       "TargetType": {
         "USER": "Person",
         "BOARD": "Board",
@@ -1181,13 +1179,19 @@
         "to": "Bis",
         "targetId": "Ziel-ID",
         "actorId": "Personen-ID",
-        "idHint": "Die vollständige ID, z. B. aus einem Eintrag kopiert.",
         "apply": "Filter anwenden",
         "clear": "Filter zurücksetzen",
         "invalidId": "Gib eine vollständige ID ein (8-4-4-4-12 Zeichen).",
         "invalidDate": "Das ist kein gültiges Datum.",
         "fromAfterTo": "„Von“ muss am oder vor „Bis“ liegen.",
-        "invalid": "Diese Filter sind ungültig. Ändere oder setze sie zurück."
+        "invalid": "Diese Filter sind ungültig. Ändere oder setze sie zurück.",
+        "targetHint": "Eine ID, die Kennung eines Anmeldeanbieters oder der Schlüssel einer Einstellung.",
+        "actorHint": "Die vollständige Personen-ID.",
+        "localTime": "Tage in deiner Ortszeit.",
+        "tooLong": "Höchstens 64 Zeichen.",
+        "unknownAction": "Enthält eine Aktion, die diese Seite nicht kennt. Sie wird beim Anwenden der Filter weggelassen.",
+        "active_one": "{{count}} aktiv",
+        "active_other": "{{count}} aktiv"
       },
       "empty": "Noch keine Änderungen aufgezeichnet.",
       "noMatches": "Keine Einträge passen zu diesen Filtern.",
@@ -1233,7 +1237,7 @@
           "DEMOTE_TO_MODERATOR": "Die bisherige Eigentümerin/der bisherige Eigentümer moderiert jetzt.",
           "REMOVE": "Die bisherige Eigentümerin/der bisherige Eigentümer wurde aus dem Board entfernt."
         },
-        "causedByUser": "Teil der Löschung von Person"
+        "causedByUser": "Folge der Löschung der Person"
       },
       "Reason": {
         "DATA_SUBJECT_REQUEST": "Löschanfrage der Person",
@@ -1255,7 +1259,7 @@
         "deletedBy": "Gelöscht von",
         "reason": "Grund",
         "reference": "Referenz",
-        "scope": "Gelöscht",
+        "scope": "Umfang",
         "notes_one": "{{count}} Notiz",
         "notes_other": "{{count}} Notizen",
         "votes_one": "{{count}} Stimme",
@@ -1272,13 +1276,20 @@
         "participants_other": "{{count}} Teilnehmende",
         "boardsDeleted_one": "{{count}} Board gelöscht",
         "boardsDeleted_other": "{{count}} Boards gelöscht",
-        "boardsTransferred_one": "{{count}} Board an eine andere Eigentümerin/einen anderen Eigentümer übergeben",
-        "boardsTransferred_other": "{{count}} Boards an andere Eigentümer übergeben",
+        "boardsTransferred_one": "{{count}} Board an neue Eigentümer übergeben",
+        "boardsTransferred_other": "{{count}} Boards an neue Eigentümer übergeben",
         "boardsLeft_one": "Aus {{count}} Board entfernt",
         "boardsLeft_other": "Aus {{count}} Boards entfernt",
         "backupGeneral": "Backups können die Daten noch enthalten, bis sie ersetzt werden.",
         "backupWithDays_one": "Backups können die Daten noch bis zu {{count}} Tag enthalten.",
         "backupWithDays_other": "Backups können die Daten noch bis zu {{count}} Tage enthalten."
+      },
+      "Announce": {
+        "results_one": "{{count}} Eintrag, Seite {{page}}",
+        "results_other": "{{count}} Einträge, Seite {{page}}",
+        "noMatches": "Keine passenden Einträge gefunden.",
+        "empty": "Das Änderungsprotokoll hat noch keine Einträge.",
+        "loadError": "Laden des Änderungsprotokolls fehlgeschlagen."
       }
     }
   }

@@ -1122,13 +1122,11 @@
         "details": "Détails"
       },
       "details": "Détails",
-      "utc": "{{time}} UTC",
       "serverCli": "CLI du serveur",
       "system": "Système",
       "unknownActor": "Inconnu",
       "deletedUser": "Utilisateur supprimé (…{{id}})",
       "deletedTarget": "supprimé (…{{id}})",
-      "noReference": "Aucune",
       "TargetType": {
         "USER": "Utilisateur",
         "BOARD": "Tableau",
@@ -1181,13 +1179,19 @@
         "to": "Au",
         "targetId": "ID de la cible",
         "actorId": "ID de l'auteur",
-        "idHint": "L'ID complet, par ex. copié depuis une entrée.",
         "apply": "Appliquer les filtres",
         "clear": "Réinitialiser les filtres",
         "invalidId": "Saisissez un ID complet (8-4-4-4-12 caractères).",
         "invalidDate": "Cette date n'est pas valide.",
         "fromAfterTo": "« Du » doit être antérieur ou égal à « Au ».",
-        "invalid": "Ces filtres ne sont pas valides. Modifiez-les ou réinitialisez-les."
+        "invalid": "Ces filtres ne sont pas valides. Modifiez-les ou réinitialisez-les.",
+        "targetHint": "Un ID, l'identifiant d'un fournisseur de connexion ou la clé d'un paramètre.",
+        "actorHint": "L'ID complet de l'utilisateur.",
+        "localTime": "Jours dans votre heure locale.",
+        "tooLong": "64 caractères au maximum.",
+        "unknownAction": "Contient une action inconnue de cette page. Elle est ignorée lorsque vous appliquez les filtres.",
+        "active_one": "{{count}} actif",
+        "active_other": "{{count}} actifs"
       },
       "empty": "Aucune modification enregistrée pour l'instant.",
       "noMatches": "Aucune entrée ne correspond à ces filtres.",
@@ -1246,7 +1250,7 @@
         "description": "Transmettez ce texte à la personne qui a demandé la suppression ou joignez-le au ticket.",
         "copy": "Copier le texte",
         "copied": "Copié dans le presse-papiers.",
-        "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le vous-même.",
+        "copyFailed": "La copie a échoué. Sélectionnez le texte et copiez-le vous-même.",
         "entryId": "Entrée du journal d'audit",
         "userId": "ID de l'utilisateur",
         "boardId": "ID du tableau",
@@ -1255,7 +1259,7 @@
         "deletedBy": "Supprimé par",
         "reason": "Motif",
         "reference": "Référence",
-        "scope": "Supprimé",
+        "scope": "Étendue",
         "notes_one": "{{count}} note",
         "notes_other": "{{count}} notes",
         "votes_one": "{{count}} vote",
@@ -1272,13 +1276,20 @@
         "participants_other": "{{count}} participants",
         "boardsDeleted_one": "{{count}} tableau supprimé",
         "boardsDeleted_other": "{{count}} tableaux supprimés",
-        "boardsTransferred_one": "{{count}} tableau transmis à un autre propriétaire",
-        "boardsTransferred_other": "{{count}} tableaux transmis à d'autres propriétaires",
+        "boardsTransferred_one": "{{count}} tableau transmis à un nouveau propriétaire",
+        "boardsTransferred_other": "{{count}} tableaux transmis à de nouveaux propriétaires",
         "boardsLeft_one": "Retiré de {{count}} tableau",
         "boardsLeft_other": "Retiré de {{count}} tableaux",
         "backupGeneral": "Les sauvegardes peuvent encore contenir les données jusqu'à leur remplacement.",
         "backupWithDays_one": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jour au plus.",
         "backupWithDays_other": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jours au plus."
+      },
+      "Announce": {
+        "results_one": "{{count}} entrée, page {{page}}",
+        "results_other": "{{count}} entrées, page {{page}}",
+        "noMatches": "Aucune entrée correspondante trouvée.",
+        "empty": "Le journal d'audit ne contient encore aucune entrée.",
+        "loadError": "Le chargement du journal d'audit a échoué."
       }
     }
   }
