@@ -1122,6 +1122,7 @@
       "ticketRef": "Ticket reference (optional)",
       "ticketRefHint": "Ticket number only, no names.",
       "ticketRefTooLong": "Use at most 64 characters.",
+      "ticketRefInvalid": "Use a ticket number with at most 64 characters, without special characters.",
       "Count": {
         "boards_one": "{{count}} board",
         "boards_other": "{{count}} boards",
@@ -1208,6 +1209,7 @@
         "secureChannel": "The file contains personal data. Send it only to the person over a secure channel and delete your copy afterwards.",
         "audit": "The export is recorded in the audit log.",
         "download": "Download export",
+        "exporting": "Exporting…",
         "failed": "Couldn't export the data. Try again.",
         "downloaded": "Export downloaded."
       },
@@ -1217,7 +1219,7 @@
         "description": "Check what will be deleted and decide for every board the person owns alone.",
         "loadError": "Couldn't load the deletion preview.",
         "willBeDeleted": "Will be deleted permanently",
-        "signIn": "sign-in accounts",
+        "signIn": "The sign-in links of the account are removed as well.",
         "alsoRemoved": "Also removed: {{votes}} and {{reactions}} by others on the notes of {{name}}. Voting results on these boards change.",
         "otherBoards_one": "Other boards ({{count}}): {{name}} is removed, the board stays.",
         "otherBoards_other": "Other boards ({{count}}): {{name}} is removed, the boards stay.",
@@ -1226,6 +1228,7 @@
         "deleteBoard": "Delete board",
         "transfer": "Transfer to",
         "newOwner": "New owner",
+        "newOwnerOf": "New owner of {{board}}",
         "candidate": "{{name}} ({{role}})",
         "noOtherMember": "No other member, the board can only be deleted.",
         "newBoard": "New since you opened this preview",
@@ -1426,10 +1429,7 @@
         "boardsTransferred_one": "{{count}} board transferred to a new owner",
         "boardsTransferred_other": "{{count}} boards transferred to new owners",
         "boardsLeft_one": "Removed from {{count}} board",
-        "boardsLeft_other": "Removed from {{count}} boards",
-        "backupGeneral": "Backups may still contain the data until they are replaced.",
-        "backupWithDays_one": "Backups may still contain the data for up to {{count}} day.",
-        "backupWithDays_other": "Backups may still contain the data for up to {{count}} days."
+        "boardsLeft_other": "Removed from {{count}} boards"
       },
       "Announce": {
         "results_one": "{{count}} entry, page {{page}}",

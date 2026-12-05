@@ -1126,6 +1126,7 @@
       "ticketRef": "Référence du ticket (facultatif)",
       "ticketRefHint": "Numéro de ticket uniquement, pas de noms.",
       "ticketRefTooLong": "Utilisez 64 caractères au maximum.",
+      "ticketRefInvalid": "Utilisez un numéro de ticket de 64 caractères au maximum, sans caractères spéciaux.",
       "Count": {
         "boards_one": "{{count}} tableau",
         "boards_other": "{{count}} tableaux",
@@ -1212,6 +1213,7 @@
         "secureChannel": "Le fichier contient des données personnelles. Envoyez-le uniquement à la personne par un canal sécurisé et supprimez ensuite votre copie.",
         "audit": "L'export est enregistré dans le journal d'audit.",
         "download": "Télécharger l'export",
+        "exporting": "Export en cours…",
         "failed": "Impossible d'exporter les données. Réessayez.",
         "downloaded": "Export téléchargé."
       },
@@ -1221,7 +1223,7 @@
         "description": "Vérifiez ce qui sera supprimé et décidez pour chaque tableau dont la personne est la seule propriétaire.",
         "loadError": "Impossible de charger l'aperçu de la suppression.",
         "willBeDeleted": "Sera supprimé définitivement",
-        "signIn": "comptes de connexion",
+        "signIn": "Les liens de connexion du compte sont également supprimés.",
         "alsoRemoved": "Également supprimés : {{votes}} et {{reactions}} d'autres personnes sur les notes de {{name}}. Les résultats des votes de ces tableaux changent.",
         "otherBoards_one": "Autres tableaux ({{count}}) : {{name}} en est retiré, le tableau reste.",
         "otherBoards_other": "Autres tableaux ({{count}}) : {{name}} en est retiré, les tableaux restent.",
@@ -1230,6 +1232,7 @@
         "deleteBoard": "Supprimer le tableau",
         "transfer": "Transférer à",
         "newOwner": "Nouveau propriétaire",
+        "newOwnerOf": "Nouveau propriétaire de {{board}}",
         "candidate": "{{name}} ({{role}})",
         "noOtherMember": "Aucun autre membre, le tableau peut seulement être supprimé.",
         "newBoard": "Nouveau depuis l'ouverture de cet aperçu",
@@ -1430,10 +1433,7 @@
         "boardsTransferred_one": "{{count}} tableau transmis à un nouveau propriétaire",
         "boardsTransferred_other": "{{count}} tableaux transmis à de nouveaux propriétaires",
         "boardsLeft_one": "Retiré de {{count}} tableau",
-        "boardsLeft_other": "Retiré de {{count}} tableaux",
-        "backupGeneral": "Les sauvegardes peuvent encore contenir les données jusqu'à leur remplacement.",
-        "backupWithDays_one": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jour au plus.",
-        "backupWithDays_other": "Les sauvegardes peuvent encore contenir les données pendant {{count}} jours au plus."
+        "boardsLeft_other": "Retiré de {{count}} tableaux"
       },
       "Announce": {
         "results_one": "{{count}} entrée, page {{page}}",

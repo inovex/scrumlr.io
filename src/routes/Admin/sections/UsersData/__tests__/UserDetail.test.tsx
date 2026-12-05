@@ -32,6 +32,14 @@ vi.mock("api", () => ({
   },
 }));
 
+// whether the page of a board in the administration exists, switched per test
+const boardPageFlag = vi.hoisted(() => ({available: false}));
+vi.mock("../adminBoardPage", () => ({
+  get ADMIN_BOARD_PAGE_AVAILABLE() {
+    return boardPageFlag.available;
+  },
+}));
+
 vi.mock("api/adminUsers", () => ({
   AdminUsersAPI: {
     searchUsers: vi.fn(),
@@ -99,6 +107,7 @@ describe("Users & data person", () => {
   });
 
   afterEach(() => {
+    boardPageFlag.available = false;
     tearDownAdministration();
   });
 
@@ -200,11 +209,40 @@ describe("Users & data person", () => {
       expect(await boardItem("Sprint 41")).not.toHaveTextContent(TEXT.onlyOwner);
     });
 
-    it("links every board to its page in the administration, not into the board", async () => {
+    it("links every board to its page in the administration, not into the board, once that page exists", async () => {
+      boardPageFlag.available = true;
       renderUsersData(detailPath(MAX_ID));
 
       const retro = await boardItem("Team Retro Q3");
       expect(within(retro).getByRole("link", {name: TEXT.openBoard})).toHaveAttribute("href", `/admin/boards/${BOARD_ID}`);
+    });
+
+    it("offers no links to the pages of boards while that page doesn't exist", async () => {
+      renderUsersData(detailPath(MAX_ID));
+
+      await boardItem("Team Retro Q3");
+      expect(screen.queryByRole("link", {name: TEXT.openBoard})).not.toBeInTheDocument();
+    });
+
+    it("keeps the shown boards marked as busy while the next page loads and focuses the list afterwards", async () => {
+      const nextPage = deferred<ReturnType<typeof boardsPage>>();
+      mocked
+        .getUserBoards()
+        .mockResolvedValueOnce(boardsPage([userBoard()], "cursor-2"))
+        .mockReturnValueOnce(nextPage.promise);
+      renderUsersData(detailPath(MAX_ID));
+
+      await screen.findByText("Team Retro Q3");
+      await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
+
+      const list = await boardList();
+      expect(list).toHaveAttribute("aria-busy", "true");
+      expect(within(list).getByText("Team Retro Q3")).toBeInTheDocument();
+      nextPage.resolve(boardsPage([userBoard({id: SPRINT_BOARD_ID, name: "Sprint 41", role: "MODERATOR", soleOwner: false})]));
+
+      expect(await screen.findByText("Sprint 41")).toBeInTheDocument();
+      expect(await boardList()).not.toHaveAttribute("aria-busy");
+      await waitFor(() => expect(screen.getByRole("list", {name: TEXT.boards})).toHaveFocus());
     });
 
     it("shows a board without name as unnamed board", async () => {
@@ -355,6 +393,47 @@ describe("Users & data person", () => {
       expect(dialog).toHaveTextContent(/templates/i);
       expect(dialog).toHaveTextContent(/json/i);
       expect(within(dialog).getByText(TEXT.secureChannel)).toBeInTheDocument();
+    });
+
+    it("is the only dialog and moves the focus to its title", async () => {
+      renderUsersData(detailPath(MAX_ID));
+
+      const dialog = await openExportDialog();
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      await waitFor(() => expect(within(dialog).getByRole("heading", {name: TEXT.exportDialog})).toHaveFocus());
+    });
+
+    it("shows the name of the person in the title as it is, without escaping", async () => {
+      mocked.getUser().mockResolvedValue(userDetail({name: "O'Brien & Co/2"}));
+      renderUsersData(detailPath(MAX_ID));
+
+      await userEvent.click(await screen.findByRole("button", {name: TEXT.exportData}));
+
+      expect(await screen.findByRole("dialog", {name: "Export data of O'Brien & Co/2"})).toBeInTheDocument();
+    });
+
+    it("tells that the export is running", async () => {
+      const pending = deferred<{blob: Blob; fileName: string}>();
+      mocked.exportUser().mockReturnValue(pending.promise);
+      renderUsersData(detailPath(MAX_ID));
+
+      const dialog = await openExportDialog();
+      await userEvent.click(within(dialog).getByRole("button", {name: TEXT.download}));
+
+      expect(await within(dialog).findByRole("button", {name: /exporting/i})).toHaveAttribute("aria-busy", "true");
+      pending.resolve({blob: new Blob(["{}"]), fileName: "export.json"});
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: TEXT.exportDialog})).not.toBeInTheDocument());
+    });
+
+    it("explains a ticket reference the server rejects", async () => {
+      mocked.exportUser().mockRejectedValue(apiError(400, "INVALID_TICKET_REF"));
+      renderUsersData(detailPath(MAX_ID));
+
+      const dialog = await openExportDialog();
+      await userEvent.type(within(dialog).getByRole("textbox", {name: TEXT.ticketRef}), "DSR\\118");
+      await userEvent.click(within(dialog).getByRole("button", {name: TEXT.download}));
+
+      expect(await within(dialog).findByText(/ticket number with at most 64 characters, without special characters/i)).toBeInTheDocument();
     });
 
     it("offers an optional ticket reference with the hint to enter no names", async () => {

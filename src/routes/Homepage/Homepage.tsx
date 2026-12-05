@@ -57,15 +57,19 @@ export const Homepage = withTranslation()(() => {
     }
   }, [i18n]);
 
+  const authChecked = useAppSelector((state) => state.auth.initializationSucceeded !== null);
+
+  // the parameter stays until the signed in user was checked: that check fails for the deleted account and must not
+  // send the person here a second time
   useEffect(() => {
-    if (!accountDeleted) return;
+    if (!accountDeleted || !authChecked) return;
     queueMicrotask(() => {
       const searchParams = new URLSearchParams(window.location.search);
       searchParams.delete("accountDeleted");
       const newSearch = searchParams.toString();
       window.history.replaceState({}, document.title, window.location.pathname + (newSearch ? `?${newSearch}` : ""));
     });
-  }, [accountDeleted]);
+  }, [accountDeleted, authChecked]);
 
   return (
     <div className="homepage">

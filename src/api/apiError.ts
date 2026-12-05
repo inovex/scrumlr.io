@@ -32,7 +32,11 @@ export const ACCOUNT_DELETED_PATH = "/?accountDeleted=true";
 /**
  * Leaves the current page for the homepage with the hint that the account was deleted.
  * A full page change drops the state of the signed in person; the server already removed the session cookie.
- * Does nothing when the hint is shown already, so a page that loads the user doesn't redirect in a loop.
+ * Does nothing when the hint is shown already (the homepage keeps the parameter until the signed in user was checked),
+ * so loading the user there doesn't redirect in a loop and the page isn't loaded twice.
+ *
+ * Known limitations: only board and join request connections learn about the deletion right away; other pages notice it
+ * with their next request. Unsaved input on the page is lost with the page change.
  */
 export const leaveDeletedAccount = () => {
   const {pathname, search} = window.location;

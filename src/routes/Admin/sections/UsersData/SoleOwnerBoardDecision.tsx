@@ -2,7 +2,7 @@ import {useTranslation} from "react-i18next";
 import classNames from "classnames";
 import {SoleOwnerBoard} from "types/adminUsers";
 import {AdminStatusBadge} from "../../components/AdminStatusBadge";
-import {useUsersDataTexts} from "./usersDataModel";
+import {UNESCAPED, useUsersDataTexts} from "./usersDataModel";
 
 /** What happens to a board the person owns alone; no action is chosen until the administrator decides. */
 export type Decision = {action?: "DELETE_BOARD" | "TRANSFER"; newOwner?: string};
@@ -49,14 +49,14 @@ export const SoleOwnerBoardDecision = ({board, decision, onChange, isNew}: SoleO
               </label>
               <select
                 className="admin-users__select"
-                aria-label={t("Admin.UsersData.Delete.newOwner")}
+                aria-label={t("Admin.UsersData.Delete.newOwnerOf", {board: name, ...UNESCAPED})}
                 value={newOwner}
                 // choosing a person is a decision for the transfer
                 onChange={(event) => onChange({action: "TRANSFER", newOwner: event.target.value})}
               >
                 {board.candidates.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
-                    {t("Admin.UsersData.Delete.candidate", {name: candidate.name, role: roleLabel(candidate.role)})}
+                    {t("Admin.UsersData.Delete.candidate", {name: candidate.name, role: roleLabel(candidate.role), ...UNESCAPED})}
                   </option>
                 ))}
               </select>

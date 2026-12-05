@@ -18,6 +18,7 @@ import {
   detailPath,
   expectAvailable,
   expectUnavailable,
+  findShownText,
   hit,
   liveRegionText,
   mocked,
@@ -239,6 +240,12 @@ describe("Users & data deletion", () => {
       expect(within(group).getByRole("radio", {name: TEXT.transfer})).not.toBeChecked();
     });
 
+    it("names the board in the selection of the new owner", async () => {
+      await openPage();
+
+      expect(within(await boardGroup("Team Retro Q3")).getByRole("combobox", {name: /new owner of team retro q3/i})).toBeInTheDocument();
+    });
+
     it("offers only deleting for a board without other members", async () => {
       await openPage();
 
@@ -278,6 +285,18 @@ describe("Users & data deletion", () => {
 
       expect(ticketField()).not.toBeRequired();
       expect(ticketField()).toHaveAccessibleDescription(TEXT.ticketHint);
+    });
+
+    it("explains a ticket reference the server rejects and keeps the entries", async () => {
+      mocked.deleteUser().mockRejectedValue(apiError(400, "INVALID_TICKET_REF"));
+      await openPage();
+
+      await fillEverything();
+      await userEvent.type(ticketField(), "DSR\\118");
+      await userEvent.click(submitButton());
+
+      expect(await screen.findByText(/ticket number with at most 64 characters, without special characters/i)).toBeInTheDocument();
+      expect(confirmField()).toHaveValue("Max M.");
     });
 
     it("explains a ticket reference longer than 64 characters and doesn't delete", async () => {
@@ -363,6 +382,59 @@ describe("Users & data deletion", () => {
       await screen.findByRole("heading", {level: 1, name: TEXT.title});
 
       await expectConfirmationWithIdEnd();
+    });
+
+    it.each([
+      ["the account id of the sign-in provider", "sub:10987654321", "providerSubject" as const],
+      ["a board", "https://scrumlr.example.com/board/2e3f4a5b-8888-4c6d-9e0f-0000000077bb", "board" as const],
+    ])("asks for the end of the id after a person was found by %s, which says nothing about namesakes", async (_name, term, matchedBy) => {
+      mocked.searchUsers().mockResolvedValue(result([hit({matchedBy})]));
+      renderUsersData();
+
+      await userEvent.type(screen.getByRole("searchbox"), `${term}{Enter}`);
+      await userEvent.click(within(await screen.findByRole("list", {name: /matches/i})).getByRole("link", {name: /open max m\./i}));
+      await userEvent.click(await screen.findByRole("link", {name: /^delete user/i}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("asks for the end of the id after the user id opened the person right away", async () => {
+      mocked.searchUsers().mockResolvedValue(result([hit({matchedBy: "id"})]));
+      renderUsersData();
+
+      await userEvent.type(screen.getByRole("searchbox"), `${MAX_ID}{Enter}`);
+      await userEvent.click(await screen.findByRole("link", {name: /^delete user/i}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("asks for the end of the id when the search left out further people", async () => {
+      mocked.searchUsers().mockResolvedValue(result([hit()], {truncated: true}));
+      renderUsersData();
+
+      await userEvent.type(screen.getByRole("searchbox"), "Max M.{Enter}");
+      await userEvent.click(within(await screen.findByRole("list", {name: /matches/i})).getByRole("link", {name: /open max m\./i}));
+      await userEvent.click(await screen.findByRole("link", {name: /^delete user/i}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("shows names with special characters as they are and accepts them typed", async () => {
+      const special = "O'Brien & Co/2";
+      mocked.getUser().mockResolvedValue(userDetail({name: special}));
+      mocked.getDeletionPreview().mockResolvedValue(plan({soleOwnerBoards: [{id: BOARD_ID, name: "Team Retro Q3", participantCount: 12, candidates: [{...LENA, name: special}]}]}));
+      renderUsersData(deletePath(MAX_ID), {sharedName: false});
+
+      expect(await screen.findByRole("heading", {level: 1, name: `Delete ${special}`})).toBeInTheDocument();
+      expect(screen.getByText(`Type “${special}”.`)).toBeInTheDocument();
+      expect(within(await boardGroup("Team Retro Q3")).getByRole("option", {name: `${special} (Moderator)`})).toBeInTheDocument();
+      await decide("Team Retro Q3", TEXT.deleteBoard);
+      chooseReason(REASONS.request);
+      await userEvent.type(confirmField(), special);
+      expectAvailable(submitButton());
     });
 
     it("takes over from the search that nobody else has the name, via the page of the person", async () => {
@@ -482,6 +554,12 @@ describe("Users & data deletion", () => {
       await screen.findByText(TEXT.outdated);
     };
 
+    it("moves the focus to the warning", async () => {
+      await submitOutdated();
+
+      await waitFor(() => expect(screen.getByText(TEXT.outdated).closest("div")).toHaveFocus());
+    });
+
     it("warns that something changed and shows the current boards", async () => {
       await submitOutdated();
 
@@ -543,10 +621,22 @@ describe("Users & data deletion", () => {
       await fillEverything();
       await userEvent.click(submitButton());
 
-      const info = await screen.findByText(TEXT.alreadyDeleted);
+      const info = await findShownText(TEXT.alreadyDeleted);
       expect(info.closest('[role="alert"]')).toBeNull();
       expect(screen.getByRole("region", {name: TEXT.receipt})).toHaveTextContent("DSR-118");
       expect(screen.queryByText(TEXT.deleteFailed)).not.toBeInTheDocument();
+    });
+
+    it("announces the earlier deletion and moves the focus to the receipt", async () => {
+      mocked.deleteUser().mockRejectedValue(apiError(410, "USER_ALREADY_DELETED", {receipt: receipt()}));
+      await openPage();
+
+      await fillEverything();
+      await userEvent.click(submitButton());
+
+      const region = await screen.findByRole("region", {name: TEXT.receipt});
+      await waitFor(() => expect(within(region).getByRole("heading", {name: TEXT.receipt})).toHaveFocus());
+      await waitFor(() => expect(liveRegionText()).toMatch(TEXT.alreadyDeleted));
     });
 
     it("shows the receipt when the page of a deleted person is opened", async () => {
@@ -554,7 +644,7 @@ describe("Users & data deletion", () => {
       mocked.getDeletionPreview().mockRejectedValue(apiError(410, "USER_ALREADY_DELETED", {receipt: receipt()}));
       renderUsersData(deletePath(MAX_ID));
 
-      expect(await screen.findByText(TEXT.alreadyDeleted)).toBeInTheDocument();
+      expect(await findShownText(TEXT.alreadyDeleted)).toBeInTheDocument();
       expect(screen.getByRole("region", {name: TEXT.receipt})).toBeInTheDocument();
       expect(screen.queryByRole("button", {name: TEXT.submit})).not.toBeInTheDocument();
     });
@@ -568,6 +658,13 @@ describe("Users & data deletion", () => {
       await userEvent.click(submitButton());
       return screen.findByRole("region", {name: TEXT.receipt});
     };
+
+    it("moves the focus to the heading of the receipt and announces the deletion", async () => {
+      const region = await deleteMax();
+
+      await waitFor(() => expect(within(region).getByRole("heading", {name: TEXT.receipt})).toHaveFocus());
+      await waitFor(() => expect(liveRegionText()).toMatch(TEXT.receipt));
+    });
 
     it("replaces the form by the receipt", async () => {
       await deleteMax();

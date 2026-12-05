@@ -24,6 +24,9 @@ export const sharedNameOf = (state: unknown): boolean | undefined => {
   return typeof value === "boolean" ? value : undefined;
 };
 
+// names and typed values are shown by React, which escapes them; i18next must not escape them a second time
+export const UNESCAPED = {interpolation: {escapeValue: false}};
+
 export const TICKET_REF_MAX_LENGTH = 64;
 
 // the reference sent to the server: without surrounding spaces, an empty one is left out

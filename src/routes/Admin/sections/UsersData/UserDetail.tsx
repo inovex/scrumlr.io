@@ -5,7 +5,7 @@ import classNames from "classnames";
 import {AdminUsersAPI} from "api/adminUsers";
 import {AdminUserDetail, UserBoard} from "types/adminUsers";
 import {getColorClassName} from "constants/colors";
-import {ArrowLeftIcon, DuplicateIcon, FileJsonIcon, InfoIcon, LockClosedIcon, TrashIcon} from "components/Icon";
+import {ArrowLeftIcon, DuplicateIcon, FileJsonIcon, LockClosedIcon, TrashIcon} from "components/Icon";
 import {AdminPageHeader} from "../../components/AdminPageHeader";
 import {AdminCard} from "../../components/AdminCard";
 import {AdminStatusBadge} from "../../components/AdminStatusBadge";
@@ -14,8 +14,10 @@ import {useAdminAnnounce} from "../../components/AdminLiveRegion";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {ExportDialog} from "./ExportDialog";
 import {CountList} from "./CountList";
+import {ADMIN_BOARD_PAGE_AVAILABLE} from "./adminBoardPage";
 import {
   ADMINISTRATORS_PATH,
+  UNESCAPED,
   USERS_DATA_PATH,
   UsersDataLocationState,
   adminBoardPath,
@@ -28,7 +30,9 @@ import {
 
 type LoadState = {status: "loading"} | {status: "loaded"; user: AdminUserDetail} | {status: "notFound"} | {status: "error"};
 
-type BoardsState = {status: "loading"} | {status: "loaded"; boards: UserBoard[]; nextCursor: string | null} | {status: "error"};
+// the shown page stays visible while another page is loading
+type BoardsPage = {boards: UserBoard[]; nextCursor: string | null};
+type BoardsState = {status: "loading"; shown?: BoardsPage} | ({status: "loaded"} & BoardsPage) | {status: "error"};
 
 // an address with an id that is no user id is explained like an unknown account
 const NOT_FOUND_CODES = ["USER_NOT_FOUND", "INVALID_ID"];
@@ -53,9 +57,12 @@ export const UserDetail = () => {
   const [boards, setBoards] = useState<BoardsState>({status: "loading"});
   // cursors of the pages after the first up to the shown page
   const [pageCursors, setPageCursors] = useState<string[]>([]);
+  // the list is focused once another page is shown, so the focus isn't lost with the button that was used
+  const [focusList, setFocusList] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const loadRequest = useRef(0);
   const boardsRequest = useRef(0);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const deleteLinkState: UsersDataLocationState = {sharedName: sharedNameOf(location.state)};
 
@@ -84,7 +91,7 @@ export const UserDetail = () => {
   const loadBoards = useCallback(() => {
     boardsRequest.current += 1;
     const request = boardsRequest.current;
-    setBoards({status: "loading"});
+    setBoards((previous) => ({status: "loading", shown: previous.status === "loaded" ? {boards: previous.boards, nextCursor: previous.nextCursor} : undefined}));
     // the page may already be left when this runs
     Promise.resolve()
       .then(() => AdminUsersAPI.getUserBoards(id, {cursor, limit: BOARDS_PAGE_SIZE}))
@@ -104,6 +111,18 @@ export const UserDetail = () => {
     }
   }, [userLoaded, loadBoards]);
 
+  useEffect(() => {
+    if (focusList && boards.status === "loaded") {
+      listRef.current?.focus();
+      setFocusList(false);
+    }
+  }, [focusList, boards.status]);
+
+  const changePage = (cursors: string[]) => {
+    setPageCursors(cursors);
+    setFocusList(true);
+  };
+
   const copyId = (userId: string) => {
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (!clipboard) {
@@ -116,55 +135,18 @@ export const UserDetail = () => {
     );
   };
 
-  const renderActions = (user: AdminUserDetail) => {
-    const lockReasonId = `${ID}-lock-reason`;
-    const locked = user.current || user.instanceRole === "ADMIN";
-    return (
-      <>
-        <button
-          type="button"
-          className={classNames("button", "button--secondary", "button--with-icon", "button--icon-left", getColorClassName(ADMIN_ACCENT_COLOR))}
-          onClick={() => setExportOpen(true)}
-        >
-          <FileJsonIcon aria-hidden />
-          {t("Admin.UsersData.Detail.exportData")}
-        </button>
-        {locked ? (
-          <button
-            type="button"
-            className={classNames("button", "button--secondary", "button--with-icon", "button--icon-left", "admin-users__locked-action", getColorClassName("planning-pink"))}
-            aria-disabled="true"
-            aria-describedby={lockReasonId}
-          >
-            <LockClosedIcon aria-hidden />
-            {t("Admin.UsersData.Detail.deleteUser")}
-          </button>
-        ) : (
-          <Link
-            to={deleteUserPath(user.id)}
-            state={deleteLinkState}
-            className={classNames("button", "button--primary", "button--with-icon", "button--icon-left", "admin-users__button-link", getColorClassName("planning-pink"))}
-          >
-            <TrashIcon aria-hidden />
-            {t("Admin.UsersData.Detail.deleteUser")}
-          </Link>
-        )}
-      </>
-    );
-  };
-
-  const renderLockReason = (user: AdminUserDetail) => {
-    const lockReasonId = `${ID}-lock-reason`;
+  // the reason why the person can't be deleted here, shown as one hint below the actions
+  const renderLockReason = (user: AdminUserDetail, reasonId: string) => {
     if (user.current) {
       return (
-        <p id={lockReasonId} className="admin-users__lock-reason">
-          {t("Admin.UsersData.Detail.ownAccountReason")}
+        <p id={reasonId} className="admin-users__lock-reason">
+          {t("Admin.UsersData.Detail.yourAccount")} {t("Admin.UsersData.Detail.ownAccountReason")}
         </p>
       );
     }
     if (user.instanceRole === "ADMIN") {
       return (
-        <p id={lockReasonId} className="admin-users__lock-reason">
+        <p id={reasonId} className="admin-users__lock-reason">
           {t("Admin.UsersData.Detail.adminReason")}{" "}
           <Link to={ADMINISTRATORS_PATH} className="admin-users__inline-link">
             {t("Admin.UsersData.toAdministrators")}
@@ -173,6 +155,39 @@ export const UserDetail = () => {
       );
     }
     return null;
+  };
+
+  const renderActions = (user: AdminUserDetail) => {
+    const lockReasonId = `${ID}-lock-reason`;
+    const locked = user.current || user.instanceRole === "ADMIN";
+    // outlined: the final, filled button is on the deletion page
+    const deleteClassName = classNames("button", "button--secondary", "button--with-icon", "button--icon-left", getColorClassName("planning-pink"));
+    return (
+      <div className="admin-users__actions">
+        <div className="admin-users__action-buttons">
+          <button
+            type="button"
+            className={classNames("button", "button--secondary", "button--with-icon", "button--icon-left", getColorClassName(ADMIN_ACCENT_COLOR))}
+            onClick={() => setExportOpen(true)}
+          >
+            <FileJsonIcon aria-hidden />
+            {t("Admin.UsersData.Detail.exportData")}
+          </button>
+          {locked ? (
+            <button type="button" className={classNames(deleteClassName, "admin-users__locked-action")} aria-disabled="true" aria-describedby={lockReasonId}>
+              <LockClosedIcon aria-hidden />
+              {t("Admin.UsersData.Detail.deleteUser")}
+            </button>
+          ) : (
+            <Link to={deleteUserPath(user.id)} state={deleteLinkState} className={classNames(deleteClassName, "admin-users__button-link")}>
+              <TrashIcon aria-hidden />
+              {t("Admin.UsersData.Detail.deleteUser")}
+            </Link>
+          )}
+        </div>
+        {renderLockReason(user, lockReasonId)}
+      </div>
+    );
   };
 
   const renderBoard = (board: UserBoard) => {
@@ -186,34 +201,38 @@ export const UserDetail = () => {
           </span>
         </div>{" "}
         {board.soleOwner && <AdminStatusBadge variant="warning">{t("Admin.UsersData.Detail.onlyOwner")}</AdminStatusBadge>}{" "}
-        <Link to={adminBoardPath(board.id)} className="admin-users__link" aria-label={t("Admin.UsersData.Detail.openBoardLabel", {name})}>
-          {t("Admin.UsersData.Search.openBoard")}
-        </Link>
+        {ADMIN_BOARD_PAGE_AVAILABLE && (
+          <Link to={adminBoardPath(board.id)} className="admin-users__link" aria-label={t("Admin.UsersData.Detail.openBoardLabel", {name, ...UNESCAPED})}>
+            {t("Admin.UsersData.Search.openBoard")}
+          </Link>
+        )}
       </li>
     );
   };
 
   const renderBoards = () => {
-    if (boards.status === "loading") return <AdminLoading />;
     if (boards.status === "error") return <AdminLoadError message={t("Admin.UsersData.Detail.boardsLoadError")} onRetry={loadBoards} />;
+    const page = boards.status === "loaded" ? boards : boards.shown;
+    if (!page) return <AdminLoading />;
+    const loading = boards.status === "loading";
     return (
       <>
-        {boards.boards.length === 0 ? (
+        {page.boards.length === 0 ? (
           <p className="admin-users__empty admin-users__card-text">{t("Admin.UsersData.Detail.noBoards")}</p>
         ) : (
-          <ul className="admin-users__list" aria-label={t("Admin.UsersData.Detail.boards")}>
-            {boards.boards.map(renderBoard)}
+          <ul ref={listRef} tabIndex={-1} className="admin-users__list" aria-label={t("Admin.UsersData.Detail.boards")} aria-busy={loading || undefined}>
+            {page.boards.map(renderBoard)}
           </ul>
         )}
-        {(pageCursors.length > 0 || boards.nextCursor) && (
+        {(pageCursors.length > 0 || page.nextCursor) && (
           <div className="admin-users__pagination">
             {pageCursors.length > 0 && (
-              <button type="button" className="admin-users__text-button" onClick={() => setPageCursors((current) => current.slice(0, -1))}>
+              <button type="button" className="admin-users__text-button" disabled={loading} onClick={() => changePage(pageCursors.slice(0, -1))}>
                 {t("Admin.UsersData.Detail.previousPage")}
               </button>
             )}
-            {boards.nextCursor && (
-              <button type="button" className="admin-users__text-button" onClick={() => setPageCursors((current) => [...current, boards.nextCursor!])}>
+            {page.nextCursor && (
+              <button type="button" className="admin-users__text-button" disabled={loading} onClick={() => changePage([...pageCursors, page.nextCursor!])}>
                 {t("Admin.UsersData.Detail.nextPage")}
               </button>
             )}
@@ -225,25 +244,20 @@ export const UserDetail = () => {
 
   const renderUser = (user: AdminUserDetail) => (
     <>
-      {user.current && (
-        <p className="admin-section__info">
-          <InfoIcon aria-hidden />
-          <span>{t("Admin.UsersData.Detail.yourAccount")}</span>
-        </p>
-      )}
-      {renderLockReason(user)}
       <div className="admin-users__facts">
         <p className="admin-users__meta">
           <span>{accountLabel(user.accountType)}</span>{" "}
           {user.identities.map((identity) => (
             <span key={`${identity.providerType}-${identity.providerName}-${identity.subjectHint}`}>
-              {t("Admin.UsersData.Detail.identity", {hint: [identity.providerName ?? accountLabel(identity.providerType), identity.subjectHint].join(" ")})}
+              {t("Admin.UsersData.Detail.identity", {hint: [identity.providerName ?? accountLabel(identity.providerType), identity.subjectHint].join(" "), ...UNESCAPED})}
             </span>
           ))}{" "}
-          <span>{t("Admin.UsersData.Detail.created", {date: formatDate(user.createdAt)})}</span>
+          <span>{t("Admin.UsersData.Detail.created", {date: formatDate(user.createdAt), ...UNESCAPED})}</span>
         </p>
         <p className="admin-users__id">
-          <span title={user.id}>{t("Admin.UsersData.Detail.userId", {id: shortUserId(user.id)})}</span>
+          <span className="admin-users__id-value" title={user.id}>
+            {t("Admin.UsersData.Detail.userId", {id: shortUserId(user.id), ...UNESCAPED})}
+          </span>
           <button type="button" className="admin-users__text-button" onClick={() => copyId(user.id)}>
             <DuplicateIcon aria-hidden />
             {t("Admin.UsersData.copyUserId")}

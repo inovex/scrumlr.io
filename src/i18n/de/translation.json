@@ -1126,6 +1126,7 @@
       "ticketRef": "Ticket-Referenz (optional)",
       "ticketRefHint": "Nur die Ticketnummer, keine Namen.",
       "ticketRefTooLong": "Verwende höchstens 64 Zeichen.",
+      "ticketRefInvalid": "Verwende eine Ticketnummer mit höchstens 64 Zeichen, ohne Sonderzeichen.",
       "Count": {
         "boards_one": "{{count}} Board",
         "boards_other": "{{count}} Boards",
@@ -1142,8 +1143,8 @@
       },
       "Role": {
         "OWNER": "Owner",
-        "MODERATOR": "Moderation",
-        "PARTICIPANT": "Teilnahme"
+        "MODERATOR": "Moderator/in",
+        "PARTICIPANT": "Teilnehmer/in"
       },
       "Reason": {
         "placeholder": "Grund auswählen",
@@ -1212,6 +1213,7 @@
         "secureChannel": "Die Datei enthält personenbezogene Daten. Schicke sie nur über einen sicheren Weg an die Person und lösche danach deine Kopie.",
         "audit": "Der Export wird im Audit-Log festgehalten.",
         "download": "Export herunterladen",
+        "exporting": "Wird exportiert …",
         "failed": "Die Daten konnten nicht exportiert werden. Versuche es erneut.",
         "downloaded": "Export heruntergeladen."
       },
@@ -1221,7 +1223,7 @@
         "description": "Prüfe, was gelöscht wird, und entscheide für jedes Board, das der Person allein gehört.",
         "loadError": "Die Löschvorschau konnte nicht geladen werden.",
         "willBeDeleted": "Wird endgültig gelöscht",
-        "signIn": "Anmeldekonten",
+        "signIn": "Die Verknüpfungen des Kontos mit Anmeldeanbietern werden ebenfalls entfernt.",
         "alsoRemoved": "Ebenfalls entfernt: {{votes}} und {{reactions}} anderer auf den Notizen von {{name}}. Abstimmungsergebnisse auf diesen Boards ändern sich.",
         "otherBoards_one": "Weitere Boards ({{count}}): {{name}} wird entfernt, das Board bleibt.",
         "otherBoards_other": "Weitere Boards ({{count}}): {{name}} wird entfernt, die Boards bleiben.",
@@ -1230,6 +1232,7 @@
         "deleteBoard": "Board löschen",
         "transfer": "Übertragen an",
         "newOwner": "Neue Ownerin/neuer Owner",
+        "newOwnerOf": "Neue Ownerin/neuer Owner von {{board}}",
         "candidate": "{{name}} ({{role}})",
         "noOtherMember": "Keine weiteren Mitglieder, das Board kann nur gelöscht werden.",
         "newBoard": "Neu, seit du diese Vorschau geöffnet hast",
@@ -1243,7 +1246,7 @@
         "submit": "Person löschen",
         "submitHint": "Entscheide für jedes Board, wähle einen Grund und gib den Namen ein, um die Person zu löschen.",
         "selfDeletion": "Du kannst dein eigenes Konto hier nicht löschen. Nutze Profil → Konto löschen.",
-        "isAdmin": "Diese Person ist Administrator. Entziehe zuerst die Administratorrechte.",
+        "isAdmin": "Diese Person ist Administrator/in. Entziehe zuerst die Administratorrechte.",
         "decisionMissing": "Wähle für jedes Board, das der Person allein gehört, was damit passiert.",
         "invalidNewOwner": "Eine gewählte Person kann nicht mehr Owner werden. Wähle jemand anderen oder lösche das Board.",
         "invalidReason": "Wähle einen der Gründe.",
@@ -1427,13 +1430,10 @@
         "participants_other": "{{count}} Teilnehmende",
         "boardsDeleted_one": "{{count}} Board gelöscht",
         "boardsDeleted_other": "{{count}} Boards gelöscht",
-        "boardsTransferred_one": "{{count}} Board an neue Eigentümer übergeben",
-        "boardsTransferred_other": "{{count}} Boards an neue Eigentümer übergeben",
+        "boardsTransferred_one": "{{count}} Board an einen neuen Owner übertragen",
+        "boardsTransferred_other": "{{count}} Boards an neue Owner übertragen",
         "boardsLeft_one": "Aus {{count}} Board entfernt",
-        "boardsLeft_other": "Aus {{count}} Boards entfernt",
-        "backupGeneral": "Backups können die Daten noch enthalten, bis sie ersetzt werden.",
-        "backupWithDays_one": "Backups können die Daten noch bis zu {{count}} Tag enthalten.",
-        "backupWithDays_other": "Backups können die Daten noch bis zu {{count}} Tage enthalten."
+        "boardsLeft_other": "Aus {{count}} Boards entfernt"
       },
       "Announce": {
         "results_one": "{{count}} Eintrag, Seite {{page}}",

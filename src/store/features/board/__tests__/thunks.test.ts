@@ -176,6 +176,14 @@ describe("board connection", () => {
       expect(replace).toHaveBeenCalledWith("/?accountDeleted=true");
     });
 
+    it("closes the connection, which cancels the reconnect it schedules for unexpected close codes", async () => {
+      const socket = await openBoardConnection();
+
+      closeByServer(socket, 4401, "account deleted");
+
+      expect(socket.close).toHaveBeenCalled();
+    });
+
     it("doesn't open the connection again", async () => {
       const socket = await openBoardConnection();
 

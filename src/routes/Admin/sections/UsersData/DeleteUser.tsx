@@ -18,6 +18,7 @@ import {TicketRefField} from "./TicketRefField";
 import {CountList} from "./CountList";
 import {
   ADMINISTRATORS_PATH,
+  UNESCAPED,
   USERS_DATA_PATH,
   UsersDataLocationState,
   errorCodeOf,
@@ -85,7 +86,8 @@ export const DeleteUser = () => {
   const [plan, setPlan] = useState<DeletionPlan>();
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [newBoards, setNewBoards] = useState<string[]>([]);
-  const [outdated, setOutdated] = useState(false);
+  // counts the changed plans, so the warning is focused again when the plan changes once more
+  const [outdated, setOutdated] = useState(0);
   const [reason, setReason] = useState<"" | UserDeletionReasonCode>("");
   const [ticketRef, setTicketRef] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -94,6 +96,13 @@ export const DeleteUser = () => {
   // guards against a second deletion before the state is updated, e.g. on a double click
   const deletingRef = useRef(false);
   const loadRequest = useRef(0);
+  const warningRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (outdated > 0) {
+      warningRef.current?.focus();
+    }
+  }, [outdated]);
 
   const load = useCallback(() => {
     loadRequest.current += 1;
@@ -110,7 +119,7 @@ export const DeleteUser = () => {
           setPlan(planResult.value);
           setDecisions(mergeDecisions({}, planResult.value));
           setNewBoards([]);
-          setOutdated(false);
+          setOutdated(0);
           setState({status: "form"});
           return;
         }
@@ -149,11 +158,18 @@ export const DeleteUser = () => {
 
   const finish = (receipt: DeletionReceipt, alreadyDeleted: boolean) => {
     setState({status: "done", receipt, alreadyDeleted});
-    // an earlier deletion is told by a status of its own
-    if (!alreadyDeleted) {
-      announce(t("Admin.UsersData.Delete.deleted"));
-    }
   };
+
+  const alreadyDeletedText = useCallback(
+    (receipt: DeletionReceipt) => t("Admin.UsersData.Delete.alreadyDeleted", {date: formatLocal(receipt.deletedAt, i18n.language), actor: receipt.actorLabel, ...UNESCAPED}),
+    [t, i18n.language]
+  );
+
+  // the result is announced, and the heading of the receipt is focused by the receipt
+  useEffect(() => {
+    if (state.status !== "done") return;
+    announce(state.alreadyDeleted ? alreadyDeletedText(state.receipt) : t("Admin.UsersData.Delete.deleted"));
+  }, [state, announce, alreadyDeletedText, t]);
 
   // errors are shown as alerts next to the form or the field
   const fail = (message: string, field?: keyof FormErrors) => setErrors({[field ?? "form"]: message});
@@ -187,7 +203,7 @@ export const DeleteUser = () => {
           setDecisions((previous) => mergeDecisions(previous, currentPlan));
           setNewBoards(currentPlan.soleOwnerBoards.filter((board) => !shownBoards.includes(board.id)).map((board) => board.id));
           setPlan(currentPlan);
-          setOutdated(true);
+          setOutdated((count) => count + 1);
           return;
         }
         switch (code) {
@@ -204,7 +220,7 @@ export const DeleteUser = () => {
             fail(t("Admin.UsersData.Delete.invalidNewOwner"));
             break;
           case "INVALID_TICKET_REF":
-            fail(t("Admin.UsersData.ticketRefTooLong"), "ticketRef");
+            fail(t("Admin.UsersData.ticketRefInvalid"), "ticketRef");
             break;
           case "INVALID_REASON":
             fail(t("Admin.UsersData.Delete.invalidReason"));
@@ -235,19 +251,20 @@ export const DeleteUser = () => {
               t("Admin.UsersData.Count.votes", {count: counts.votes}),
               t("Admin.UsersData.Count.reactions", {count: counts.reactions}),
               t("Admin.UsersData.Count.templates", {count: counts.templates}),
-              t("Admin.UsersData.Delete.signIn"),
             ]}
           />
+          <p className="admin-users__text">{t("Admin.UsersData.Delete.signIn")}</p>
           {(counts.foreignVotesOnNotes > 0 || counts.foreignReactionsOnNotes > 0) && (
             <p className="admin-users__text">
               {t("Admin.UsersData.Delete.alsoRemoved", {
                 votes: t("Admin.UsersData.Count.votes", {count: counts.foreignVotesOnNotes}),
                 reactions: t("Admin.UsersData.Count.reactions", {count: counts.foreignReactionsOnNotes}),
                 name,
+                ...UNESCAPED,
               })}
             </p>
           )}
-          {otherBoards > 0 && <p className="admin-users__text">{t("Admin.UsersData.Delete.otherBoards", {count: otherBoards, name})}</p>}
+          {otherBoards > 0 && <p className="admin-users__text">{t("Admin.UsersData.Delete.otherBoards", {count: otherBoards, name, ...UNESCAPED})}</p>}
         </div>
       </AdminCard>
     );
@@ -256,14 +273,14 @@ export const DeleteUser = () => {
   const renderForm = (currentPlan: DeletionPlan) => (
     <form className="admin-users__delete-form" onSubmit={onSubmit} noValidate>
       {renderScope(currentPlan)}
-      {outdated && (
-        <div className="admin-users__warning" role="status">
+      {outdated > 0 && (
+        <div className="admin-users__warning" ref={warningRef} tabIndex={-1}>
           <WarningIcon className="admin-users__warning-icon" aria-hidden />
           <p>{t("Admin.UsersData.Delete.outdated")}</p>
         </div>
       )}
       {currentPlan.soleOwnerBoards.length > 0 && (
-        <AdminCard title={t("Admin.UsersData.Delete.soleOwnerTitle", {name})} description={t("Admin.UsersData.Delete.soleOwnerDescription")} titleId={`${ID}-boards`}>
+        <AdminCard title={t("Admin.UsersData.Delete.soleOwnerTitle", {name, ...UNESCAPED})} description={t("Admin.UsersData.Delete.soleOwnerDescription")} titleId={`${ID}-boards`}>
           <ul className="admin-users__list">
             {currentPlan.soleOwnerBoards.map((board) => (
               <SoleOwnerBoardDecision
@@ -317,8 +334,8 @@ export const DeleteUser = () => {
             />
             <p id={`${ID}-confirm-hint`} className="admin-users__hint">
               {sharedName === false
-                ? t("Admin.UsersData.Delete.confirmName", {expected: expectedConfirmation})
-                : t("Admin.UsersData.Delete.confirmWithId", {expected: expectedConfirmation})}
+                ? t("Admin.UsersData.Delete.confirmName", {expected: expectedConfirmation, ...UNESCAPED})
+                : t("Admin.UsersData.Delete.confirmWithId", {expected: expectedConfirmation, ...UNESCAPED})}
             </p>
           </div>
         </div>
@@ -375,12 +392,12 @@ export const DeleteUser = () => {
   const renderDone = (receipt: DeletionReceipt, alreadyDeleted: boolean) => (
     <>
       {alreadyDeleted && (
-        <p className="admin-section__info admin-users__already-deleted" role="status">
+        <p className="admin-section__info admin-users__already-deleted">
           <InfoIcon aria-hidden />
-          <span>{t("Admin.UsersData.Delete.alreadyDeleted", {date: formatLocal(receipt.deletedAt, i18n.language), actor: receipt.actorLabel})}</span>
+          <span>{alreadyDeletedText(receipt)}</span>
         </p>
       )}
-      <AuditReceipt receipt={receipt} title={t("Admin.UsersData.Delete.receiptTitle")} shortUserIds announceCopy />
+      <AuditReceipt receipt={receipt} title={t("Admin.UsersData.Delete.receiptTitle")} shortUserIds announceCopy focusTitleOnMount />
       <Link to={USERS_DATA_PATH} className="admin-users__back">
         <ArrowLeftIcon aria-hidden />
         {t("Admin.UsersData.Delete.toSearch")}
@@ -406,7 +423,7 @@ export const DeleteUser = () => {
   return (
     <section className="admin-section admin-users" aria-labelledby={`${ID}-title`}>
       <AdminPageHeader
-        title={name ? t("Admin.UsersData.Delete.title", {name}) : t("Admin.UsersData.Delete.titleUnknown")}
+        title={name ? t("Admin.UsersData.Delete.title", {name, ...UNESCAPED}) : t("Admin.UsersData.Delete.titleUnknown")}
         description={state.status === "form" ? t("Admin.UsersData.Delete.description") : undefined}
         titleId={`${ID}-title`}
       />

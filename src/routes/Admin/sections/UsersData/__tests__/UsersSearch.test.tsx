@@ -16,6 +16,7 @@ import {
   currentPath,
   deferred,
   detailPath,
+  findShownText,
   hit,
   liveRegionText,
   mocked,
@@ -33,6 +34,14 @@ vi.mock("api", () => ({
     getProviders: vi.fn(),
     getInstanceTemplates: vi.fn(),
     getInstanceAdmins: vi.fn(),
+  },
+}));
+
+// whether the page of a board in the administration exists, switched per test
+const boardPageFlag = vi.hoisted(() => ({available: false}));
+vi.mock("../adminBoardPage", () => ({
+  get ADMIN_BOARD_PAGE_AVAILABLE() {
+    return boardPageFlag.available;
   },
 }));
 
@@ -96,6 +105,7 @@ describe("Users & data search", () => {
   });
 
   afterEach(() => {
+    boardPageFlag.available = false;
     tearDownAdministration();
   });
 
@@ -230,15 +240,35 @@ describe("Users & data search", () => {
       expect(currentPath()).toBe(SEARCH_PATH);
     });
 
-    it("tells that a searched id belongs to a board and links to the page of the board", async () => {
+    it("tells and announces that a searched id belongs to a board", async () => {
       mocked.searchUsers().mockResolvedValue(result([], {boardMatch: {id: BOARD_ID, name: "Team Retro Q3"}}));
       renderUsersData();
 
       await search(`https://scrumlr.example.com/board/${BOARD_ID}`);
 
-      expect(await screen.findByText(TEXT.boardId)).toBeInTheDocument();
-      expect(screen.getByRole("link", {name: TEXT.openBoard})).toHaveAttribute("href", `/admin/boards/${BOARD_ID}`);
+      expect(await findShownText(TEXT.boardId)).toBeInTheDocument();
+      await waitFor(() => expect(liveRegionText()).toMatch(TEXT.boardId));
       expect(screen.queryByText(TEXT.noMatches)).not.toBeInTheDocument();
+    });
+
+    it("links to the page of the board once that page exists", async () => {
+      boardPageFlag.available = true;
+      mocked.searchUsers().mockResolvedValue(result([], {boardMatch: {id: BOARD_ID, name: "Team Retro Q3"}}));
+      renderUsersData();
+
+      await search(BOARD_ID);
+
+      expect(await screen.findByRole("link", {name: TEXT.openBoard})).toHaveAttribute("href", `/admin/boards/${BOARD_ID}`);
+    });
+
+    it("offers no link to the page of a board while that page doesn't exist", async () => {
+      mocked.searchUsers().mockResolvedValue(result([], {boardMatch: {id: BOARD_ID, name: "Team Retro Q3"}}));
+      renderUsersData();
+
+      await search(BOARD_ID);
+
+      await findShownText(TEXT.boardId);
+      expect(screen.queryByRole("link", {name: TEXT.openBoard})).not.toBeInTheDocument();
     });
 
     it("sends a board link as typed, the server finds the board in it", async () => {
@@ -257,7 +287,17 @@ describe("Users & data search", () => {
 
       await search("Zacharias");
 
-      expect(await screen.findByText(TEXT.noMatches)).toBeInTheDocument();
+      expect(await findShownText(TEXT.noMatches)).toBeInTheDocument();
+      await waitFor(() => expect(liveRegionText()).toMatch(TEXT.noMatches));
+    });
+
+    it("shows the searched term as typed, without escaping", async () => {
+      mocked.searchUsers().mockResolvedValue(result([]));
+      renderUsersData();
+
+      await search("O'Brien & Co/2");
+
+      expect(await findShownText("No person matches “O'Brien & Co/2”.")).toBeInTheDocument();
     });
 
     it("shows an error when the search fails and searches again on retry", async () => {
@@ -357,7 +397,8 @@ describe("Users & data search", () => {
 
       await search("Max M.");
 
-      expect(await screen.findByText(TEXT.ambiguous)).toBeInTheDocument();
+      expect(await findShownText(TEXT.ambiguous)).toBeInTheDocument();
+      await waitFor(() => expect(liveRegionText()).toMatch(TEXT.ambiguous));
       const items = await resultItems();
       expect(items).toHaveLength(2);
       expect(items[0]).toHaveTextContent("company-sso");
@@ -381,7 +422,7 @@ describe("Users & data search", () => {
 
       await search("Max");
 
-      expect(await screen.findByText(TEXT.truncated)).toBeInTheDocument();
+      expect(await findShownText(TEXT.truncated)).toBeInTheDocument();
     });
 
     it("doesn't ask to refine the search when every person is shown", async () => {
@@ -391,6 +432,21 @@ describe("Users & data search", () => {
 
       await resultItems();
       expect(screen.queryByText(TEXT.truncated)).not.toBeInTheDocument();
+    });
+
+    it("shows the result again when coming back from a person, without searching again", async () => {
+      mocked.searchUsers().mockResolvedValue(result([hit(), hit({id: MAX_TWIN_ID, name: "Maximilian"})]));
+      renderUsersData();
+
+      await search("Max");
+      const [item] = await resultItems();
+      await userEvent.click(within(item).getByRole("link", {name: TEXT.open("Max M.")}));
+      await waitFor(() => expect(currentPath()).toBe(detailPath(MAX_ID)));
+      await userEvent.click(screen.getByRole("button", {name: "browser back"}));
+
+      expect(await resultItems()).toHaveLength(2);
+      expect(searchField()).toHaveValue("Max");
+      expect(mocked.searchUsers()).toHaveBeenCalledOnce();
     });
 
     it("announces the number of matches", async () => {

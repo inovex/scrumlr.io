@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {useTranslation} from "react-i18next";
 import classNames from "classnames";
 import {AuditBoardDeletionReceipt, AuditUserDeletionReceipt} from "types/adminAudit";
@@ -7,7 +7,7 @@ import {AdminCard} from "../../components/AdminCard";
 import {useAdminAnnounce} from "../../components/AdminLiveRegion";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {useAccountTypeLabel} from "../Administrators/adminUsers";
-import {shortUserId} from "../UsersData/usersDataModel";
+import {shortUserId, useUsersDataTexts} from "../UsersData/usersDataModel";
 import {AuditField} from "./AuditField";
 import {formatLocal, formatUtc, useAuditTexts} from "./auditLogModel";
 import "./AuditLog.scss";
@@ -20,6 +20,8 @@ type AuditReceiptProps = {
   shortUserIds?: boolean;
   // announces the result of copying in the live region of the page instead of next to the button
   announceCopy?: boolean;
+  // focuses the title when shown, e.g. when the receipt replaces the form of a deletion
+  focusTitleOnMount?: boolean;
 };
 
 // result of the last copy; counted, so a repeated result is announced again
@@ -35,9 +37,16 @@ const isUserReceipt = (receipt: AuditReceiptProps["receipt"]): receipt is AuditU
  * Receipt of a deleted user or board, as it was handed out when deleting: what was deleted, why and by whom.
  * It can be copied as text, e.g. for the person who asked for the deletion or the ticket.
  */
-export const AuditReceipt = ({receipt, title, shortUserIds = false, announceCopy = false}: AuditReceiptProps) => {
+export const AuditReceipt = ({receipt, title, shortUserIds = false, announceCopy = false, focusTitleOnMount = false}: AuditReceiptProps) => {
   const {t, i18n} = useTranslation();
   const announce = useAdminAnnounce();
+  const {backupNoticeText} = useUsersDataTexts();
+
+  useEffect(() => {
+    if (focusTitleOnMount) {
+      document.getElementById(`${ID}-title`)?.focus();
+    }
+  }, [focusTitleOnMount]);
   const {reasonLabel} = useAuditTexts();
   const accountTypeLabel = useAccountTypeLabel();
   const [copyResult, setCopyResult] = useState<CopyResult>({state: "idle", count: 0});
@@ -79,10 +88,8 @@ export const AuditReceipt = ({receipt, title, shortUserIds = false, announceCopy
         {id: "participants", text: t("Admin.AuditLog.Receipt.participants", {count: receipt.counts.participants})},
       ];
 
-  const backupNotice =
-    receipt.backupNotice.key.endsWith(".withDays") && typeof receipt.backupNotice.days === "number"
-      ? t("Admin.AuditLog.Receipt.backupWithDays", {count: receipt.backupNotice.days})
-      : t("Admin.AuditLog.Receipt.backupGeneral");
+  // the same text as in the preview of the deletion, named by the server
+  const backupNotice = backupNoticeText(receipt.backupNotice);
 
   const heading = title ?? t("Admin.AuditLog.Receipt.title");
 
@@ -110,7 +117,7 @@ export const AuditReceipt = ({receipt, title, shortUserIds = false, announceCopy
   };
 
   return (
-    <AdminCard className="admin-audit-receipt" title={heading} titleId={`${ID}-title`} description={t("Admin.AuditLog.Receipt.description")}>
+    <AdminCard className="admin-audit-receipt" title={heading} titleId={`${ID}-title`} focusableTitle={focusTitleOnMount} description={t("Admin.AuditLog.Receipt.description")}>
       <dl className="admin-audit-entry__fields">
         {fields.map(({id, label, value}) => (
           <AuditField key={id} label={label}>

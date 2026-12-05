@@ -182,6 +182,9 @@ export const tearDownAdministration = () => {
   vi.resetAllMocks();
 };
 
+/** Finds text shown on the page, not the same text announced in the live region. */
+export const findShownText = (text: RegExp | string) => screen.findByText(text, {ignore: "script, style, [aria-live] *"});
+
 // the one live region of the page
 export const liveRegionText = () =>
   Array.from(document.querySelectorAll('[aria-live="polite"]'))

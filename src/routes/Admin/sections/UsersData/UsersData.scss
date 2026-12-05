@@ -256,7 +256,7 @@
 
 .admin-users__locked-action {
   cursor: not-allowed;
-  opacity: 0.7;
+  opacity: 0.6;
 
   svg {
     width: styles.$icon--medium;
@@ -277,13 +277,47 @@
   align-items: center;
   gap: styles.$spacing--xs;
   margin: 0;
-  font-family: monospace;
   font-size: styles.$text--sm;
   color: var(--admin-text);
+}
 
-  .admin-users__text-button {
-    font-family: inherit;
+.admin-users__id-value {
+  font-family: monospace;
+}
+
+// actions in the page header with the reason of a lock right below them
+.admin-users__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: styles.$spacing--xxs;
+  max-width: 360px;
+
+  .admin-users__lock-reason {
+    text-align: right;
   }
+}
+
+.admin-users__action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: styles.$spacing--sm;
+}
+
+// a list focused after changing the page
+.admin-users__list:focus-visible {
+  outline: 2px solid var(--admin-accent-text);
+  outline-offset: -2px;
+}
+
+.admin-users__list[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.admin-users__warning:focus-visible {
+  outline: 2px solid var(--admin-accent-text);
+  outline-offset: 2px;
 }
 
 .admin-users__card-text {
@@ -478,6 +512,19 @@
 }
 
 @media #{styles.$smartphone} {
+  .admin-users__actions {
+    align-items: flex-start;
+    max-width: none;
+
+    .admin-users__lock-reason {
+      text-align: left;
+    }
+  }
+
+  .admin-users__action-buttons {
+    justify-content: flex-start;
+  }
+
   .admin-users__row {
     padding: styles.$spacing--sm;
   }

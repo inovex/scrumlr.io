@@ -1,10 +1,12 @@
-import {render, screen} from "@testing-library/react";
+import {act, render, screen, waitFor} from "@testing-library/react";
 import {Provider} from "react-redux";
 import {I18nextProvider} from "react-i18next";
 import {MemoryRouter} from "react-router";
 import i18n from "i18nTest";
 import getTestStore from "utils/test/getTestStore";
 import {Toast} from "utils/Toast";
+import {AuthAPI} from "api/auth";
+import {userCheckCompleted} from "store/features/auth/actions";
 import {Homepage} from "../Homepage";
 
 // decorative images would be loaded from a server that doesn't run in tests
@@ -81,5 +83,42 @@ describe("Homepage after the account was deleted", () => {
     expect(typeof english).toBe("string");
     expect(typeof translated).toBe("string");
     expect(translated).not.toBe(english);
+  });
+});
+
+describe("Homepage while the signed in user is checked after the account was deleted", () => {
+  afterEach(() => {
+    window.history.replaceState({}, "", "/");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the hint in the address until the check is done, so the failing check doesn't load the page again", async () => {
+    const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({status: "Unauthorized.", error: "user does not exist", code: "USER_DELETED"}), {status: 401})));
+    window.history.replaceState({}, "", "/?accountDeleted=true");
+    const store = getTestStore({auth: {user: undefined, initializationSucceeded: null}});
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Provider store={store}>
+          <MemoryRouter initialEntries={["/?accountDeleted=true"]}>
+            <Homepage />
+          </MemoryRouter>
+        </Provider>
+      </I18nextProvider>
+    );
+    await screen.findByText(ACCOUNT_DELETED);
+    await Promise.resolve();
+
+    // the check of the signed in user runs while the page is shown
+    await expect(AuthAPI.getCurrentUser()).resolves.toBeUndefined();
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?accountDeleted=true");
+
+    act(() => {
+      store.dispatch(userCheckCompleted(false));
+    });
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(screen.getByText(ACCOUNT_DELETED)).toBeInTheDocument();
   });
 });
