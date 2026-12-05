@@ -49,15 +49,16 @@ type Database interface {
 	HasEncryptedNotes(ctx context.Context) (bool, error)
 	// GetKeyChecks returns all stored check values.
 	GetKeyChecks(ctx context.Context) ([]DatabaseKeyCheck, error)
-	// InsertKeyCheck inserts the check value unless one exists for the version (ON CONFLICT DO NOTHING) and
-	// returns the check value stored afterwards.
-	InsertKeyCheck(ctx context.Context, check DatabaseKeyCheck) (DatabaseKeyCheck, error)
+	// InsertKeyCheckTx inserts the check value within tx unless one exists for the version (ON CONFLICT DO NOTHING)
+	// and returns the check value stored afterwards.
+	InsertKeyCheckTx(ctx context.Context, tx bun.IDB, check DatabaseKeyCheck) (DatabaseKeyCheck, error)
 	// WithModeLock runs fn in a transaction that holds the row lock on the encryption_settings singleton and
 	// passes the stored mode. The transaction commits when fn returns nil and rolls back otherwise.
 	WithModeLock(ctx context.Context, fn func(ctx context.Context, tx bun.IDB, stored Mode) error) error
 	// SetModeTx stores the mode within the transaction passed to the function of WithModeLock.
 	SetModeTx(ctx context.Context, tx bun.IDB, mode Mode) error
-	// UpsertReplica inserts or updates the heartbeat of the instance and sets last_seen to now.
+	// UpsertReplica inserts or updates the heartbeat of the instance, sets last_seen to now and deletes the
+	// heartbeats of instances not seen for a day.
 	UpsertReplica(ctx context.Context, replica DatabaseReplica) error
 }
 
@@ -103,12 +104,12 @@ func (d *database) GetKeyChecks(ctx context.Context) ([]DatabaseKeyCheck, error)
 	return checks, err
 }
 
-func (d *database) InsertKeyCheck(ctx context.Context, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
-	if _, err := d.db.NewInsert().Model(&check).On("CONFLICT (kek_version) DO NOTHING").Exec(ctx); err != nil {
+func (d *database) InsertKeyCheckTx(ctx context.Context, tx bun.IDB, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
+	if _, err := tx.NewInsert().Model(&check).On("CONFLICT (kek_version) DO NOTHING").Exec(ctx); err != nil {
 		return DatabaseKeyCheck{}, err
 	}
 	var stored DatabaseKeyCheck
-	err := d.db.NewSelect().Model(&stored).Where("kek_version = ?", check.KEKVersion).Scan(ctx)
+	err := tx.NewSelect().Model(&stored).Where("kek_version = ?", check.KEKVersion).Scan(ctx)
 	return stored, err
 }
 

@@ -106,6 +106,45 @@ func TestSeal_ParallelSealsOfOneBoardCreateExactlyOneKey(t *testing.T) {
 	}
 }
 
+func TestSeal_CancelledFirstCallerDoesNotFailOthersLoadingTheSameKey(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeOn)
+	store.getBoardKeyDelay = 200 * time.Millisecond
+	s := startService(t, context.Background(), onConfig(keys, 1), db, permissiveAudit(t), options{})
+	board, note := uuid.New(), uuid.New()
+
+	first, cancel := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := s.Seal(first, noteText, board, uuid.New(), "cancelled")
+		firstErr <- err
+	}()
+	require.Eventually(t, func() bool { return store.getBoardKeyCalls.Load() == 1 }, 2*time.Second, time.Millisecond)
+
+	secondDone := make(chan struct{})
+	var sealed []byte
+	var secondErr error
+	go func() {
+		defer close(secondDone)
+		sealed, secondErr = s.Seal(context.Background(), noteText, board, note, "still sealed")
+	}()
+	time.Sleep(20 * time.Millisecond) // let the second caller wait for the same load
+	cancel()
+
+	select {
+	case err := <-firstErr:
+		assert.ErrorIs(t, err, context.Canceled, "the cancelled caller returns at once")
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("the cancelled caller keeps waiting for the load")
+	}
+	<-secondDone
+	require.NoError(t, secondErr, "the cancellation of one caller does not fail the shared load")
+	opened, err := s.Open(context.Background(), noteText, board, note, sealed)
+	require.NoError(t, err)
+	assert.Equal(t, "still sealed", opened)
+	assert.Equal(t, 1, store.boardKeyCount())
+}
+
 func TestSeal_UsesTheKeyOfAConcurrentWriterThatStoredItFirst(t *testing.T) {
 	keys := newTestKeys(t, 1)
 	db, store := newFakeDB(t, ModeOn)

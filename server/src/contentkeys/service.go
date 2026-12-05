@@ -55,6 +55,8 @@ type options struct {
 	newDataKey func() ([]byte, error)
 	// newWrapper creates the key wrapper for the keyring (default contentcrypto.NewLocalKeyWrapper).
 	newWrapper func(*contentcrypto.Keyring) contentcrypto.KeyWrapper
+	// hostname names the replica when no instance id is configured (default os.Hostname).
+	hostname func() (string, error)
 }
 
 // Start runs the startup checks, stores a changed mode together with an audit entry and starts the heartbeat.

@@ -300,67 +300,73 @@ func (_c *MockDatabase_InsertBoardKey_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
-// InsertKeyCheck provides a mock function for the type MockDatabase
-func (_mock *MockDatabase) InsertKeyCheck(ctx context.Context, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
-	ret := _mock.Called(ctx, check)
+// InsertKeyCheckTx provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) InsertKeyCheckTx(ctx context.Context, tx bun.IDB, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
+	ret := _mock.Called(ctx, tx, check)
 
 	if len(ret) == 0 {
-		panic("no return value specified for InsertKeyCheck")
+		panic("no return value specified for InsertKeyCheckTx")
 	}
 	var r0 DatabaseKeyCheck
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseKeyCheck) (DatabaseKeyCheck, error)); ok {
-		return returnFunc(ctx, check)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, bun.IDB, DatabaseKeyCheck) (DatabaseKeyCheck, error)); ok {
+		return returnFunc(ctx, tx, check)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseKeyCheck) DatabaseKeyCheck); ok {
-		r0 = returnFunc(ctx, check)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, bun.IDB, DatabaseKeyCheck) DatabaseKeyCheck); ok {
+		r0 = returnFunc(ctx, tx, check)
 	} else {
 		r0 = ret.Get(0).(DatabaseKeyCheck)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseKeyCheck) error); ok {
-		r1 = returnFunc(ctx, check)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, bun.IDB, DatabaseKeyCheck) error); ok {
+		r1 = returnFunc(ctx, tx, check)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockDatabase_InsertKeyCheck_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertKeyCheck'
-type MockDatabase_InsertKeyCheck_Call struct {
+// MockDatabase_InsertKeyCheckTx_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertKeyCheckTx'
+type MockDatabase_InsertKeyCheckTx_Call struct {
 	*mock.Call
 }
 
-// InsertKeyCheck is a helper method to define mock.On call
+// InsertKeyCheckTx is a helper method to define mock.On call
 //   - ctx context.Context
+//   - tx bun.IDB
 //   - check DatabaseKeyCheck
-func (_e *MockDatabase_Expecter) InsertKeyCheck(ctx any, check any) *MockDatabase_InsertKeyCheck_Call {
-	return &MockDatabase_InsertKeyCheck_Call{Call: _e.mock.On("InsertKeyCheck", ctx, check)}
+func (_e *MockDatabase_Expecter) InsertKeyCheckTx(ctx any, tx any, check any) *MockDatabase_InsertKeyCheckTx_Call {
+	return &MockDatabase_InsertKeyCheckTx_Call{Call: _e.mock.On("InsertKeyCheckTx", ctx, tx, check)}
 }
 
-func (_c *MockDatabase_InsertKeyCheck_Call) Run(run func(ctx context.Context, check DatabaseKeyCheck)) *MockDatabase_InsertKeyCheck_Call {
+func (_c *MockDatabase_InsertKeyCheckTx_Call) Run(run func(ctx context.Context, tx bun.IDB, check DatabaseKeyCheck)) *MockDatabase_InsertKeyCheckTx_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 DatabaseKeyCheck
+		var arg1 bun.IDB
 		if args[1] != nil {
-			arg1 = args[1].(DatabaseKeyCheck)
+			arg1 = args[1].(bun.IDB)
+		}
+		var arg2 DatabaseKeyCheck
+		if args[2] != nil {
+			arg2 = args[2].(DatabaseKeyCheck)
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
 }
 
-func (_c *MockDatabase_InsertKeyCheck_Call) Return(stored DatabaseKeyCheck, err error) *MockDatabase_InsertKeyCheck_Call {
+func (_c *MockDatabase_InsertKeyCheckTx_Call) Return(stored DatabaseKeyCheck, err error) *MockDatabase_InsertKeyCheckTx_Call {
 	_c.Call.Return(stored, err)
 	return _c
 }
 
-func (_c *MockDatabase_InsertKeyCheck_Call) RunAndReturn(run func(ctx context.Context, check DatabaseKeyCheck) (DatabaseKeyCheck, error)) *MockDatabase_InsertKeyCheck_Call {
+func (_c *MockDatabase_InsertKeyCheckTx_Call) RunAndReturn(run func(ctx context.Context, tx bun.IDB, check DatabaseKeyCheck) (DatabaseKeyCheck, error)) *MockDatabase_InsertKeyCheckTx_Call {
 	_c.Call.Return(run)
 	return _c
 }

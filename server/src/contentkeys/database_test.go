@@ -160,11 +160,11 @@ func (s *DatabaseContentKeysTestSuite) Test_Database_KeyChecksKeepTheFirstValue(
 	s.Empty(checks)
 
 	first := DatabaseKeyCheck{KEKVersion: 1, CheckValue: "0123456789abcdef0123456789abcdef"}
-	stored, err := database.InsertKeyCheck(context.Background(), first)
+	stored, err := database.InsertKeyCheckTx(context.Background(), s.db, first)
 	s.Require().NoError(err)
 	s.Equal(first.CheckValue, stored.CheckValue)
 
-	stored, err = database.InsertKeyCheck(context.Background(), DatabaseKeyCheck{KEKVersion: 1, CheckValue: "ffffffffffffffffffffffffffffffff"})
+	stored, err = database.InsertKeyCheckTx(context.Background(), s.db, DatabaseKeyCheck{KEKVersion: 1, CheckValue: "ffffffffffffffffffffffffffffffff"})
 	s.Require().NoError(err)
 	s.Equal(first.CheckValue, stored.CheckValue, "an existing check value is never replaced")
 
@@ -268,4 +268,34 @@ func (s *DatabaseContentKeysTestSuite) Test_Database_UpsertReplicaInsertsAndUpda
 	s.Require().NotNil(rows[0].ActiveKEKVersion)
 	s.Equal(version, *rows[0].ActiveKEKVersion)
 	s.False(rows[0].LastSeen.Before(firstSeen), "last_seen moves forward")
+}
+
+func (s *DatabaseContentKeysTestSuite) Test_Database_KeyCheckIsStoredWithTheModeChange() {
+	database := NewDatabase(s.db)
+	check := DatabaseKeyCheck{KEKVersion: 1, CheckValue: "0123456789abcdef0123456789abcdef"}
+
+	err := database.WithModeLock(context.Background(), func(ctx context.Context, tx bun.IDB, _ Mode) error {
+		if _, err := database.InsertKeyCheckTx(ctx, tx, check); err != nil {
+			return err
+		}
+		return errors.New("mode change refused")
+	})
+	s.Require().Error(err)
+
+	checks, err := database.GetKeyChecks(context.Background())
+	s.Require().NoError(err)
+	s.Empty(checks, "a check value is rolled back with a refused mode change")
+}
+
+func (s *DatabaseContentKeysTestSuite) Test_Database_UpsertReplicaDeletesHeartbeatsOlderThanADay() {
+	database := NewDatabase(s.db)
+	_, err := s.db.ExecContext(context.Background(), `insert into encryption_replicas (instance_id, release, mode, last_seen)
+		values ('gone', '1.0.0', 'off', now() - interval '25 hours'), ('recent', '1.0.0', 'off', now() - interval '23 hours')`)
+	s.Require().NoError(err)
+
+	s.Require().NoError(database.UpsertReplica(context.Background(), DatabaseReplica{InstanceID: "replica-a", Release: "1.0.0", Mode: ModeOff}))
+
+	var ids []string
+	s.Require().NoError(s.db.NewSelect().Table("encryption_replicas").Column("instance_id").Order("instance_id").Scan(context.Background(), &ids))
+	s.Equal([]string{"recent", "replica-a"}, ids)
 }

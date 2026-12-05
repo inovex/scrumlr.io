@@ -85,7 +85,7 @@ func checkKeyring(ctx context.Context, cfg Config, db Database, ring *contentcry
 		if _, ok := stored[v]; ok {
 			continue
 		}
-		check, err := db.InsertKeyCheck(ctx, DatabaseKeyCheck{KEKVersion: v, CheckValue: fingerprints[v]})
+		check, err := db.InsertKeyCheckTx(ctx, nil, DatabaseKeyCheck{KEKVersion: v, CheckValue: fingerprints[v]})
 		if err != nil {
 			return fmt.Errorf("unable to store the check value of key version %d: %w", v, err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -134,7 +135,7 @@ type fakeStore struct {
 
 	// insertBoardKeyHook replaces the stored key returned by InsertBoardKey (e.g. a concurrent winner).
 	insertBoardKeyHook func(key DatabaseBoardKey) (DatabaseBoardKey, error)
-	// insertKeyCheckHook replaces the stored check value returned by InsertKeyCheck.
+	// insertKeyCheckHook replaces the stored check value returned by InsertKeyCheckTx.
 	insertKeyCheckHook func(check DatabaseKeyCheck) (DatabaseKeyCheck, error)
 	// upsertErr is returned by UpsertReplica.
 	upsertErr error
@@ -153,10 +154,15 @@ func newFakeDB(t *testing.T, stored Mode) (*MockDatabase, *fakeStore) {
 	}
 
 	db.EXPECT().GetBoardKey(mock.Anything, mock.Anything).RunAndReturn(
-		func(_ context.Context, board uuid.UUID) (DatabaseBoardKey, error) {
+		func(ctx context.Context, board uuid.UUID) (DatabaseBoardKey, error) {
 			s.getBoardKeyCalls.Add(1)
 			if s.getBoardKeyDelay > 0 {
-				time.Sleep(s.getBoardKeyDelay)
+				// like a database query, the wait ends when the context is cancelled
+				select {
+				case <-time.After(s.getBoardKeyDelay):
+				case <-ctx.Done():
+					return DatabaseBoardKey{}, ctx.Err()
+				}
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -209,8 +215,11 @@ func newFakeDB(t *testing.T, stored Mode) (*MockDatabase, *fakeStore) {
 			}
 			return checks, nil
 		}).Maybe()
-	db.EXPECT().InsertKeyCheck(mock.Anything, mock.Anything).RunAndReturn(
-		func(_ context.Context, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
+	db.EXPECT().InsertKeyCheckTx(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, tx bun.IDB, check DatabaseKeyCheck) (DatabaseKeyCheck, error) {
+			if tx != bun.IDB(s.tx) {
+				t.Errorf("check values must be stored within the transaction of the mode lock, got %v", tx)
+			}
 			if s.insertKeyCheckHook != nil {
 				return s.insertKeyCheckHook(check)
 			}
@@ -229,12 +238,14 @@ func newFakeDB(t *testing.T, stored Mode) (*MockDatabase, *fakeStore) {
 			s.mu.Lock()
 			before := s.mode
 			calls := s.setModeCalls
+			checks := maps.Clone(s.checks)
 			s.mu.Unlock()
 			if err := fn(ctx, s.tx, before); err != nil {
 				// roll back
 				s.mu.Lock()
 				s.mode = before
 				s.setModeCalls = calls
+				s.checks = checks
 				s.mu.Unlock()
 				return err
 			}

@@ -104,6 +104,17 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) constraintExists(table, na
 	return s.count(`select count(*) from pg_constraint where conrelid = to_regclass(?) and conname = ?`, table, name) == 1
 }
 
+func (s *DatabaseContentEncryptionMigrationTestSuite) indexDefinition(name string) string {
+	var definition string
+	err := s.db.QueryRowContext(context.Background(),
+		`select indexdef from pg_indexes where schemaname = current_schema() and indexname = ?`, name).Scan(&definition)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ""
+	}
+	s.Require().NoError(err)
+	return definition
+}
+
 func (s *DatabaseContentEncryptionMigrationTestSuite) statisticsFunctionSource() string {
 	var source string
 	s.Require().NoError(s.db.QueryRowContext(context.Background(),
@@ -154,6 +165,7 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) requireEncryptionSchema() 
 	s.True(s.columnIsNullable("notes", "text"), "notes.text is still nullable")
 	s.True(s.tableExists("board_keys"), "board_keys still exists")
 	s.True(s.tableExists("encryption_settings"), "encryption_settings still exists")
+	s.NotEmpty(s.indexDefinition("notes_text_enc_present_idx"), "the index of encrypted notes still exists")
 }
 
 // notes: exactly one of text and text_enc
@@ -410,6 +422,13 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeIsR
 	s.Equal(1, s.count(`select count(*) from board_keys`), "the board key is kept")
 }
 
+func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_PartialIndexFindsEncryptedNotesQuickly() {
+	definition := s.indexDefinition("notes_text_enc_present_idx")
+
+	s.Contains(definition, "notes USING btree (id)", "the index is on the ids of notes")
+	s.Contains(definition, "WHERE (text_enc IS NOT NULL)", "only encrypted notes are indexed")
+}
+
 func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeWithoutEncryptedDataRestoresPreviousSchema() {
 	m := s.migrator()
 	s.Require().NoError(s.insertNote("plain note", nil, 10))
@@ -425,6 +444,7 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeWit
 	s.False(s.columnExists("notes", "text_enc"))
 	s.False(s.columnExists("notes", "text_length"))
 	s.False(s.constraintExists("notes", "notes_text_or_text_enc"))
+	s.Empty(s.indexDefinition("notes_text_enc_present_idx"), "the index of encrypted notes is removed")
 	s.True(s.constraintExists("notes", "notes_text_check"), "the check against empty text stays")
 	for _, table := range []string{"board_keys", "encryption_key_checks", "encryption_replicas", "encryption_settings"} {
 		s.False(s.tableExists(table), table)

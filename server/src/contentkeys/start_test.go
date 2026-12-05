@@ -35,14 +35,15 @@ func startFails(t *testing.T, ctx context.Context, cfg Config, db Database, audi
 	return err
 }
 
-func assertModeChangedEntry(t *testing.T, entry auditlog.Entry, from, to Mode) {
+func assertModeChangedEntry(t *testing.T, entry auditlog.Entry, from, to Mode, instance string) {
 	t.Helper()
 	assert.Equal(t, actionModeChanged, entry.Action)
 	assert.Equal(t, auditlog.ActorTypeSystem, entry.Actor.Type, "the server itself changes the mode")
 	assert.Nil(t, entry.Actor.ID)
 	details, err := json.Marshal(entry.Details)
 	require.NoError(t, err)
-	assert.JSONEq(t, fmt.Sprintf(`{"from":%q,"to":%q}`, from, to), string(details))
+	assert.JSONEq(t, fmt.Sprintf(`{"from":%q,"to":%q,"instance":%q}`, from, to, instance), string(details),
+		"the entry names the replica that changed the mode")
 	assert.NoError(t, entry.Validate(), "the entry must be a valid audit log entry")
 }
 
@@ -234,6 +235,18 @@ func TestStart_OnRequiresTheEscrowConfirmationOfTheActiveKey(t *testing.T) {
 	}
 }
 
+func TestStart_FailedEscrowConfirmationStoresNoCheckValue(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeOn)
+	cfg := onConfig(keys, 1)
+	cfg.EscrowConfirmed = ""
+
+	err := startFails(t, context.Background(), cfg, db, auditlog.NewMockWriter(t))
+
+	assert.ErrorIs(t, err, ErrEscrowNotConfirmed)
+	assert.Empty(t, store.storedChecks(), "check values are only stored by a start that passes all checks")
+}
+
 func TestStart_OnStartsWithTheEscrowConfirmationOfTheActiveKey(t *testing.T) {
 	keys := newTestKeys(t, 1, 2)
 	db, _ := newFakeDB(t, ModeOn)
@@ -287,7 +300,7 @@ func TestStart_AllowedModeChangesAreStoredWithOneAuditEntryInTheSameTransaction(
 
 			assert.Equal(t, tt.to, s.Mode())
 			assert.Equal(t, tt.to, store.storedMode())
-			assertModeChangedEntry(t, entry, tt.from, tt.to)
+			assertModeChangedEntry(t, entry, tt.from, tt.to, "test-instance")
 		})
 	}
 }
@@ -330,6 +343,28 @@ func TestStart_ForbiddenModeChangesFailWithoutStoringTheMode(t *testing.T) {
 			assert.Zero(t, store.setModeCount())
 		})
 	}
+}
+
+func TestStart_ForbiddenModeChangeStoresNoCheckValue(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeOff)
+
+	err := startFails(t, context.Background(), onConfig(keys, 1), db, auditlog.NewMockWriter(t))
+
+	assert.ErrorIs(t, err, ErrForbiddenModeChange)
+	assert.Empty(t, store.storedChecks(), "a refused mode change stores no check value")
+}
+
+func TestStart_CheckValueIsRolledBackWhenTheAuditEntryCannotBeWritten(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeOff)
+	audit := auditlog.NewMockWriter(t)
+	audit.EXPECT().WriteTx(mock.Anything, mock.Anything, mock.Anything).Return(uuid.UUID{}, errors.New("audit log unavailable")).Once()
+
+	err := startFails(t, context.Background(), decryptConfig(keys, 1), db, audit)
+
+	assert.Error(t, err)
+	assert.Empty(t, store.storedChecks(), "check values commit together with the mode change")
 }
 
 func TestStart_FailedChecksDoNotChangeTheMode(t *testing.T) {
@@ -440,17 +475,64 @@ func TestHeartbeat_InModeOffReportsNoKeyring(t *testing.T) {
 	assert.Equal(t, DatabaseReplica{InstanceID: "replica-b", Release: "1.2.3", Mode: ModeOff}, last)
 }
 
-func TestHeartbeat_UsesARandomUUIDWithoutConfiguredInstanceID(t *testing.T) {
+func TestHeartbeat_IsSentRightAfterTheStart(t *testing.T) {
 	db, store := newFakeDB(t, ModeOff)
-	cfg := Config{Mode: ModeOff, HeartbeatInterval: 5 * time.Millisecond}
+	cfg := Config{Mode: ModeOff, InstanceID: "replica-c", HeartbeatInterval: time.Hour}
 
 	startService(t, context.Background(), cfg, db, auditlog.NewMockWriter(t), options{})
 
+	require.Eventually(t, func() bool { return store.upsertCalls.Load() == 1 }, 2*time.Second, time.Millisecond,
+		"the first heartbeat does not wait for the interval")
+}
+
+func TestHeartbeat_UsesTheHostnameWithoutConfiguredInstanceID(t *testing.T) {
+	db, store := newFakeDB(t, ModeOff)
+	cfg := Config{Mode: ModeOff, HeartbeatInterval: time.Hour}
+	opts := options{hostname: func() (string, error) { return "scrumlr-backend-7d9f-x2k4", nil }}
+
+	startService(t, context.Background(), cfg, db, auditlog.NewMockWriter(t), opts)
+
 	require.Eventually(t, func() bool { return store.upsertCalls.Load() >= 1 }, 2*time.Second, time.Millisecond)
 	last, _ := store.lastReplica()
-	id, err := uuid.Parse(last.InstanceID)
-	require.NoError(t, err, "the default instance id is a UUID")
-	assert.NotEqual(t, uuid.Nil(), id)
+	assert.Equal(t, "scrumlr-backend-7d9f-x2k4", last.InstanceID, "the pod or container name identifies the replica")
+}
+
+func TestHeartbeat_UsesARandomUUIDWithoutHostname(t *testing.T) {
+	tests := map[string]func() (string, error){
+		"hostname fails": func() (string, error) { return "", errors.New("no hostname") },
+		"empty hostname": func() (string, error) { return "", nil },
+	}
+	for name, hostname := range tests {
+		t.Run(name, func(t *testing.T) {
+			db, store := newFakeDB(t, ModeOff)
+			cfg := Config{Mode: ModeOff, HeartbeatInterval: time.Hour}
+
+			startService(t, context.Background(), cfg, db, auditlog.NewMockWriter(t), options{hostname: hostname})
+
+			require.Eventually(t, func() bool { return store.upsertCalls.Load() >= 1 }, 2*time.Second, time.Millisecond)
+			last, _ := store.lastReplica()
+			id, err := uuid.Parse(last.InstanceID)
+			require.NoError(t, err, "the fallback instance id is a UUID")
+			assert.NotEqual(t, uuid.Nil(), id)
+		})
+	}
+}
+
+func TestStart_AuditEntryNamesTheDefaultInstanceID(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, _ := newFakeDB(t, ModeOff)
+	audit := auditlog.NewMockWriter(t)
+	var entry auditlog.Entry
+	audit.EXPECT().WriteTx(mock.Anything, mock.Anything, mock.Anything).
+		Run(func(_ context.Context, _ bun.IDB, e auditlog.Entry) { entry = e }).
+		Return(uuid.New(), nil).Once()
+	cfg := decryptConfig(keys, 1)
+	cfg.InstanceID = ""
+	opts := options{hostname: func() (string, error) { return "scrumlr-backend-0", nil }}
+
+	startService(t, context.Background(), cfg, db, audit, opts)
+
+	assertModeChangedEntry(t, entry, ModeOff, ModeDecrypt, "scrumlr-backend-0")
 }
 
 func TestHeartbeat_FailuresAreOnlyLogged(t *testing.T) {
