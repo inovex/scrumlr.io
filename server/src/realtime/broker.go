@@ -43,6 +43,12 @@ func InitializeRealtime(ctx context.Context, cli *cli.Command) (*Broker, error) 
 
 	var broker *Broker
 
+	// the cache uses the same broker selection, so the warning covers both
+	ignored := ignoredTransportTLSOptions(cli.String("redis-address"), cli.Bool("redis-tls"), cli.String("redis-ca-file"), cli.String("nats-ca-file"))
+	for _, option := range ignored {
+		log.Warnf("%s is set but has no effect, because the other message broker is used (redis is used whenever redis-address is set)", option)
+	}
+
 	if cli.String("redis-address") != "" {
 		redis := RedisServer{
 			Addr:     cli.String("redis-address"),

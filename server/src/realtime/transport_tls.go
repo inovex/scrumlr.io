@@ -63,5 +63,18 @@ func natsTLSOptions(caFile string) []nats.Option {
 // ignoredTransportTLSOptions returns the names of the TLS options that are set but have no effect, because the
 // other message broker is used: Redis is used whenever a Redis address is set, NATS otherwise.
 func ignoredTransportTLSOptions(redisAddress string, redisTLS bool, redisCAFile, natsCAFile string) []string {
-	panic("not implemented")
+	var ignored []string
+	if redisAddress != "" {
+		if natsCAFile != "" {
+			ignored = append(ignored, "nats-ca-file")
+		}
+		return ignored
+	}
+	if redisTLS {
+		ignored = append(ignored, "redis-tls")
+	}
+	if redisCAFile != "" {
+		ignored = append(ignored, "redis-ca-file")
+	}
+	return ignored
 }
