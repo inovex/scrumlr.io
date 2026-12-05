@@ -18,8 +18,8 @@ type natsClient struct {
 	store jetstream.KeyValue
 }
 
-func NewNats(url, bucket string) (*Cache, error) {
-	nc, err := nats.Connect(url)
+func NewNats(url, bucket string, options ...nats.Option) (*Cache, error) {
+	nc, err := nats.Connect(url, options...)
 	if err != nil {
 		return nil, fmt.Errorf("unable to connect to nats server %s: %w", url, err)
 	}

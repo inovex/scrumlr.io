@@ -73,6 +73,8 @@
 | `backend.extraSecrets`                                      | Extra secrets values as a map                                                               | `{}`                                       |
 | `backend.secretRef`                                         | Name of existing secret. If set override the secrets and extra secret.                      | `""`                                       |
 | `backend.env`                                               | Additional env entries (e.g. configMapRef/secretRef)                                        | `[]`                                       |
+| `backend.extraVolumes`                                      | Additional volumes for the backend pod (e.g. a secret with a CA certificate)                | `[]`                                       |
+| `backend.extraVolumeMounts`                                 | Additional volume mounts for the backend container (e.g. to mount a CA file)                | `[]`                                       |
 | `backend.resources`                                         | Set container requests and limits for different resources like CPU or memory                | `{}`                                       |
 | `backend.podSecurityContext.seccompProfile.type`            | Set the seccomp profile type of the pod                                                     | `RuntimeDefault`                           |
 | `backend.containerSecurityContext.allowPrivilegeEscalation` | Set controller container's Security Context allowPrivilegeEscalation                        | `false`                                    |

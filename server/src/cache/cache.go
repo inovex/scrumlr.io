@@ -34,6 +34,8 @@ func InitializeCache(ctx context.Context, cli *cli.Command) (*Cache, error) {
 			Addr:     cli.String("redis-address"),
 			Username: cli.String("redis-username"),
 			Password: cli.String("redis-password"),
+			TLS:      cli.Bool("redis-tls"),
+			CAFile:   cli.String("redis-ca-file"),
 		}
 
 		log.Infof("Connecting to redis at %v as cache", redis.Addr)
@@ -47,7 +49,7 @@ func InitializeCache(ctx context.Context, cli *cli.Command) (*Cache, error) {
 
 		log.Infof("Connecting to nats at %v as cache", address)
 
-		cache, err := NewNats(address, "scrumlr")
+		cache, err := NewNats(address, "scrumlr", natsTLSOptions(cli.String("nats-ca-file"))...)
 		return cache, err
 	}
 

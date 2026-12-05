@@ -19,6 +19,15 @@ redis-username = ""
 # Set the password for the Redis server (if required).
 redis-password = ""
 
+# Connect to Redis with TLS (at least TLS 1.2), verifying the certificate against the host of redis-address.
+# redis-tls = true
+
+# Path to a PEM file with the CA certificates to trust for Redis instead of the system trust store (requires redis-tls).
+# redis-ca-file = "/etc/scrumlr/redis-ca/ca.crt"
+
+# Path to a PEM file with the CA certificates to trust for NATS instead of the system trust store. Enforces TLS for NATS.
+# nats-ca-file = "/etc/scrumlr/nats-ca/ca.crt"
+
 # Enable or disable insecure mode. If set default and embedded key are used to sign jwt's
 insecure = true
 

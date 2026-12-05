@@ -172,6 +172,12 @@ backend:
   ## @param backend.env Additional env entries (e.g. configMapRef/secretRef)
   ##
   env: []
+  ## @param backend.extraVolumes Additional volumes for the backend pod (e.g. a secret with a CA certificate)
+  ##
+  extraVolumes: []
+  ## @param backend.extraVolumeMounts Additional volume mounts for the backend container (e.g. to mount a CA file)
+  ##
+  extraVolumeMounts: []
   ## @param backend.resources Set container requests and limits for different resources like CPU or memory
   ##
   resources: {}

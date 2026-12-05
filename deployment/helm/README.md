@@ -56,3 +56,27 @@ To start tilt change the directory and use
 cd tilt
 tilt up
 ```
+
+### TLS for database, Redis and NATS
+
+CA certificates for the connections of the backend can be mounted as files with `backend.extraVolumes` and
+`backend.extraVolumeMounts`, e.g. from a secret:
+
+```yaml
+backend:
+  secrets:
+    databaseUrl: "postgres://scrumlr:password@db.example.com:5432/scrumlr?sslmode=verify-full&sslrootcert=/etc/scrumlr/database-ca/ca.crt"
+  extraVolumes:
+    - name: database-ca
+      secret:
+        secretName: scrumlr-database-ca
+  extraVolumeMounts:
+    - name: database-ca
+      mountPath: /etc/scrumlr/database-ca
+      readOnly: true
+```
+
+Redis TLS (`SCRUMLR_SERVER_REDIS_TLS`, `SCRUMLR_SERVER_REDIS_CA_FILE`) and the NATS CA (`SCRUMLR_SERVER_NATS_CA_FILE`)
+are set with `backend.env` or `backend.extraConfig`. See
+[Encryption in transit and at rest](https://docs.scrumlr.io/self-hosting/encryption/) for all options and the
+operator notes on volume and backup encryption.

@@ -569,3 +569,77 @@ tests:
           path: spec.template.spec.containers[0].livenessProbe.failureThreshold
           value: 3
         template: /backend/deployment.yaml
+
+  - it: should not add volumes or volume mounts by default
+    release:
+      name: scrumlr
+      namespace: scrumlr
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+        template: /backend/deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+        template: /backend/deployment.yaml
+
+  - it: should mount extra volumes, e.g. a CA certificate from a secret
+    release:
+      name: scrumlr
+      namespace: scrumlr
+    set:
+      backend.extraVolumes:
+        - name: database-ca
+          secret:
+            secretName: scrumlr-database-ca
+      backend.extraVolumeMounts:
+        - name: database-ca
+          mountPath: /etc/scrumlr/database-ca
+          readOnly: true
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: database-ca
+              secret:
+                secretName: scrumlr-database-ca
+        template: /backend/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: database-ca
+              mountPath: /etc/scrumlr/database-ca
+              readOnly: true
+        template: /backend/deployment.yaml
+
+  - it: should keep the probes and environment when extra volumes are mounted
+    release:
+      name: scrumlr
+      namespace: scrumlr
+    set:
+      backend.env:
+        - name: SCRUMLR_SERVER_REDIS_CA_FILE
+          value: /etc/scrumlr/redis-ca/ca.crt
+      backend.extraVolumes:
+        - name: redis-ca
+          configMap:
+            name: scrumlr-redis-ca
+      backend.extraVolumeMounts:
+        - name: redis-ca
+          mountPath: /etc/scrumlr/redis-ca
+          readOnly: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].value
+          value: /etc/scrumlr/redis-ca/ca.crt
+        template: /backend/deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /etc/scrumlr/redis-ca
+        template: /backend/deployment.yaml
+      - exists:
+          path: spec.template.spec.containers[0].livenessProbe
+        template: /backend/deployment.yaml
+      - equal:
+          path: spec.template.spec.volumes[0].configMap.name
+          value: scrumlr-redis-ca
+        template: /backend/deployment.yaml
