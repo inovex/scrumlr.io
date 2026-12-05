@@ -34,7 +34,7 @@ const (
 	ActionBoardDeleted          Action = "board.deleted"
 	ActionBoardOwnerTransferred Action = "board.owner_transferred"
 	ActionAccessDenied          Action = "access.denied"
-	ActionEncryptionModeChanged Action = "encryption.mode.changed"
+	ActionEncryptionModeChanged Action = "encryption.mode_changed"
 )
 
 // ActorType tells who made a change.
@@ -236,7 +236,7 @@ type AccessDeniedDetails struct {
 
 func (AccessDeniedDetails) allowedFor(action Action) bool { return action == ActionAccessDenied }
 
-// EncryptionModeChangedDetails are the details of encryption.mode.changed: the stored and the new content
+// EncryptionModeChangedDetails are the details of encryption.mode_changed: the stored and the new content
 // encryption mode.
 type EncryptionModeChangedDetails struct {
 	From string `json:"from"`
@@ -460,7 +460,7 @@ func AccessDenied(userID uuid.UUID, method, route string) Entry {
 	}
 }
 
-// EncryptionModeSettingKey is the target id of encryption.mode.changed.
+// EncryptionModeSettingKey is the target id of encryption.mode_changed.
 const EncryptionModeSettingKey = "contentEncryptionMode"
 
 // EncryptionModeChanged records the server switching the content encryption mode at startup.
