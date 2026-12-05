@@ -3,7 +3,7 @@ import {API} from "api";
 import {ApiError} from "api/apiError";
 import {Toast} from "utils/Toast";
 import getTestStore from "utils/test/getTestStore";
-import {createBoardFromTemplate, editBoard} from "store/features/board/thunks";
+import {createBoardFromTemplate, editBoard, leaveBoard, permittedBoardAccess, sendWebSocketMessage} from "store/features/board/thunks";
 import {TemplateWithColumns, TemplateType} from "store/features/templates/types";
 import {LEAN_COFFEE, loadTemplateTranslations, SPRINT_RETRO, TEAM_RETRO} from "store/features/templates/__tests__/instanceTemplateFixtures";
 
@@ -14,6 +14,19 @@ vi.mock("api", () => ({
   },
 }));
 vi.mock("utils/Toast", () => ({Toast: {error: vi.fn(), success: vi.fn(), info: vi.fn()}}));
+
+// every board connection opened by the page, with the options it was opened with
+type FakeSocket = {url: string; options: {onclose?: (event: CloseEvent) => void}; close: Mock; reconnect: Mock; json: Mock; open: Mock};
+const openedSockets = vi.hoisted(() => [] as FakeSocket[]);
+vi.mock("sockette", () => ({
+  default: class {
+    constructor(url: string, options: FakeSocket["options"]) {
+      const socket = {url, options, close: vi.fn(), reconnect: vi.fn(), json: vi.fn(), open: vi.fn()};
+      openedSockets.push(socket);
+      return socket;
+    }
+  },
+}));
 
 const POLICY_NOT_ALLOWED = /access setting is not allowed on this instance/i;
 
@@ -125,5 +138,83 @@ describe("editBoard", () => {
     await store.dispatch(editBoard({accessPolicy: "BY_INVITE"}));
 
     expect(Toast.error).toHaveBeenCalledWith(expect.objectContaining({title: expect.stringMatching(/trouble updating the board/i)}));
+  });
+});
+
+describe("board connection", () => {
+  const BOARD_ID = "2e3f4a5b-8888-4c6d-9e0f-0000000077bb";
+
+  const openBoardConnection = async () => {
+    const store = getTestStore();
+    await store.dispatch(permittedBoardAccess(BOARD_ID));
+    expect(openedSockets).toHaveLength(1);
+    return openedSockets[0];
+  };
+
+  const closeByServer = (socket: FakeSocket, code: number, reason = "") => socket.options.onclose?.(new CloseEvent("close", {code, reason}));
+
+  let replace: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    openedSockets.length = 0;
+    replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);
+  });
+
+  afterEach(async () => {
+    await getTestStore().dispatch(leaveBoard());
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  describe("closed because the account was deleted", () => {
+    it("sends the person to the homepage with the hint that the account was deleted", async () => {
+      const socket = await openBoardConnection();
+
+      closeByServer(socket, 4401, "account deleted");
+
+      expect(replace).toHaveBeenCalledOnce();
+      expect(replace).toHaveBeenCalledWith("/?accountDeleted=true");
+    });
+
+    it("closes the connection, which cancels the reconnect it schedules for unexpected close codes", async () => {
+      const socket = await openBoardConnection();
+
+      closeByServer(socket, 4401, "account deleted");
+
+      expect(socket.close).toHaveBeenCalled();
+    });
+
+    it("doesn't open the connection again", async () => {
+      const socket = await openBoardConnection();
+
+      closeByServer(socket, 4401, "account deleted");
+      await Promise.resolve();
+
+      expect(openedSockets).toHaveLength(1);
+      expect(socket.reconnect).not.toHaveBeenCalled();
+      expect(socket.open).not.toHaveBeenCalled();
+    });
+
+    it("doesn't send anything over the closed connection anymore", async () => {
+      const socket = await openBoardConnection();
+
+      closeByServer(socket, 4401, "account deleted");
+      sendWebSocketMessage({type: "DRAG_LOCK_MESSAGE", data: {action: "ACQUIRE", noteId: "note-id"}});
+
+      expect(socket.json).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["a normal close", 1000],
+    ["a lost connection", 1006],
+    ["a server error", 1011],
+    ["another application code", 4000],
+  ])("leaves the person on the board on %s", async (_name, code) => {
+    const socket = await openBoardConnection();
+
+    closeByServer(socket, code);
+
+    expect(replace).not.toHaveBeenCalled();
   });
 });

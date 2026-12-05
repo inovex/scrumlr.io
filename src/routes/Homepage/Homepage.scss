@@ -318,3 +318,27 @@
   width: styles.$icon--medium;
   flex: 0 0 styles.$icon--medium;
 }
+
+// hint after the operator deleted the account of the person; below the absolutely positioned header
+.homepage__notice-region:not(:empty) {
+  display: flex;
+  justify-content: center;
+  padding: 88px styles.$spacing--base 0;
+}
+
+.homepage__notice {
+  margin: 0;
+  max-width: 640px;
+  padding: styles.$spacing--sm styles.$spacing--base;
+  border-left: 4px solid styles.$blue--500;
+  border-radius: styles.$rounded--small;
+  background: styles.$gray--300;
+  color: styles.$navy--900;
+  font-size: styles.$text--base;
+  line-height: 1.5;
+}
+
+[data-theme="dark"] .homepage__notice {
+  background: styles.$navy--500;
+  color: styles.$gray--000;
+}

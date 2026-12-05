@@ -1,15 +1,28 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {useTranslation} from "react-i18next";
 import classNames from "classnames";
 import {AuditBoardDeletionReceipt, AuditUserDeletionReceipt} from "types/adminAudit";
 import {getColorClassName} from "constants/colors";
 import {AdminCard} from "../../components/AdminCard";
+import {useAdminAnnounce} from "../../components/AdminLiveRegion";
 import {ADMIN_ACCENT_COLOR} from "../../sections";
 import {useAccountTypeLabel} from "../Administrators/adminUsers";
+import {shortUserId, useUsersDataTexts} from "../UsersData/usersDataModel";
 import {AuditField} from "./AuditField";
-import {formatUtc, useAuditTexts} from "./auditLogModel";
+import {formatLocal, formatUtc, useAuditTexts} from "./auditLogModel";
+import "./AuditLog.scss";
 
-type AuditReceiptProps = {receipt: AuditUserDeletionReceipt | AuditBoardDeletionReceipt};
+type AuditReceiptProps = {
+  receipt: AuditUserDeletionReceipt | AuditBoardDeletionReceipt;
+  // title of the card; by default "Receipt"
+  title?: string;
+  // shows the id of a deleted user shortened, e.g. in the receipt that is handed to the person right after the deletion
+  shortUserIds?: boolean;
+  // announces the result of copying in the live region of the page instead of next to the button
+  announceCopy?: boolean;
+  // focuses the title when shown, e.g. when the receipt replaces the form of a deletion
+  focusTitleOnMount?: boolean;
+};
 
 // result of the last copy; counted, so a repeated result is announced again
 type CopyResult = {state: "idle" | "copied" | "failed"; count: number};
@@ -24,8 +37,16 @@ const isUserReceipt = (receipt: AuditReceiptProps["receipt"]): receipt is AuditU
  * Receipt of a deleted user or board, as it was handed out when deleting: what was deleted, why and by whom.
  * It can be copied as text, e.g. for the person who asked for the deletion or the ticket.
  */
-export const AuditReceipt = ({receipt}: AuditReceiptProps) => {
-  const {t} = useTranslation();
+export const AuditReceipt = ({receipt, title, shortUserIds = false, announceCopy = false, focusTitleOnMount = false}: AuditReceiptProps) => {
+  const {t, i18n} = useTranslation();
+  const announce = useAdminAnnounce();
+  const {backupNoticeText} = useUsersDataTexts();
+
+  useEffect(() => {
+    if (focusTitleOnMount) {
+      document.getElementById(`${ID}-title`)?.focus();
+    }
+  }, [focusTitleOnMount]);
   const {reasonLabel} = useAuditTexts();
   const accountTypeLabel = useAccountTypeLabel();
   const [copyResult, setCopyResult] = useState<CopyResult>({state: "idle", count: 0});
@@ -34,14 +55,15 @@ export const AuditReceipt = ({receipt}: AuditReceiptProps) => {
   if (isUserReceipt(receipt)) {
     const accountType = accountTypeLabel(receipt.accountType);
     fields.push(
-      {id: "user", label: t("Admin.AuditLog.Receipt.userId"), value: receipt.userId},
+      {id: "user", label: t("Admin.AuditLog.Receipt.userId"), value: shortUserIds ? shortUserId(receipt.userId) : receipt.userId},
       {id: "accountType", label: t("Admin.AuditLog.Receipt.accountType"), value: receipt.providerName ? `${accountType} (${receipt.providerName})` : accountType}
     );
   } else {
     fields.push({id: "board", label: t("Admin.AuditLog.Receipt.boardId"), value: receipt.boardId});
   }
   fields.push(
-    {id: "deletedAt", label: t("Admin.AuditLog.Receipt.deletedAt"), value: formatUtc(receipt.deletedAt)},
+    // local time of the reader and UTC, which is the same for the person who asked for the deletion
+    {id: "deletedAt", label: t("Admin.AuditLog.Receipt.deletedAt"), value: `${formatLocal(receipt.deletedAt, i18n.language)} (${formatUtc(receipt.deletedAt)})`},
     {id: "deletedBy", label: t("Admin.AuditLog.Receipt.deletedBy"), value: receipt.actorLabel},
     {id: "reason", label: t("Admin.AuditLog.Receipt.reason"), value: reasonLabel(receipt.reasonCode)}
   );
@@ -66,21 +88,20 @@ export const AuditReceipt = ({receipt}: AuditReceiptProps) => {
         {id: "participants", text: t("Admin.AuditLog.Receipt.participants", {count: receipt.counts.participants})},
       ];
 
-  const backupNotice =
-    receipt.backupNotice.key.endsWith(".withDays") && typeof receipt.backupNotice.days === "number"
-      ? t("Admin.AuditLog.Receipt.backupWithDays", {count: receipt.backupNotice.days})
-      : t("Admin.AuditLog.Receipt.backupGeneral");
+  // the same text as in the preview of the deletion, named by the server
+  const backupNotice = backupNoticeText(receipt.backupNotice);
+
+  const heading = title ?? t("Admin.AuditLog.Receipt.title");
 
   const asText = () =>
-    [
-      t("Admin.AuditLog.Receipt.title"),
-      ...fields.map(({label, value}) => `${label}: ${value}`),
-      `${t("Admin.AuditLog.Receipt.scope")}:`,
-      ...scope.map(({text}) => `- ${text}`),
-      backupNotice,
-    ].join("\n");
+    [heading, ...fields.map(({label, value}) => `${label}: ${value}`), `${t("Admin.AuditLog.Receipt.scope")}:`, ...scope.map(({text}) => `- ${text}`), backupNotice].join("\n");
 
-  const finish = (state: CopyResult["state"]) => setCopyResult((previous) => ({state, count: previous.count + 1}));
+  const finish = (state: CopyResult["state"]) => {
+    setCopyResult((previous) => ({state, count: previous.count + 1}));
+    if (announceCopy) {
+      announce(t(state === "copied" ? "Admin.AuditLog.Receipt.copied" : "Admin.AuditLog.Receipt.copyFailed"));
+    }
+  };
 
   const copy = () => {
     // not available e.g. outside of secure contexts
@@ -96,7 +117,7 @@ export const AuditReceipt = ({receipt}: AuditReceiptProps) => {
   };
 
   return (
-    <AdminCard className="admin-audit-receipt" title={t("Admin.AuditLog.Receipt.title")} titleId={`${ID}-title`} description={t("Admin.AuditLog.Receipt.description")}>
+    <AdminCard className="admin-audit-receipt" title={heading} titleId={`${ID}-title`} focusableTitle={focusTitleOnMount} description={t("Admin.AuditLog.Receipt.description")}>
       <dl className="admin-audit-entry__fields">
         {fields.map(({id, label, value}) => (
           <AuditField key={id} label={label}>
@@ -116,7 +137,12 @@ export const AuditReceipt = ({receipt}: AuditReceiptProps) => {
         <button type="button" className={classNames("button", "button--secondary", "button--small", getColorClassName(ADMIN_ACCENT_COLOR))} onClick={copy}>
           {t("Admin.AuditLog.Receipt.copy")}
         </button>
-        <span role="status" className={classNames("admin-audit-receipt__copy-state", {"admin-audit-receipt__copy-state--failed": copyResult.state === "failed"})}>
+        {/* announced by the live region of the page or by this status */}
+        <span
+          role={announceCopy ? undefined : "status"}
+          aria-hidden={announceCopy || undefined}
+          className={classNames("admin-audit-receipt__copy-state", {"admin-audit-receipt__copy-state--failed": copyResult.state === "failed"})}
+        >
           {/* a new element per result, and a different trailing (invisible) space for repeated results, so they are announced again */}
           {copyResult.state !== "idle" && (
             <span key={copyResult.count}>

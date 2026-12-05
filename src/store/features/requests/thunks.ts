@@ -3,6 +3,7 @@ import {createAsyncThunk} from "@reduxjs/toolkit";
 import {ApplicationState, retryable} from "store";
 import {API} from "api";
 import {SERVER_WEBSOCKET_PROTOCOL} from "config";
+import {ACCOUNT_DELETED_CLOSE_CODE, leaveDeletedAccount} from "api/apiError";
 import {permittedBoardAccess, anonymousJoinDisabled, bannedFromBoard, incorrectPassphrase, passphraseChallengeRequired, rejectedBoardAccess, tooManyJoinRequests} from "../board";
 
 let socket: Socket | null = null;
@@ -14,9 +15,19 @@ export const pendingBoardAccessConfirmation = createAsyncThunk<void, {board: str
     const websocketURL = new URL(payload.requestReference);
     websocketURL.protocol = SERVER_WEBSOCKET_PROTOCOL;
 
-    socket = new Socket(websocketURL.toString(), {
+    const requestSocket: Socket = new Socket(websocketURL.toString(), {
       timeout: 5000,
       maxAttempts: 0,
+      onclose: (event: CloseEvent) => {
+        // the account was deleted: closing cancels the reconnect, the page change drops the state of the person
+        if (event.code === ACCOUNT_DELETED_CLOSE_CODE) {
+          requestSocket.close();
+          if (socket === requestSocket) {
+            socket = null;
+          }
+          leaveDeletedAccount();
+        }
+      },
       onmessage: async (evt: MessageEvent<string>) => {
         const message = JSON.parse(evt.data);
         if (message === "SESSION_ACCEPTED") {
@@ -26,6 +37,7 @@ export const pendingBoardAccessConfirmation = createAsyncThunk<void, {board: str
         }
       },
     });
+    socket = requestSocket;
   }
 );
 

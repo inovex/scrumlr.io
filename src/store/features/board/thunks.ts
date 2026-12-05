@@ -8,7 +8,7 @@ import {ApplicationState, retryable} from "store";
 import i18n from "i18n";
 import {Toast} from "utils/Toast";
 import {findParticipantById, mapMultipleParticipants, mapSingleParticipant} from "utils/participant";
-import {ApiError} from "api/apiError";
+import {ACCOUNT_DELETED_CLOSE_CODE, ApiError, leaveDeletedAccount} from "api/apiError";
 import {initializeBoard, updatedBoard, updatedBoardTimer} from "./actions";
 import {deletedColumn, updatedColumns} from "../columns";
 import {deletedNote, syncNotes, updatedNotes} from "../notes";
@@ -98,9 +98,19 @@ export const permittedBoardAccess = createAsyncThunk<
 >("board/permittedBoardAccess", async (boardId: string, {dispatch, getState}) => {
   const {serverTimeOffset} = getState().view;
   const self = getState().auth.user!;
-  socket = new Socket(`${SERVER_WEBSOCKET_URL}/boards/${boardId}`, {
+  const boardSocket: Socket = new Socket(`${SERVER_WEBSOCKET_URL}/boards/${boardId}`, {
     timeout: 5000,
     maxAttempts: 0,
+    onclose: (event: CloseEvent) => {
+      // the account was deleted: closing cancels the reconnect, the page change drops the state of the person
+      if (event.code === ACCOUNT_DELETED_CLOSE_CODE) {
+        boardSocket.close();
+        if (socket === boardSocket) {
+          socket = null;
+        }
+        leaveDeletedAccount();
+      }
+    },
     onmessage: async (evt: MessageEvent<string>) => {
       const message: ServerEvent = JSON.parse(evt.data);
 
@@ -320,6 +330,7 @@ export const permittedBoardAccess = createAsyncThunk<
       }
     },
   });
+  socket = boardSocket;
 });
 
 export const editBoard = createAsyncThunk<

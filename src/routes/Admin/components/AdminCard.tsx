@@ -9,14 +9,16 @@ type AdminCardProps = PropsWithChildren<{
   description?: ReactNode;
   // id of the title; the card is then a region named by its title, e.g. to find it as a landmark
   titleId?: string;
+  // the title can be focused by scripts, e.g. to lead to a result that replaced a form
+  focusableTitle?: boolean;
 }>;
 
 /** Surface of the administration with a 1 px border; its rows are separated by lines. */
-export const AdminCard = ({className, title, description, titleId, children}: AdminCardProps) => {
+export const AdminCard = ({className, title, description, titleId, focusableTitle, children}: AdminCardProps) => {
   const head = (title || description) && (
     <div className="admin-card__head">
       {title && (
-        <h2 id={titleId} className="admin-card__title">
+        <h2 id={titleId} className="admin-card__title" tabIndex={focusableTitle ? -1 : undefined}>
           {title}
         </h2>
       )}
