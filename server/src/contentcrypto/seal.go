@@ -40,6 +40,10 @@ var (
 	ErrInvalidDataKey = errors.New("invalid content data key")
 	// ErrNilID is returned when a board or record id is the nil UUID.
 	ErrNilID = errors.New("content encryption requires a board and record id")
+	// ErrInvalidPlaintext is returned when a text to seal is not valid UTF-8.
+	ErrInvalidPlaintext = errors.New("content to encrypt is not valid UTF-8")
+	// ErrInvalidVersion is returned when a data key version is zero.
+	ErrInvalidVersion = errors.New("invalid content data key version")
 	// ErrInvalidField is returned when a field name is empty or longer than 65535 bytes.
 	ErrInvalidField = errors.New("invalid content field name")
 )
@@ -50,8 +54,14 @@ func Seal(dek []byte, dekVersion uint32, field Field, boardID, recordID uuid.UUI
 	if err := checkContext(dek, field, boardID, recordID); err != nil {
 		return nil, err
 	}
+	if dekVersion == 0 {
+		return nil, fmt.Errorf("%w: data key version must be positive", ErrInvalidVersion)
+	}
 	if plaintext == "" {
 		return nil, ErrEmptyPlaintext
+	}
+	if !utf8.ValidString(plaintext) {
+		return nil, ErrInvalidPlaintext
 	}
 	gcm, err := newAEAD(dek)
 	if err != nil {

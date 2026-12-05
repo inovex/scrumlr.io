@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 const keySize = 32
@@ -34,15 +35,30 @@ var (
 	errKeyringSerialization = errors.New("a content encryption keyring cannot be serialized")
 )
 
+// secretKey is key material that formats itself redacted, wherever it ends up being printed.
+type secretKey []byte
+
+func (secretKey) String() string               { return "[redacted]" }
+func (secretKey) GoString() string             { return "[redacted]" }
+func (secretKey) Format(f fmt.State, _ rune)   { _, _ = f.Write([]byte("[redacted]")) }
+func (secretKey) MarshalText() ([]byte, error) { return nil, errKeyringSerialization }
+func (secretKey) MarshalJSON() ([]byte, error) { return nil, errKeyringSerialization }
+
 type keyEntry struct {
 	version uint32
-	key     []byte
+	key     secretKey
 }
 
 // Keyring holds the versioned key encryption keys. It never reveals key material:
 // formatting prints only versions and fingerprints, serialization fails.
-// A Keyring is safe for concurrent use.
+// All state lives behind a pointer, so a copied or embedded Keyring value prints no key bytes
+// even where fmt cannot call its methods (unexported fields print pointers as addresses).
+// A Keyring is safe for concurrent use; its zero value behaves like a closed keyring.
 type Keyring struct {
+	s *keyringState
+}
+
+type keyringState struct {
 	mu      sync.RWMutex
 	entries []keyEntry // sorted by version, ascending
 	active  uint32
@@ -83,7 +99,12 @@ func ParseKeyring(keys string, active string) (*Keyring, error) {
 			return fail(fmt.Errorf("%w: version %d is listed more than once", ErrInvalidKeyring, v))
 		}
 		// base64 errors carry only an offset, but they are not wrapped either.
-		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(keyText))
+		keyText = strings.TrimSpace(keyText)
+		// The decoder skips line breaks inside a value; whitespace is only allowed around entries.
+		if strings.ContainsFunc(keyText, unicode.IsSpace) {
+			return fail(fmt.Errorf("%w: key of version %d contains whitespace", ErrInvalidKeyring, v))
+		}
+		key, err := base64.StdEncoding.DecodeString(keyText)
 		if err != nil {
 			Zero(key)
 			return fail(fmt.Errorf("%w: key of version %d is not valid base64", ErrInvalidKeyring, v))
@@ -124,24 +145,30 @@ func ParseKeyring(keys string, active string) (*Keyring, error) {
 		}
 	}
 
-	return &Keyring{entries: entries, active: activeVersion}, nil
+	return &Keyring{s: &keyringState{entries: entries, active: activeVersion}}, nil
 }
 
 // ActiveVersion returns the version of the key used for new wraps.
 // Versions are no secret, so it keeps answering after Close.
 func (k *Keyring) ActiveVersion() uint32 {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	return k.active
+	if k.s == nil {
+		return 0
+	}
+	k.s.mu.RLock()
+	defer k.s.mu.RUnlock()
+	return k.s.active
 }
 
 // Versions returns all key versions in ascending order.
 // Versions are no secret, so it keeps answering after Close.
 func (k *Keyring) Versions() []uint32 {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	versions := make([]uint32, len(k.entries))
-	for i, e := range k.entries {
+	if k.s == nil {
+		return []uint32{}
+	}
+	k.s.mu.RLock()
+	defer k.s.mu.RUnlock()
+	versions := make([]uint32, len(k.s.entries))
+	for i, e := range k.s.entries {
 		versions[i] = e.version
 	}
 	return versions
@@ -149,13 +176,7 @@ func (k *Keyring) Versions() []uint32 {
 
 // Has reports whether the keyring contains the given version. It reports false after Close.
 func (k *Keyring) Has(v uint32) bool {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	if k.closed {
-		return false
-	}
-	_, ok := k.find(v)
-	return ok
+	return k.withKey(v, func([]byte) error { return nil }) == nil
 }
 
 // Fingerprint returns a stable, non-reversible check value of the key with the given version:
@@ -173,15 +194,18 @@ func (k *Keyring) Fingerprint(v uint32) (string, error) {
 }
 
 // String returns a redacted representation with versions and fingerprints only.
-func (k *Keyring) String() string {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	if k.closed {
+func (k Keyring) String() string {
+	if k.s == nil {
+		return "contentcrypto.Keyring{closed}"
+	}
+	k.s.mu.RLock()
+	defer k.s.mu.RUnlock()
+	if k.s.closed {
 		return "contentcrypto.Keyring{closed}"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "contentcrypto.Keyring{active: %d, keys: [", k.active)
-	for i, e := range k.entries {
+	fmt.Fprintf(&b, "contentcrypto.Keyring{active: %d, keys: [", k.s.active)
+	for i, e := range k.s.entries {
 		if i > 0 {
 			b.WriteString(" ")
 		}
@@ -192,46 +216,52 @@ func (k *Keyring) String() string {
 }
 
 // GoString returns a redacted representation with versions and fingerprints only.
-func (k *Keyring) GoString() string {
+func (k Keyring) GoString() string {
 	return k.String()
 }
 
 // Format makes every fmt verb print the redacted representation.
-func (k *Keyring) Format(f fmt.State, _ rune) {
+func (k Keyring) Format(f fmt.State, _ rune) {
 	_, _ = f.Write([]byte(k.String()))
 }
 
 // MarshalJSON always fails: a keyring must never be serialized.
-func (k *Keyring) MarshalJSON() ([]byte, error) {
+func (k Keyring) MarshalJSON() ([]byte, error) {
 	return nil, errKeyringSerialization
 }
 
 // MarshalText always fails: a keyring must never be serialized.
-func (k *Keyring) MarshalText() ([]byte, error) {
+func (k Keyring) MarshalText() ([]byte, error) {
 	return nil, errKeyringSerialization
 }
 
 // Close overwrites all key bytes with zeros; every later operation that needs a key fails with ErrKeyringClosed.
 // Close is idempotent.
 func (k *Keyring) Close() {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	for _, e := range k.entries {
+	if k.s == nil {
+		return
+	}
+	k.s.mu.Lock()
+	defer k.s.mu.Unlock()
+	for _, e := range k.s.entries {
 		Zero(e.key)
 	}
-	k.closed = true
+	k.s.closed = true
 }
 
 // withActiveKey runs fn with the active version and its key under one read lock.
 func (k *Keyring) withActiveKey(fn func(version uint32, key []byte) error) error {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	if k.closed {
+	if k.s == nil {
 		return ErrKeyringClosed
 	}
-	e, ok := k.find(k.active)
+	k.s.mu.RLock()
+	defer k.s.mu.RUnlock()
+	if k.s.closed {
+		return ErrKeyringClosed
+	}
+	e, ok := k.s.find(k.s.active)
 	if !ok {
-		return fmt.Errorf("%w: version %d", ErrUnknownKeyVersion, k.active)
+		return fmt.Errorf("%w: version %d", ErrUnknownKeyVersion, k.s.active)
 	}
 	return fn(e.version, e.key)
 }
@@ -239,20 +269,23 @@ func (k *Keyring) withActiveKey(fn func(version uint32, key []byte) error) error
 // withKey runs fn with the key of version v while holding the read lock, so that Close cannot
 // zero the key concurrently. fn must not retain the key.
 func (k *Keyring) withKey(v uint32, fn func(key []byte) error) error {
-	k.mu.RLock()
-	defer k.mu.RUnlock()
-	if k.closed {
+	if k.s == nil {
 		return ErrKeyringClosed
 	}
-	e, ok := k.find(v)
+	k.s.mu.RLock()
+	defer k.s.mu.RUnlock()
+	if k.s.closed {
+		return ErrKeyringClosed
+	}
+	e, ok := k.s.find(v)
 	if !ok {
 		return fmt.Errorf("%w: version %d", ErrUnknownKeyVersion, v)
 	}
 	return fn(e.key)
 }
 
-func (k *Keyring) find(v uint32) (keyEntry, bool) {
-	for _, e := range k.entries {
+func (s *keyringState) find(v uint32) (keyEntry, bool) {
+	for _, e := range s.entries {
 		if e.version == v {
 			return e, true
 		}

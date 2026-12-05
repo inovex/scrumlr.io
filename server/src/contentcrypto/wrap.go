@@ -14,15 +14,20 @@ import (
 const wrapLabel = "scrumlr/board-key/v1"
 
 // WrappedKey is a data key encrypted with the key encryption key of the given version.
+// DEKVersion is the version of the wrapped data key; it is bound through the associated data.
 // Ciphertext is nonce (12 bytes) || AES-256-GCM ciphertext and tag.
 type WrappedKey struct {
 	KEKVersion uint32
+	DEKVersion uint32
 	Ciphertext []byte
 }
 
 // KeyWrapper encrypts and decrypts per-board data keys.
+//
+// The buffer returned by Unwrap belongs to the caller, who must overwrite it with [Zero]
+// once the key is no longer needed (for example when it is evicted from a cache).
 type KeyWrapper interface {
-	Wrap(ctx context.Context, boardID uuid.UUID, dek []byte) (WrappedKey, error)
+	Wrap(ctx context.Context, boardID uuid.UUID, dekVersion uint32, dek []byte) (WrappedKey, error)
 	Unwrap(ctx context.Context, boardID uuid.UUID, wk WrappedKey) ([]byte, error)
 	ActiveVersion() uint32
 	Versions() []uint32
@@ -34,7 +39,11 @@ type localKeyWrapper struct {
 
 // NewLocalKeyWrapper wraps data keys with AES-256-GCM using the keys of the keyring.
 // New wraps use the active key; Unwrap uses the version stored in the wrapped key.
+// A nil keyring is a programming error and panics immediately.
 func NewLocalKeyWrapper(k *Keyring) KeyWrapper {
+	if k == nil {
+		panic("contentcrypto: NewLocalKeyWrapper requires a keyring, got nil")
+	}
 	return &localKeyWrapper{keys: k}
 }
 
@@ -42,7 +51,7 @@ func (w *localKeyWrapper) ActiveVersion() uint32 { return w.keys.ActiveVersion()
 
 func (w *localKeyWrapper) Versions() []uint32 { return w.keys.Versions() }
 
-func (w *localKeyWrapper) Wrap(ctx context.Context, boardID uuid.UUID, dek []byte) (WrappedKey, error) {
+func (w *localKeyWrapper) Wrap(ctx context.Context, boardID uuid.UUID, dekVersion uint32, dek []byte) (WrappedKey, error) {
 	if err := ctx.Err(); err != nil {
 		return WrappedKey{}, err
 	}
@@ -51,6 +60,9 @@ func (w *localKeyWrapper) Wrap(ctx context.Context, boardID uuid.UUID, dek []byt
 	}
 	if boardID == uuid.Nil() {
 		return WrappedKey{}, fmt.Errorf("%w: board", ErrNilID)
+	}
+	if dekVersion == 0 {
+		return WrappedKey{}, fmt.Errorf("%w: data key version must be positive", ErrInvalidVersion)
 	}
 
 	var wk WrappedKey
@@ -63,7 +75,11 @@ func (w *localKeyWrapper) Wrap(ctx context.Context, boardID uuid.UUID, dek []byt
 		if _, err := rand.Read(nonce); err != nil {
 			return fmt.Errorf("generate nonce: %w", err)
 		}
-		wk = WrappedKey{KEKVersion: version, Ciphertext: gcm.Seal(nonce, nonce, dek, wrapAssociatedData(boardID, version))}
+		wk = WrappedKey{
+			KEKVersion: version,
+			DEKVersion: dekVersion,
+			Ciphertext: gcm.Seal(nonce, nonce, dek, wrapAssociatedData(boardID, version, dekVersion)),
+		}
 		return nil
 	})
 	if err != nil {
@@ -90,7 +106,7 @@ func (w *localKeyWrapper) Unwrap(ctx context.Context, boardID uuid.UUID, wk Wrap
 			return ErrDecrypt
 		}
 		nonce, sealed := wk.Ciphertext[:gcm.NonceSize()], wk.Ciphertext[gcm.NonceSize():]
-		plain, err := gcm.Open(nil, nonce, sealed, wrapAssociatedData(boardID, wk.KEKVersion))
+		plain, err := gcm.Open(nil, nonce, sealed, wrapAssociatedData(boardID, wk.KEKVersion, wk.DEKVersion))
 		if err != nil {
 			return ErrDecrypt
 		}
@@ -107,12 +123,14 @@ func (w *localKeyWrapper) Unwrap(ctx context.Context, boardID uuid.UUID, wk Wrap
 	return dek, nil
 }
 
-// wrapAssociatedData is "scrumlr/board-key/v1" || boardID (16 bytes) || KEK version (uint32 big-endian).
-func wrapAssociatedData(boardID uuid.UUID, version uint32) []byte {
-	ad := make([]byte, 0, len(wrapLabel)+len(boardID)+4)
+// wrapAssociatedData is "scrumlr/board-key/v1" || boardID (16 bytes) || KEK version || DEK version
+// (each uint32 big-endian).
+func wrapAssociatedData(boardID uuid.UUID, kekVersion, dekVersion uint32) []byte {
+	ad := make([]byte, 0, len(wrapLabel)+len(boardID)+8)
 	ad = append(ad, wrapLabel...)
 	ad = append(ad, boardID[:]...)
-	return binary.BigEndian.AppendUint32(ad, version)
+	ad = binary.BigEndian.AppendUint32(ad, kekVersion)
+	return binary.BigEndian.AppendUint32(ad, dekVersion)
 }
 
 // newAEAD creates AES-256-GCM for a single operation. The cipher is not cached, so that
@@ -130,6 +148,7 @@ func newAEAD(key []byte) (cipher.AEAD, error) {
 }
 
 // NewDataKey returns 32 random bytes from crypto/rand for a new board data key. It is never derived.
+// The buffer belongs to the caller, who must overwrite it with [Zero] once it is no longer needed.
 func NewDataKey() ([]byte, error) {
 	dek := make([]byte, keySize)
 	if _, err := rand.Read(dek); err != nil {
