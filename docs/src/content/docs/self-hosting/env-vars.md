@@ -375,6 +375,29 @@ The variable `SCRUMLR_JOIN_RATE_LIMIT` sets the number of join requests per 5 se
 The variable `SCRUMLR_TEMPLATE_RATE_LIMIT` sets the number of requests for the templates per second. It defaults to 20
 requests.
 
+### Content encryption
+
+Opt-in, details follow in the documentation on encrypting board contents.
+Encrypts board contents with a key per board that is wrapped by the configured keys.
+
+```ini
+SCRUMLR_CONTENT_ENCRYPTION='off'
+SCRUMLR_CONTENT_ENCRYPTION_KEYS=''
+SCRUMLR_CONTENT_ENCRYPTION_KEYS_FILE=''
+SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY=''
+SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED=''
+```
+
+- `SCRUMLR_CONTENT_ENCRYPTION`: `off` (default), `decrypt` (reads encrypted contents, writes plaintext) or `on`
+  (writes encrypted contents). Change it one step at a time: `off` → `decrypt` → `on` and back the same way.
+- `SCRUMLR_CONTENT_ENCRYPTION_KEYS`: comma separated `<version>:<base64 32 byte key>` entries. Use either this or
+  `SCRUMLR_CONTENT_ENCRYPTION_KEYS_FILE`, a file with the same content.
+- `SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY`: version of the key for new boards; required with more than one key.
+- `SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED`: fingerprint of the active key, confirming the keys are stored safely;
+  required for `on`.
+
+The server refuses to start if the configuration does not match the data, e.g. `off` while encrypted contents exist.
+
 ### Scrumlr Config Path
 
 The path to the Scrumlr configuration file.

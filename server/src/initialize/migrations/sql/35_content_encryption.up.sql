@@ -79,6 +79,10 @@ alter table notes
     add constraint notes_text_or_text_enc check ((text is null) <> (text_enc is null)),
     add constraint notes_text_enc_requires_length check (text_enc is null or text_length is not null);
 
+/* lets the server check at startup whether any encrypted note exists without scanning all notes;
+    the index is empty as long as nothing is encrypted */
+create index if not exists notes_text_enc_present_idx on notes (id) where text_enc is not null;
+
 /* statistics of deleted boards: the plaintext length wins; encrypted notes count with their stored length
     (otherwise as in migration 9) */
 CREATE OR REPLACE FUNCTION record_deleted_board_statistics()

@@ -34,6 +34,7 @@ const (
 	ActionBoardDeleted          Action = "board.deleted"
 	ActionBoardOwnerTransferred Action = "board.owner_transferred"
 	ActionAccessDenied          Action = "access.denied"
+	ActionEncryptionModeChanged Action = "encryption.mode_changed"
 )
 
 // ActorType tells who made a change.
@@ -105,6 +106,7 @@ var actionTargets = map[Action]TargetType{
 	ActionBoardDeleted:          TargetTypeBoard,
 	ActionBoardOwnerTransferred: TargetTypeBoard,
 	ActionAccessDenied:          "",
+	ActionEncryptionModeChanged: TargetTypeSetting,
 }
 
 // AllActions returns every action that can be written and filtered.
@@ -126,6 +128,7 @@ func AllActions() []Action {
 		ActionBoardDeleted,
 		ActionBoardOwnerTransferred,
 		ActionAccessDenied,
+		ActionEncryptionModeChanged,
 	}
 }
 
@@ -153,6 +156,11 @@ func AdminActor(id uuid.UUID) Actor {
 // CLIActor is the operator acting through the server command line.
 func CLIActor() Actor {
 	return Actor{Type: ActorTypeCLI}
+}
+
+// SystemActor is the server itself, e.g. applying its configuration at startup.
+func SystemActor() Actor {
+	return Actor{Type: ActorTypeSystem}
 }
 
 // Target is the object a change was made to. ID is a UUID, a provider slug or a setting key.
@@ -227,6 +235,18 @@ type AccessDeniedDetails struct {
 }
 
 func (AccessDeniedDetails) allowedFor(action Action) bool { return action == ActionAccessDenied }
+
+// EncryptionModeChangedDetails are the details of encryption.mode_changed: the stored and the new content
+// encryption mode and the server instance that changed it.
+type EncryptionModeChangedDetails struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Instance string `json:"instance"`
+}
+
+func (EncryptionModeChangedDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionModeChanged
+}
 
 // Entry is a change to be written to the audit log.
 type Entry struct {
@@ -438,5 +458,19 @@ func AccessDenied(userID uuid.UUID, method, route string) Entry {
 		Actor:   Actor{Type: ActorTypeUser, ID: &userID},
 		Outcome: OutcomeDenied,
 		Details: AccessDeniedDetails{Method: method, Route: route},
+	}
+}
+
+// EncryptionModeSettingKey is the target id of encryption.mode_changed.
+const EncryptionModeSettingKey = "contentEncryptionMode"
+
+// EncryptionModeChanged records the server instance switching the content encryption mode at startup.
+func EncryptionModeChanged(from, to, instance string) Entry {
+	return Entry{
+		Action:  ActionEncryptionModeChanged,
+		Actor:   SystemActor(),
+		Target:  &Target{Type: TargetTypeSetting, ID: EncryptionModeSettingKey},
+		Outcome: OutcomeSuccess,
+		Details: EncryptionModeChangedDetails{From: from, To: to, Instance: instance},
 	}
 }

@@ -54,6 +54,7 @@ CREATE OR REPLACE FUNCTION record_deleted_board_statistics()
         END;
     $$ LANGUAGE plpgsql;
 
+drop index if exists notes_text_enc_present_idx;
 alter table notes
     drop constraint if exists notes_text_enc_requires_length,
     drop constraint if exists notes_text_or_text_enc;

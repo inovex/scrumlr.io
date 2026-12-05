@@ -2,6 +2,7 @@ package auditlog
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,9 +21,21 @@ func TestAllActions_AreExactlyTheContractActions(t *testing.T) {
 		"user.searched", "user.exported", "user.deleted",
 		"board.deleted", "board.owner_transferred",
 		"access.denied",
+		"encryption.mode_changed",
 	}
 
 	assert.ElementsMatch(t, expected, AllActions())
+}
+
+// actionPattern must match the database constraint admin_audit_log_action_check, which rejects other actions.
+var actionPattern = regexp.MustCompile(`^[a-z_]+\.[a-z_]+$`)
+
+func TestAllActions_MatchTheActionConstraintOfTheDatabase(t *testing.T) {
+	for _, action := range AllActions() {
+		t.Run(string(action), func(t *testing.T) {
+			assert.Regexp(t, actionPattern, string(action))
+		})
+	}
 }
 
 func TestParseAction_AcceptsEveryKnownAction(t *testing.T) {
