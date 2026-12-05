@@ -2,6 +2,7 @@
     note that golang-migrate records version 34 as dirty before it runs this file, so after a refused downgrade the
     version has to be set back to 35 and clean (golang-migrate CLI: force 35) before the server starts again.
     the lock keeps new encrypted notes and board keys from appearing between the check and the schema change. */
+set local lock_timeout = '10s';
 lock table notes, board_keys in access exclusive mode;
 
 do
