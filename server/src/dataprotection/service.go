@@ -53,13 +53,24 @@ func NewService(db Database, audit auditlog.Writer, notifier Notifier, revoker R
 // entry of an earlier deletion.
 var errGone = errors.New("the target does not exist")
 
+// runInTx runs fn in a transaction and runs it once more if the transaction failed because of a deadlock or a
+// serialization failure.
+func (s *service) runInTx(ctx context.Context, fn func(ctx context.Context, tx TxDatabase) error) error {
+	err := s.db.RunInTx(ctx, fn)
+	if errors.Is(err, ErrTxConflict) {
+		logger.FromContext(ctx).Infow("transaction conflicted with another one, running it again", "err", err)
+		err = s.db.RunInTx(ctx, fn)
+	}
+	return err
+}
+
 func (s *service) PreviewUserDeletion(ctx context.Context, actor, userID uuid.UUID) (DeletionPlan, error) {
 	if actor == userID {
 		return DeletionPlan{}, ErrSelfDeletion
 	}
 
 	var plan DeletionPlan
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
+	err := s.runInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
 		user, err := tx.GetUser(ctx, userID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errGone
@@ -70,7 +81,7 @@ func (s *service) PreviewUserDeletion(ctx context.Context, actor, userID uuid.UU
 		if isAdmin(user) {
 			return ErrUserIsAdmin
 		}
-		plan, err = s.plan(ctx, tx, userID)
+		plan, err = s.plan(ctx, tx, userID, false)
 		return err
 	})
 	if errors.Is(err, errGone) {
@@ -82,8 +93,14 @@ func (s *service) PreviewUserDeletion(ctx context.Context, actor, userID uuid.UU
 	return plan, nil
 }
 
-// plan reads the current plan of deleting the user.
-func (s *service) plan(ctx context.Context, tx TxDatabase, userID uuid.UUID) (DeletionPlan, error) {
+// plan reads the current plan of deleting the user. lock locks the boards the user owns alone first, so they
+// cannot be handed over meanwhile.
+func (s *service) plan(ctx context.Context, tx TxDatabase, userID uuid.UUID, lock bool) (DeletionPlan, error) {
+	if lock {
+		if err := tx.LockSoleOwnedBoards(ctx, userID); err != nil {
+			return DeletionPlan{}, fmt.Errorf("unable to lock the boards owned by the user: %w", err)
+		}
+	}
 	owned, err := tx.SoleOwnedBoards(ctx, userID)
 	if err != nil {
 		return DeletionPlan{}, fmt.Errorf("unable to read the boards owned by the user: %w", err)
@@ -92,7 +109,7 @@ func (s *service) plan(ctx context.Context, tx TxDatabase, userID uuid.UUID) (De
 	if err != nil {
 		return DeletionPlan{}, fmt.Errorf("unable to count the data of the user: %w", err)
 	}
-	return newPlan(owned, counts, NewBackupNotice(s.backupRetentionDays)), nil
+	return newPlan(userID, owned, counts, NewBackupNotice(s.backupRetentionDays)), nil
 }
 
 // userDeletion is what a committed user deletion changed, for the events after the commit.
@@ -101,6 +118,8 @@ type userDeletion struct {
 	deleted      []uuid.UUID
 	remaining    []uuid.UUID
 	deletedBoard map[uuid.UUID]bool
+	// released are the boards whose shared note was a note of the user
+	released map[uuid.UUID]bool
 }
 
 func (s *service) DeleteUser(ctx context.Context, actor, userID uuid.UUID, request UserDeletion) (DeletionReceipt, error) {
@@ -109,13 +128,16 @@ func (s *service) DeleteUser(ctx context.Context, actor, userID uuid.UUID, reque
 	}
 
 	var result userDeletion
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
+	err := s.runInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
 		var err error
 		result, err = s.deleteUserInTx(ctx, tx, actor, userID, request)
 		return err
 	})
 	if errors.Is(err, errGone) {
 		return DeletionReceipt{}, s.userGone(ctx, userID)
+	}
+	if errors.Is(err, ErrLockTimeout) {
+		return DeletionReceipt{}, s.planAfterLockTimeout(ctx, userID, err)
 	}
 	if err != nil {
 		return DeletionReceipt{}, err
@@ -125,7 +147,34 @@ func (s *service) DeleteUser(ctx context.Context, actor, userID uuid.UUID, reque
 	return result.receipt, nil
 }
 
+// planAfterLockTimeout answers a deletion that waited too long for a lock with the current plan, so the admin can
+// look at it and try again; if it cannot be read, the timeout is returned.
+func (s *service) planAfterLockTimeout(ctx context.Context, userID uuid.UUID, timeout error) error {
+	var plan DeletionPlan
+	err := s.runInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
+		if _, err := tx.GetUser(ctx, userID); errors.Is(err, sql.ErrNoRows) {
+			return errGone
+		} else if err != nil {
+			return err
+		}
+		var err error
+		plan, err = s.plan(ctx, tx, userID, false)
+		return err
+	})
+	if errors.Is(err, errGone) {
+		return s.userGone(ctx, userID)
+	}
+	if err != nil {
+		logger.FromContext(ctx).Errorw("unable to read the plan after a lock timeout", "user", userID, "err", err)
+		return timeout
+	}
+	return &PlanOutdatedError{CurrentPlan: plan}
+}
+
 func (s *service) deleteUserInTx(ctx context.Context, tx TxDatabase, actor, userID uuid.UUID, request UserDeletion) (userDeletion, error) {
+	if err := tx.LockDeletions(ctx); err != nil {
+		return userDeletion{}, fmt.Errorf("unable to wait for other deletions: %w", err)
+	}
 	user, err := tx.LockUser(ctx, userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return userDeletion{}, errGone
@@ -137,7 +186,7 @@ func (s *service) deleteUserInTx(ctx context.Context, tx TxDatabase, actor, user
 		return userDeletion{}, ErrUserIsAdmin
 	}
 
-	plan, err := s.plan(ctx, tx, userID)
+	plan, err := s.plan(ctx, tx, userID, true)
 	if err != nil {
 		return userDeletion{}, err
 	}
@@ -171,6 +220,16 @@ func (s *service) deleteUserInTx(ctx context.Context, tx TxDatabase, actor, user
 			result.deleted = append(result.deleted, decision.ID)
 			result.deletedBoard[decision.ID] = true
 		case ActionTransfer:
+			// the new owner must not be deleted meanwhile; if that just happened, the plan changed
+			if err := tx.LockUserKey(ctx, *decision.NewOwner); errors.Is(err, sql.ErrNoRows) {
+				current, err := s.plan(ctx, tx, userID, false)
+				if err != nil {
+					return userDeletion{}, err
+				}
+				return userDeletion{}, &PlanOutdatedError{CurrentPlan: current}
+			} else if err != nil {
+				return userDeletion{}, fmt.Errorf("unable to lock the new owner: %w", err)
+			}
 			if err := tx.SetRole(ctx, decision.ID, *decision.NewOwner, role.OwnerRole); err != nil {
 				return userDeletion{}, fmt.Errorf("unable to hand the board over: %w", err)
 			}
@@ -191,8 +250,13 @@ func (s *service) deleteUserInTx(ctx context.Context, tx TxDatabase, actor, user
 		}
 	}
 
-	if err := tx.ReleaseSharedNotes(ctx, userID); err != nil {
+	released, err := tx.ReleaseSharedNotes(ctx, userID)
+	if err != nil {
 		return userDeletion{}, fmt.Errorf("unable to release the shared notes of the user: %w", err)
+	}
+	result.released = map[uuid.UUID]bool{}
+	for _, board := range released {
+		result.released[board] = true
 	}
 	if err := tx.ReparentForeignStackChildren(ctx, userID); err != nil {
 		return userDeletion{}, fmt.Errorf("unable to hand over the stacks of the user: %w", err)
@@ -286,6 +350,11 @@ func (s *service) afterUserDeletion(ctx context.Context, userID uuid.UUID, resul
 		}
 	}
 	for _, board := range result.remaining {
+		if result.released[board] {
+			if err := s.notifier.BoardUpdated(ctx, board); err != nil {
+				log.Errorw("unable to update a board after releasing its shared note", "board", board, "err", err)
+			}
+		}
 		if err := s.notifier.BoardContentsChanged(ctx, board); err != nil {
 			log.Errorw("unable to update a board after deleting a participant", "board", board, "err", err)
 		}
@@ -300,7 +369,7 @@ func (s *service) afterUserDeletion(ctx context.Context, userID uuid.UUID, resul
 
 func (s *service) DeleteBoard(ctx context.Context, actor, boardID uuid.UUID, request BoardDeletion) (BoardDeletionReceipt, error) {
 	var receipt BoardDeletionReceipt
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
+	err := s.runInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
 		if _, err := tx.LockBoard(ctx, boardID); errors.Is(err, sql.ErrNoRows) {
 			return errGone
 		} else if err != nil {
@@ -355,7 +424,7 @@ func (s *service) deleteBoardInTx(ctx context.Context, tx TxDatabase, actor uuid
 
 func (s *service) TransferOwnership(ctx context.Context, actor, boardID uuid.UUID, request OwnerTransfer) (adminlookup.BoardSummary, error) {
 	var summary adminlookup.BoardSummary
-	err := s.db.RunInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
+	err := s.runInTx(ctx, func(ctx context.Context, tx TxDatabase) error {
 		if _, err := tx.LockBoard(ctx, boardID); errors.Is(err, sql.ErrNoRows) {
 			return ErrBoardNotFound
 		} else if err != nil {
@@ -385,6 +454,12 @@ func (s *service) TransferOwnership(ctx context.Context, actor, boardID uuid.UUI
 			return ErrPreviousOwnerRequired
 		}
 
+		// the new owner must not be deleted meanwhile
+		if err := tx.LockUserKey(ctx, request.UserID); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotAParticipant
+		} else if err != nil {
+			return fmt.Errorf("unable to lock the new owner: %w", err)
+		}
 		if err := tx.SetRole(ctx, boardID, request.UserID, role.OwnerRole); err != nil {
 			return fmt.Errorf("unable to hand the board over: %w", err)
 		}
@@ -402,6 +477,8 @@ func (s *service) TransferOwnership(ctx context.Context, actor, boardID uuid.UUI
 				return fmt.Errorf("unable to change the previous owner: %w", err)
 			}
 		}
+		// the product allows one owner only; if a board ever had several, all of them are changed and the first by
+		// joinedAt is recorded in the audit log
 		if len(previousOwners) > 0 {
 			previousOwner := previousOwners[0]
 			handling := *request.PreviousOwner

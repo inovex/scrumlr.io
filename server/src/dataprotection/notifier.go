@@ -7,6 +7,7 @@ import (
 
 	"uuid"
 
+	"scrumlr.io/server/boards"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/realtime"
 	"scrumlr.io/server/sessions"
@@ -20,17 +21,25 @@ type Notifier interface {
 	BoardContentsChanged(ctx context.Context, boardID uuid.UUID) error
 	// ParticipantsChanged sends PARTICIPANTS_UPDATED with all sessions of the board.
 	ParticipantsChanged(ctx context.Context, boardID uuid.UUID) error
+	// BoardUpdated sends BOARD_UPDATED with the board, e.g. after its shared note was released.
+	BoardUpdated(ctx context.Context, boardID uuid.UUID) error
+}
+
+// BoardReader reads a board as sent to its clients (boards.BoardService).
+type BoardReader interface {
+	Get(ctx context.Context, id uuid.UUID) (*boards.Board, error)
 }
 
 type notifier struct {
 	broker   *realtime.Broker
+	boards   BoardReader
 	notes    notes.NotesService
 	sessions sessions.SessionService
 }
 
-// NewNotifier returns the Notifier broadcasting on the broker with the current notes and sessions.
-func NewNotifier(broker *realtime.Broker, notes notes.NotesService, sessions sessions.SessionService) Notifier {
-	return &notifier{broker: broker, notes: notes, sessions: sessions}
+// NewNotifier returns the Notifier broadcasting on the broker with the current board, notes and sessions.
+func NewNotifier(broker *realtime.Broker, boards BoardReader, notes notes.NotesService, sessions sessions.SessionService) Notifier {
+	return &notifier{broker: broker, boards: boards, notes: notes, sessions: sessions}
 }
 
 func (n *notifier) BoardDeleted(ctx context.Context, boardID uuid.UUID) error {
@@ -57,6 +66,17 @@ func (n *notifier) ParticipantsChanged(ctx context.Context, boardID uuid.UUID) e
 	}
 	if err := n.broker.BroadcastToBoard(ctx, boardID, realtime.BoardEvent{Type: realtime.BoardEventParticipantsUpdated, Data: boardSessions}); err != nil {
 		return fmt.Errorf("unable to send the participants of board %s: %w", boardID, err)
+	}
+	return nil
+}
+
+func (n *notifier) BoardUpdated(ctx context.Context, boardID uuid.UUID) error {
+	board, err := n.boards.Get(ctx, boardID)
+	if err != nil {
+		return fmt.Errorf("unable to read board %s: %w", boardID, err)
+	}
+	if err := n.broker.BroadcastToBoard(ctx, boardID, realtime.BoardEvent{Type: realtime.BoardEventBoardUpdated, Data: board}); err != nil {
+		return fmt.Errorf("unable to send board %s: %w", boardID, err)
 	}
 	return nil
 }

@@ -689,7 +689,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 		}
 		backupRetentionDays = &days
 	}
-	dataProtectionAPI := dataprotection.NewAPI(initializer.InitializeDataProtectionService(auditWriter, noteService, sessionService, backupRetentionDays))
+	dataProtectionAPI := dataprotection.NewAPI(initializer.InitializeDataProtectionService(auditWriter, boardService, noteService, sessionService, backupRetentionDays))
 
 	s := api.New(
 		basePath,

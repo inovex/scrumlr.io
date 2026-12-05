@@ -2,6 +2,7 @@ package dataprotection
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -40,6 +41,8 @@ type fixture struct {
 	// calls is the order of the recorded calls, e.g. "DeleteUser" or "audit:user.deleted"
 	calls   []string
 	entries []auditlog.Entry
+	// deletedMeanwhile are users whose row is gone when they are locked as new owner
+	deletedMeanwhile map[uuid.UUID]bool
 }
 
 func newFixture(t *testing.T, backupDays *int) *fixture {
@@ -53,10 +56,24 @@ func newFixture(t *testing.T, backupDays *int) *fixture {
 		revoker:  NewMockRevoker(t),
 		clock:    timeprovider.NewMockTimeProvider(t),
 		idb:      &bun.Tx{},
+
+		deletedMeanwhile: map[uuid.UUID]bool{},
 	}
 	f.service = NewService(f.db, f.audit, f.notifier, f.revoker, f.clock, backupDays)
 	f.clock.EXPECT().Now().Return(now).Maybe()
 	f.tx.EXPECT().IDB().Return(f.idb).Maybe()
+	f.tx.EXPECT().LockDeletions(mock.Anything).
+		RunAndReturn(func(context.Context) error { f.recordInTx("LockDeletions"); return nil }).Maybe()
+	f.tx.EXPECT().LockSoleOwnedBoards(mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordInTx("LockSoleOwnedBoards"); return nil }).Maybe()
+	f.tx.EXPECT().LockUserKey(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, id uuid.UUID) error {
+			f.recordInTx("LockUserKey")
+			if f.deletedMeanwhile[id] {
+				return sql.ErrNoRows
+			}
+			return nil
+		}).Maybe()
 	return f
 }
 

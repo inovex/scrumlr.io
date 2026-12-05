@@ -3,6 +3,7 @@ package dataprotection
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -19,10 +20,42 @@ import (
 // StatementTimeout bounds every statement of a deletion or transfer (SET LOCAL statement_timeout).
 const StatementTimeout = 30 * time.Second
 
+// LockTimeout bounds the wait for every lock of a deletion or transfer (SET LOCAL lock_timeout).
+const LockTimeout = 10 * time.Second
+
+// userDeletionLock is the key of the transaction level advisory lock that runs user deletions one after another.
+// Deletions are rare; one at a time keeps their row locks from deadlocking each other.
+const userDeletionLock int64 = 0x5c41_d0e1_e7e0
+
+var (
+	// ErrTxConflict marks a transaction that failed because of a deadlock or a serialization failure; it can be
+	// run again.
+	ErrTxConflict = errors.New("the transaction conflicted with another one")
+	// ErrLockTimeout marks a transaction that waited longer than LockTimeout for a lock.
+	ErrLockTimeout = errors.New("waited too long for a lock")
+)
+
+// classifyTxError marks deadlocks and serialization failures with ErrTxConflict and lock timeouts with
+// ErrLockTimeout; the error of the driver stays available. Other errors are returned unchanged.
+func classifyTxError(err error) error {
+	var driver interface{ SQLState() string }
+	if err == nil || !errors.As(err, &driver) {
+		return err
+	}
+	switch driver.SQLState() {
+	case "40P01", "40001":
+		return fmt.Errorf("%w: %w", ErrTxConflict, err)
+	case "55P03":
+		return fmt.Errorf("%w: %w", ErrLockTimeout, err)
+	}
+	return err
+}
+
 // Database runs the changes of this package in one transaction and finds earlier deletions in the audit log.
 type Database interface {
-	// RunInTx runs fn in one transaction with the StatementTimeout. The transaction commits when fn returns nil and
-	// rolls back otherwise; the error of fn is returned.
+	// RunInTx runs fn in one transaction with the StatementTimeout and the LockTimeout. The transaction commits when
+	// fn returns nil and rolls back otherwise; the error of fn is returned, deadlocks and serialization failures
+	// marked with ErrTxConflict and lock timeouts with ErrLockTimeout.
 	RunInTx(ctx context.Context, fn func(ctx context.Context, tx TxDatabase) error) error
 	// FindAuditEntry returns the latest audit log entry of the action on the target; sql.ErrNoRows if there is none.
 	FindAuditEntry(ctx context.Context, action auditlog.Action, targetID uuid.UUID) (auditlog.DatabaseEntry, error)
@@ -33,6 +66,14 @@ type TxDatabase interface {
 	// IDB is the transaction, e.g. to write the audit log entry with auditlog.Writer.WriteTx.
 	IDB() bun.IDB
 
+	// LockDeletions waits for other user deletions; the lock is held until the end of the transaction.
+	LockDeletions(ctx context.Context) error
+	// LockSoleOwnedBoards locks the boards on which the user is the only OWNER with SELECT … FOR UPDATE, in the
+	// order of their ids, like a transfer that locks its board first.
+	LockSoleOwnedBoards(ctx context.Context, userID uuid.UUID) error
+	// LockUserKey keeps the user from being deleted until the end of the transaction (FOR KEY SHARE);
+	// sql.ErrNoRows if the user does not exist anymore.
+	LockUserKey(ctx context.Context, userID uuid.UUID) error
 	// GetUser reads a user without locking it.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// LockUser reads a user with SELECT … FOR UPDATE.
@@ -44,8 +85,8 @@ type TxDatabase interface {
 	CountUserData(ctx context.Context, userID uuid.UUID) (PlanCounts, error)
 	// MemberBoards returns the boards the user has a session on.
 	MemberBoards(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
-	// ReleaseSharedNotes sets boards.shared_note to null where a note of the user is shared.
-	ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) error
+	// ReleaseSharedNotes sets boards.shared_note to null where a note of the user is shared and returns these boards.
+	ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	// ReparentForeignStackChildren hands every stack of a note of the user with children of other users over to the
 	// child with the highest rank, like the deletion of a single note.
 	ReparentForeignStackChildren(ctx context.Context, userID uuid.UUID) error
@@ -82,12 +123,18 @@ func NewDatabase(db *bun.DB) Database {
 }
 
 func (d *database) RunInTx(ctx context.Context, fn func(ctx context.Context, tx TxDatabase) error) error {
-	return d.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("set local statement_timeout = %d", StatementTimeout.Milliseconds())); err != nil {
-			return fmt.Errorf("unable to limit the statements of the transaction: %w", err)
+	err := d.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		for _, limit := range []string{
+			fmt.Sprintf("set local statement_timeout = %d", StatementTimeout.Milliseconds()),
+			fmt.Sprintf("set local lock_timeout = %d", LockTimeout.Milliseconds()),
+		} {
+			if _, err := tx.ExecContext(ctx, limit); err != nil {
+				return fmt.Errorf("unable to limit the transaction: %w", err)
+			}
 		}
 		return fn(ctx, &txDatabase{tx: tx})
 	})
+	return classifyTxError(err)
 }
 
 func (d *database) FindAuditEntry(ctx context.Context, action auditlog.Action, targetID uuid.UUID) (auditlog.DatabaseEntry, error) {
@@ -141,6 +188,21 @@ func (t *txDatabase) readUser(ctx context.Context, query string, id uuid.UUID) (
 		return User{}, err
 	}
 	return User(user), nil
+}
+
+func (t *txDatabase) LockDeletions(ctx context.Context) error {
+	_, err := t.tx.ExecContext(ctx, `select pg_advisory_xact_lock(?)`, userDeletionLock)
+	return err
+}
+
+func (t *txDatabase) LockSoleOwnedBoards(ctx context.Context, userID uuid.UUID) error {
+	locked := []databaseID{}
+	return t.tx.NewRaw(`select b.id from boards b where b.id in (`+soleOwnedBoardsOf+`) order by b.id for update of b`, userID).Scan(ctx, &locked)
+}
+
+func (t *txDatabase) LockUserKey(ctx context.Context, userID uuid.UUID) error {
+	var locked databaseID
+	return t.tx.NewRaw(`select id from users where id = ? for key share`, userID).Scan(ctx, &locked)
 }
 
 func (t *txDatabase) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -259,9 +321,10 @@ func (t *txDatabase) MemberBoards(ctx context.Context, userID uuid.UUID) ([]uuid
 	return ids(rows), err
 }
 
-func (t *txDatabase) ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) error {
-	_, err := t.tx.ExecContext(ctx, `update boards set shared_note = null where shared_note in (select id from notes where author = ?)`, userID)
-	return err
+func (t *txDatabase) ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows := []databaseID{}
+	err := t.tx.NewRaw(`update boards set shared_note = null where shared_note in (select id from notes where author = ?) returning id`, userID).Scan(ctx, &rows)
+	return ids(rows), err
 }
 
 // ReparentForeignStackChildren works like the deletion of a single note: the child of another user with the

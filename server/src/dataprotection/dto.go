@@ -40,6 +40,10 @@ const (
 // MaxBodyBytes is the size limit of request bodies.
 const MaxBodyBytes = 16 * 1024
 
+// MaxUserDeletionBodyBytes is the size limit of the body of a user deletion, which has a decision for every board
+// the user owns alone.
+const MaxUserDeletionBodyBytes = 1024 * 1024
+
 // Machine readable error codes.
 const (
 	CodeInvalidID             = "INVALID_ID"

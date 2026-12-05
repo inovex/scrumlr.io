@@ -383,3 +383,45 @@ func TestTransferOwnership_ToTheOwnerIsRejectedEvenWithoutPreviousOwnerHandling(
 
 	assert.ErrorIs(t, err, ErrAlreadyOwner, "the state is checked before the form of the request")
 }
+
+func TestTransferOwnership_LocksTheNewOwnerBeforeHandingTheBoardOver(t *testing.T) {
+	s := newBoardScenario()
+	f := newFixture(t, nil)
+	f.expectTx()
+	f.expectTransferReads(s, role.ParticipantRole, []uuid.UUID{})
+	f.tx.EXPECT().SetRole(mock.Anything, s.board, s.target, role.OwnerRole).
+		Run(func(context.Context, uuid.UUID, uuid.UUID, role.Role) { f.recordInTx("SetRole") }).Return(nil).Once()
+	f.expectAudit(map[auditlog.Action]uuid.UUID{}, "")
+	f.expectParticipantsChanged(s, nil)
+
+	_, err := f.service.TransferOwnership(context.Background(), s.actor, s.board, OwnerTransfer{UserID: s.target})
+
+	require.NoError(t, err)
+	f.assertOrder("LockUserKey", "SetRole")
+}
+
+func TestTransferOwnership_ToUserDeletedMeanwhileIsNoParticipant(t *testing.T) {
+	s := newBoardScenario()
+	f := newFixture(t, nil)
+	f.deletedMeanwhile[s.target] = true
+	f.expectTx()
+	f.expectTransferReads(s, role.ParticipantRole, []uuid.UUID{})
+	// no expectations on changes, audit and notifier
+
+	_, err := f.service.TransferOwnership(context.Background(), s.actor, s.board, OwnerTransfer{UserID: s.target})
+
+	assert.ErrorIs(t, err, ErrNotAParticipant)
+	assert.False(t, f.committed)
+}
+
+func TestDeleteBoardAndTransfer_LockTimeoutIsUnavailable(t *testing.T) {
+	s := newBoardScenario()
+	f := newFixture(t, nil)
+	f.expectTxAttempts(ErrLockTimeout, ErrLockTimeout)
+
+	_, deleteErr := f.service.DeleteBoard(context.Background(), s.actor, s.board, BoardDeletion{ReasonCode: auditlog.ReasonOther})
+	_, transferErr := f.service.TransferOwnership(context.Background(), s.actor, s.board, OwnerTransfer{UserID: s.target})
+
+	assert.ErrorIs(t, deleteErr, ErrLockTimeout)
+	assert.ErrorIs(t, transferErr, ErrLockTimeout)
+}

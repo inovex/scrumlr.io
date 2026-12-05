@@ -132,12 +132,26 @@ func (s *DatabaseDataProtectionTestSuite) Test_Database_TransactionHasTheStateme
 		var timeout string
 		s.Require().NoError(tx.IDB().NewRaw(`show statement_timeout`).Scan(ctx, &timeout))
 		s.Equal("30s", timeout)
+
+		var lockTimeout string
+		s.Require().NoError(tx.IDB().NewRaw(`show lock_timeout`).Scan(ctx, &lockTimeout))
+		s.Equal("10s", lockTimeout)
+	})
+}
+
+func (s *DatabaseDataProtectionTestSuite) Test_Database_LocksOfAUserDeletion() {
+	s.inTx(func(ctx context.Context, tx TxDatabase) {
+		s.Require().NoError(tx.LockDeletions(ctx))
+		s.Require().NoError(tx.LockSoleOwnedBoards(ctx, s.ada))
+		s.Require().NoError(tx.LockUserKey(ctx, s.bob))
+		s.ErrorIs(tx.LockUserKey(ctx, uuid.New()), sql.ErrNoRows, "a deleted new owner")
 	})
 }
 
 func (s *DatabaseDataProtectionTestSuite) Test_Database_FailingTransactionChangesNothing() {
 	err := s.database.RunInTx(context.Background(), func(ctx context.Context, tx TxDatabase) error {
-		s.Require().NoError(tx.ReleaseSharedNotes(ctx, s.ada))
+		_, err := tx.ReleaseSharedNotes(ctx, s.ada)
+		s.Require().NoError(err)
 		s.Require().NoError(tx.ReparentForeignStackChildren(ctx, s.ada))
 		s.Require().NoError(tx.DeleteNotes(ctx, s.ada))
 		s.Require().NoError(tx.DeleteUser(ctx, s.ada))
@@ -218,7 +232,9 @@ func (s *DatabaseDataProtectionTestSuite) Test_Database_MemberBoardsAreTheBoards
 
 func (s *DatabaseDataProtectionTestSuite) Test_Database_ReleaseSharedNotesUnsharesNotesOfTheUser() {
 	s.inTx(func(ctx context.Context, tx TxDatabase) {
-		s.Require().NoError(tx.ReleaseSharedNotes(ctx, s.ada))
+		boards, err := tx.ReleaseSharedNotes(ctx, s.ada)
+		s.Require().NoError(err)
+		s.Equal([]uuid.UUID{s.shared}, boards, "the boards that showed a note of the user")
 	})
 
 	s.Equal(0, s.count(`select count(*) from boards where shared_note is not null`))
@@ -230,13 +246,15 @@ func (s *DatabaseDataProtectionTestSuite) Test_Database_ReparentHandsTheStackToT
 	})
 
 	s.Nil(s.stackOf(s.caraChild), "the child with the highest rank becomes the parent")
+	s.Equal(10, s.count(`select rank from notes where id = ?`, s.caraChild), "the new parent takes over the rank of the old parent")
 	s.Equal(&s.caraChild, s.stackOf(s.bobChild))
 	s.Equal(&s.bobParent, s.stackOf(s.adaChild), "stacks of others are untouched")
 }
 
 func (s *DatabaseDataProtectionTestSuite) Test_Database_DeletingAllStepsKeepsTheNotesOfOthers() {
 	s.inTx(func(ctx context.Context, tx TxDatabase) {
-		s.Require().NoError(tx.ReleaseSharedNotes(ctx, s.ada))
+		_, err := tx.ReleaseSharedNotes(ctx, s.ada)
+		s.Require().NoError(err)
 		s.Require().NoError(tx.ReparentForeignStackChildren(ctx, s.ada))
 		s.Require().NoError(tx.DeleteNotes(ctx, s.ada))
 		s.Require().NoError(tx.DeleteUser(ctx, s.ada))
@@ -306,7 +324,7 @@ func (s *DatabaseDataProtectionTestSuite) Test_Database_TransferChangesRolesAndR
 		s.Equal(2, summary.ParticipantCount)
 	})
 
-	s.Equal(3, s.count(`select count(*) from notes where author = ?`, s.bob), "the notes of the removed owner stay")
+	s.Equal(2, s.count(`select count(*) from notes where author = ?`, s.bob), "the notes of the removed owner stay")
 }
 
 // Audit log

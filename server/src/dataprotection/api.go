@@ -95,7 +95,7 @@ func (a *API) previewUserDeletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body previewRequestBody
-	if !decodeBody(w, r, &body) {
+	if !decodeBody(w, r, &body, MaxBodyBytes) {
 		return
 	}
 	if !checkMode(w, r, body.Mode) {
@@ -135,7 +135,7 @@ func (a *API) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body deleteUserRequestBody
-	if !decodeBody(w, r, &body) {
+	if !decodeBody(w, r, &body, MaxUserDeletionBodyBytes) {
 		return
 	}
 	if body.Mode == nil || body.PlanVersion == nil || *body.PlanVersion == "" {
@@ -199,7 +199,7 @@ func (a *API) deleteBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body deleteBoardRequestBody
-	if !decodeBody(w, r, &body) {
+	if !decodeBody(w, r, &body, MaxBodyBytes) {
 		return
 	}
 	reason, ok := checkReason(w, r, body.ReasonCode, true)
@@ -241,7 +241,7 @@ func (a *API) transferOwnership(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body transferRequestBody
-	if !decodeBody(w, r, &body) {
+	if !decodeBody(w, r, &body, MaxBodyBytes) {
 		return
 	}
 	if body.UserID == nil {
@@ -281,9 +281,9 @@ func actorAndID(w http.ResponseWriter, r *http.Request) (uuid.UUID, uuid.UUID, b
 	return actor, id, true
 }
 
-// decodeBody reads a JSON object of at most MaxBodyBytes without unknown fields or answers 400 INVALID_REQUEST.
-func decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+// decodeBody reads a JSON object of at most limit bytes without unknown fields or answers 400 INVALID_REQUEST.
+func decodeBody(w http.ResponseWriter, r *http.Request, target any, limit int64) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		invalidRequest(w, r, errors.New("the body is no valid request"))
@@ -375,6 +375,9 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, message string, err e
 		common.Throw(w, r, common.BadRequestErrorWithCode(ErrPreviousOwnerRequired, CodePreviousOwnerRequired))
 	case errors.Is(err, ErrModeNotSupported):
 		common.Throw(w, r, notImplemented(ErrModeNotSupported))
+	case errors.Is(err, ErrLockTimeout):
+		logger.FromRequest(r).Warnw(message, "err", err)
+		common.Throw(w, r, &common.APIError{StatusCode: http.StatusServiceUnavailable, StatusText: "Service unavailable.", ErrorText: "try again later"})
 	default:
 		if code, ok := unprocessableCode(err); ok {
 			common.Throw(w, r, common.UnprocessableEntityErrorWithCode(err, code))

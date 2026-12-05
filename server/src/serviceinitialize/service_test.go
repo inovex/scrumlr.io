@@ -271,7 +271,7 @@ func TestInitializeDataProtectionService(t *testing.T) {
 
 	for name, backupDays := range map[string]*int{"without backup rotation": nil, "with backup rotation": &days} {
 		t.Run(name, func(t *testing.T) {
-			service := initializer.InitializeDataProtectionService(auditlog.NewMockWriter(t), notes.NewMockNotesService(t), sessions.NewMockSessionService(t), backupDays)
+			service := initializer.InitializeDataProtectionService(auditlog.NewMockWriter(t), boards.NewMockBoardService(t), notes.NewMockNotesService(t), sessions.NewMockSessionService(t), backupDays)
 
 			assert.NotNil(t, service)
 		})

@@ -435,20 +435,31 @@ func (_c *MockTxDatabase_MemberBoards_Call) RunAndReturn(run func(ctx context.Co
 }
 
 // ReleaseSharedNotes provides a mock function for the type MockTxDatabase
-func (_mock *MockTxDatabase) ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) error {
+func (_mock *MockTxDatabase) ReleaseSharedNotes(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	ret := _mock.Called(ctx, userID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ReleaseSharedNotes")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+	var r0 []uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) ([]uuid.UUID, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) []uuid.UUID); ok {
 		r0 = returnFunc(ctx, userID)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]uuid.UUID)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockTxDatabase_ReleaseSharedNotes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseSharedNotes'
@@ -481,12 +492,12 @@ func (_c *MockTxDatabase_ReleaseSharedNotes_Call) Run(run func(ctx context.Conte
 	return _c
 }
 
-func (_c *MockTxDatabase_ReleaseSharedNotes_Call) Return(err error) *MockTxDatabase_ReleaseSharedNotes_Call {
-	_c.Call.Return(err)
+func (_c *MockTxDatabase_ReleaseSharedNotes_Call) Return(uUIDs []uuid.UUID, err error) *MockTxDatabase_ReleaseSharedNotes_Call {
+	_c.Call.Return(uUIDs, err)
 	return _c
 }
 
-func (_c *MockTxDatabase_ReleaseSharedNotes_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) error) *MockTxDatabase_ReleaseSharedNotes_Call {
+func (_c *MockTxDatabase_ReleaseSharedNotes_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)) *MockTxDatabase_ReleaseSharedNotes_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1185,6 +1196,171 @@ func (_c *MockTxDatabase_GetBoardSummary_Call) Return(boardSummary adminlookup.B
 }
 
 func (_c *MockTxDatabase_GetBoardSummary_Call) RunAndReturn(run func(ctx context.Context, boardID uuid.UUID) (adminlookup.BoardSummary, error)) *MockTxDatabase_GetBoardSummary_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockSoleOwnedBoards provides a mock function for the type MockTxDatabase
+func (_mock *MockTxDatabase) LockSoleOwnedBoards(ctx context.Context, userID uuid.UUID) error {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockSoleOwnedBoards")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTxDatabase_LockSoleOwnedBoards_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockSoleOwnedBoards'
+type MockTxDatabase_LockSoleOwnedBoards_Call struct {
+	*mock.Call
+}
+
+// LockSoleOwnedBoards is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockTxDatabase_Expecter) LockSoleOwnedBoards(ctx any, userID any) *MockTxDatabase_LockSoleOwnedBoards_Call {
+	return &MockTxDatabase_LockSoleOwnedBoards_Call{Call: _e.mock.On("LockSoleOwnedBoards", ctx, userID)}
+}
+
+func (_c *MockTxDatabase_LockSoleOwnedBoards_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockTxDatabase_LockSoleOwnedBoards_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTxDatabase_LockSoleOwnedBoards_Call) Return(err error) *MockTxDatabase_LockSoleOwnedBoards_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTxDatabase_LockSoleOwnedBoards_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) error) *MockTxDatabase_LockSoleOwnedBoards_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockUserKey provides a mock function for the type MockTxDatabase
+func (_mock *MockTxDatabase) LockUserKey(ctx context.Context, userID uuid.UUID) error {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockUserKey")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTxDatabase_LockUserKey_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockUserKey'
+type MockTxDatabase_LockUserKey_Call struct {
+	*mock.Call
+}
+
+// LockUserKey is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockTxDatabase_Expecter) LockUserKey(ctx any, userID any) *MockTxDatabase_LockUserKey_Call {
+	return &MockTxDatabase_LockUserKey_Call{Call: _e.mock.On("LockUserKey", ctx, userID)}
+}
+
+func (_c *MockTxDatabase_LockUserKey_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockTxDatabase_LockUserKey_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTxDatabase_LockUserKey_Call) Return(err error) *MockTxDatabase_LockUserKey_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTxDatabase_LockUserKey_Call) RunAndReturn(run func(ctx context.Context, userID uuid.UUID) error) *MockTxDatabase_LockUserKey_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockDeletions provides a mock function for the type MockTxDatabase
+func (_mock *MockTxDatabase) LockDeletions(ctx context.Context) error {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockDeletions")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) error); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTxDatabase_LockDeletions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockDeletions'
+type MockTxDatabase_LockDeletions_Call struct {
+	*mock.Call
+}
+
+// LockDeletions is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTxDatabase_Expecter) LockDeletions(ctx any) *MockTxDatabase_LockDeletions_Call {
+	return &MockTxDatabase_LockDeletions_Call{Call: _e.mock.On("LockDeletions", ctx)}
+}
+
+func (_c *MockTxDatabase_LockDeletions_Call) Run(run func(ctx context.Context)) *MockTxDatabase_LockDeletions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTxDatabase_LockDeletions_Call) Return(err error) *MockTxDatabase_LockDeletions_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTxDatabase_LockDeletions_Call) RunAndReturn(run func(ctx context.Context) error) *MockTxDatabase_LockDeletions_Call {
 	_c.Call.Return(run)
 	return _c
 }

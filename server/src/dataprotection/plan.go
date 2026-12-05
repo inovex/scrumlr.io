@@ -15,13 +15,16 @@ import (
 	"scrumlr.io/server/users"
 )
 
-// PlanVersion returns the version of a plan: a hex sha256 over the boards sorted by id with their candidate ids
-// sorted. Names, roles, counts and the order of the input do not change the version.
-func PlanVersion(boards []SoleOwnerBoard) string {
+// PlanVersion returns the version of the plan of deleting the user: a hex sha256 over the user id and the boards
+// sorted by id with their candidate ids sorted. Names, roles, counts and the order of the input do not change the
+// version; the plan of one user is never valid for another.
+func PlanVersion(userID uuid.UUID, boards []SoleOwnerBoard) string {
 	sorted := slices.Clone(boards)
 	slices.SortFunc(sorted, func(a, b SoleOwnerBoard) int { return a.ID.Compare(b.ID) })
 
 	hash := sha256.New()
+	hash.Write([]byte(userID.String()))
+	hash.Write([]byte{'\n'})
 	for _, board := range sorted {
 		candidates := make([]uuid.UUID, 0, len(board.Candidates))
 		for _, candidate := range board.Candidates {
@@ -105,7 +108,7 @@ func roleRank(r role.Role) int {
 }
 
 // newPlan builds the plan of deleting a user from the boards the user owns alone and the counts.
-func newPlan(owned []OwnedBoard, counts PlanCounts, notice auditlog.BackupNotice) DeletionPlan {
+func newPlan(userID uuid.UUID, owned []OwnedBoard, counts PlanCounts, notice auditlog.BackupNotice) DeletionPlan {
 	boards := make([]SoleOwnerBoard, 0, len(owned))
 	for _, board := range owned {
 		boards = append(boards, SoleOwnerBoard{
@@ -116,7 +119,7 @@ func newPlan(owned []OwnedBoard, counts PlanCounts, notice auditlog.BackupNotice
 		})
 	}
 	return DeletionPlan{
-		PlanVersion:     PlanVersion(boards),
+		PlanVersion:     PlanVersion(userID, boards),
 		Counts:          counts,
 		SoleOwnerBoards: boards,
 		BackupNotice:    notice,

@@ -278,7 +278,7 @@ func TestAPI_DeleteUserRejectsInvalidBodies(t *testing.T) {
 		{"unknown action", fmt.Sprintf(`{"mode":"DELETE","planVersion":"v1","boards":[{"id":%q,"action":"KEEP"}],"reasonCode":"OTHER"}`, board), CodeInvalidRequest},
 		{"invalid board id", `{"mode":"DELETE","planVersion":"v1","boards":[{"id":"nope","action":"DELETE_BOARD"}],"reasonCode":"OTHER"}`, CodeInvalidRequest},
 		{"invalid new owner", fmt.Sprintf(`{"mode":"DELETE","planVersion":"v1","boards":[{"id":%q,"action":"TRANSFER","newOwner":"nope"}],"reasonCode":"OTHER"}`, board), CodeInvalidRequest},
-		{"too large", `{"mode":"DELETE","planVersion":"` + strings.Repeat("a", MaxBodyBytes) + `","boards":[],"reasonCode":"OTHER"}`, CodeInvalidRequest},
+		{"too large", `{"mode":"DELETE","planVersion":"` + strings.Repeat("a", MaxUserDeletionBodyBytes) + `","boards":[],"reasonCode":"OTHER"}`, CodeInvalidRequest},
 		{"no reason", `{"mode":"DELETE","planVersion":"v1","boards":[]}`, CodeInvalidReason},
 		{"unknown reason", `{"mode":"DELETE","planVersion":"v1","boards":[],"reasonCode":"BORED"}`, CodeInvalidReason},
 		{"abandoned is only for boards", `{"mode":"DELETE","planVersion":"v1","boards":[],"reasonCode":"ABANDONED"}`, CodeInvalidReason},
@@ -547,4 +547,50 @@ func TestAPI_TransferOwnershipErrorsCarryTheirCodes(t *testing.T) {
 			requireErrorCode(t, response, c.status, c.code)
 		})
 	}
+}
+
+func TestAPI_DeleteUserAcceptsTwoHundredBoardDecisions(t *testing.T) {
+	router, service := newAPITest(t)
+	actor, user := uuid.New(), uuid.New()
+	decisions := make([]string, 0, 200)
+	for range 200 {
+		decisions = append(decisions, fmt.Sprintf(`{"id":%q,"action":"TRANSFER","newOwner":%q}`, uuid.New(), uuid.New()))
+	}
+	body := `{"mode":"DELETE","planVersion":"v1","boards":[` + strings.Join(decisions, ",") + `],"reasonCode":"OTHER"}`
+	require.Greater(t, len(body), MaxBodyBytes, "more than the limit of the other endpoints")
+	service.EXPECT().DeleteUser(mock.Anything, actor, user, mock.MatchedBy(func(request UserDeletion) bool { return len(request.Boards) == 200 })).
+		Return(DeletionReceipt{}, nil)
+
+	response := serve(router, &actor, http.MethodDelete, userPath(user), body)
+
+	assert.Equal(t, http.StatusOK, response.Code, response.Body.String())
+}
+
+func TestAPI_OtherEndpointsKeepTheSmallBodyLimit(t *testing.T) {
+	large := strings.Repeat("a", MaxBodyBytes)
+	routes := []struct{ method, path, body string }{
+		{http.MethodDelete, boardPath(uuid.New()), `{"reasonCode":"OTHER","ticketRef":"` + large + `"}`},
+		{http.MethodPut, ownerPath(uuid.New()), fmt.Sprintf(`{"userId":%q,"ticketRef":"%s"}`, uuid.New(), large)},
+	}
+	for _, route := range routes {
+		t.Run(route.method, func(t *testing.T) {
+			router, _ := newAPITest(t)
+			actor := uuid.New()
+
+			response := serve(router, &actor, route.method, route.path, route.body)
+
+			requireErrorCode(t, response, http.StatusBadRequest, CodeInvalidRequest)
+		})
+	}
+}
+
+func TestAPI_LockTimeoutsAreUnavailableWithoutDetails(t *testing.T) {
+	router, service := newAPITest(t)
+	actor, board := uuid.New(), uuid.New()
+	service.EXPECT().DeleteBoard(mock.Anything, actor, board, mock.Anything).Return(BoardDeletionReceipt{}, fmt.Errorf("pq: secret detail: %w", ErrLockTimeout))
+
+	response := serve(router, &actor, http.MethodDelete, boardPath(board), `{"reasonCode":"OTHER"}`)
+
+	assert.Equal(t, http.StatusServiceUnavailable, response.Code)
+	assert.NotContains(t, response.Body.String(), "secret detail")
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +74,7 @@ func (s userScenario) expectedBoards() []SoleOwnerBoard {
 }
 
 func (s userScenario) planVersion() string {
-	return PlanVersion(s.expectedBoards())
+	return PlanVersion(s.user, s.expectedBoards())
 }
 
 func (s userScenario) request(decisions ...BoardDecision) UserDeletion {
@@ -127,11 +128,19 @@ func (f *fixture) expectDeletionSteps(s userScenario, failStep string) {
 			f.recordInTx("SetRole")
 			return result("SetRole")
 		}).Maybe()
+	// the shared note of the user is shown on the shared board
+	f.tx.EXPECT().ReleaseSharedNotes(mock.Anything, s.user).
+		RunAndReturn(func(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+			f.recordInTx("ReleaseSharedNotes")
+			if failStep == "ReleaseSharedNotes" {
+				return nil, errBroken
+			}
+			return []uuid.UUID{s.shared}, nil
+		}).Maybe()
 	for _, step := range []struct {
 		name string
 		call func() *mock.Call
 	}{
-		{"ReleaseSharedNotes", func() *mock.Call { return f.tx.EXPECT().ReleaseSharedNotes(mock.Anything, s.user).Call }},
 		{"ReparentForeignStackChildren", func() *mock.Call { return f.tx.EXPECT().ReparentForeignStackChildren(mock.Anything, s.user).Call }},
 		{"DeleteNotes", func() *mock.Call { return f.tx.EXPECT().DeleteNotes(mock.Anything, s.user).Call }},
 		{"DeleteUser", func() *mock.Call { return f.tx.EXPECT().DeleteUser(mock.Anything, s.user).Call }},
@@ -155,6 +164,8 @@ func (f *fixture) expectEventsAfterCommit(s userScenario, eventErr, revokeErr er
 			f.recordAfterCommit("BoardContentsChanged:shared")
 			return eventErr
 		}).Maybe()
+	f.notifier.EXPECT().BoardUpdated(mock.Anything, s.shared).
+		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("BoardUpdated:shared"); return eventErr }).Maybe()
 	f.revoker.EXPECT().Revoke(mock.Anything, s.user).
 		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("Revoke"); return revokeErr }).Maybe()
 }
@@ -228,7 +239,7 @@ func TestPreviewUserDeletion_OfUserWithoutBoardsHasNoSoleOwnerBoards(t *testing.
 	require.NoError(t, err)
 	assert.NotNil(t, plan.SoleOwnerBoards)
 	assert.Empty(t, plan.SoleOwnerBoards)
-	assert.Equal(t, PlanVersion(nil), plan.PlanVersion)
+	assert.Equal(t, PlanVersion(s.user, nil), plan.PlanVersion)
 }
 
 func TestPreviewUserDeletion_OfOwnAccountIsRejectedWithoutReading(t *testing.T) {
@@ -445,7 +456,7 @@ func TestDeleteUser_OfUserWithoutBoardsOnlyRevokesTheSessions(t *testing.T) {
 	f.tx.EXPECT().SoleOwnedBoards(mock.Anything, s.user).Return([]OwnedBoard{}, nil)
 	f.tx.EXPECT().CountUserData(mock.Anything, s.user).Return(PlanCounts{Notes: 1}, nil)
 	f.tx.EXPECT().MemberBoards(mock.Anything, s.user).Return([]uuid.UUID{}, nil)
-	f.tx.EXPECT().ReleaseSharedNotes(mock.Anything, s.user).Return(nil)
+	f.tx.EXPECT().ReleaseSharedNotes(mock.Anything, s.user).Return([]uuid.UUID{}, nil)
 	f.tx.EXPECT().ReparentForeignStackChildren(mock.Anything, s.user).Return(nil)
 	f.tx.EXPECT().DeleteNotes(mock.Anything, s.user).Return(nil)
 	f.tx.EXPECT().DeleteUser(mock.Anything, s.user).Return(nil)
@@ -453,7 +464,7 @@ func TestDeleteUser_OfUserWithoutBoardsOnlyRevokesTheSessions(t *testing.T) {
 	f.revoker.EXPECT().Revoke(mock.Anything, s.user).Return(nil).Once()
 
 	receipt, err := f.service.DeleteUser(context.Background(), s.actor, s.user,
-		UserDeletion{PlanVersion: PlanVersion(nil), Boards: []BoardDecision{}, ReasonCode: auditlog.ReasonOther})
+		UserDeletion{PlanVersion: PlanVersion(s.user, nil), Boards: []BoardDecision{}, ReasonCode: auditlog.ReasonOther})
 
 	require.NoError(t, err)
 	assert.Equal(t, auditID, receipt.AuditID)
@@ -514,6 +525,8 @@ func TestDeleteUser_SendsEventsAndRevokesTheSessionsAfterTheCommit(t *testing.T)
 		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("BoardContentsChanged:team"); return nil }).Once()
 	f.notifier.EXPECT().BoardContentsChanged(mock.Anything, s.shared).
 		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("BoardContentsChanged:shared"); return nil }).Once()
+	f.notifier.EXPECT().BoardUpdated(mock.Anything, s.shared).
+		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("BoardUpdated:shared"); return nil }).Once()
 	f.revoker.EXPECT().Revoke(mock.Anything, s.user).
 		RunAndReturn(func(context.Context, uuid.UUID) error { f.recordAfterCommit("Revoke"); return nil }).Once()
 
@@ -523,6 +536,7 @@ func TestDeleteUser_SendsEventsAndRevokesTheSessionsAfterTheCommit(t *testing.T)
 	f.assertOrder("commit", "BoardDeleted:solo", "Revoke")
 	f.assertOrder("commit", "BoardContentsChanged:team", "Revoke")
 	f.assertOrder("commit", "BoardContentsChanged:shared", "Revoke")
+	f.assertOrder("commit", "BoardUpdated:shared", "BoardContentsChanged:shared")
 }
 
 func TestDeleteUser_FailingEventsAndRevocationDoNotFailTheDeletion(t *testing.T) {
@@ -610,7 +624,7 @@ func TestDeleteUser_WithOutdatedPlanAnswersWithTheCurrentPlan(t *testing.T) {
 	f.expectTx()
 	f.expectPlanReads(s, true)
 	request := s.defaultRequest()
-	request.PlanVersion = PlanVersion([]SoleOwnerBoard{{ID: s.solo, Candidates: []Candidate{}}})
+	request.PlanVersion = PlanVersion(s.user, []SoleOwnerBoard{{ID: s.solo, Candidates: []Candidate{}}})
 
 	_, err := f.service.DeleteUser(context.Background(), s.actor, s.user, request)
 
@@ -808,4 +822,131 @@ func TestDeleteUser_KeepsAdminNamesOfSixtyFourCharacters(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, name, receipt.ActorLabel)
+}
+
+// Locks, conflicts and timeouts
+
+func TestDeleteUser_LocksDeletionsThenTheUserThenTheBoardsBeforeReadingThePlan(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	f.tx.EXPECT().SoleOwnedBoards(mock.Anything, s.user).
+		RunAndReturn(func(context.Context, uuid.UUID) ([]OwnedBoard, error) {
+			f.recordInTx("SoleOwnedBoards")
+			return s.ownedBoards(), nil
+		})
+
+	_, err := f.deleteDefault(s)
+
+	require.NoError(t, err)
+	f.assertOrder("LockDeletions", "LockUser", "LockSoleOwnedBoards", "SoleOwnedBoards", "commit")
+}
+
+func TestPreviewUserDeletion_LocksNothing(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	f.expectTx()
+	f.expectPlanReads(s, false)
+
+	_, err := f.service.PreviewUserDeletion(context.Background(), s.actor, s.user)
+
+	require.NoError(t, err)
+	f.assertNotCalled("LockDeletions")
+	f.assertNotCalled("LockSoleOwnedBoards")
+}
+
+func TestDeleteUser_LocksTheNewOwnerBeforeHandingTheBoardOver(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+
+	_, err := f.deleteDefault(s)
+
+	require.NoError(t, err)
+	f.assertOrder("LockUserKey", "SetRole")
+}
+
+func TestDeleteUser_NewOwnerDeletedMeanwhileAnswersWithTheCurrentPlan(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	f.deletedMeanwhile[s.late] = true
+	f.expectTx()
+	f.expectPlanReads(s, true)
+	f.expectDeletionSteps(s, "")
+	f.expectAudit(map[auditlog.Action]uuid.UUID{}, "")
+	// no expectations on notifier and revoker
+
+	_, err := f.service.DeleteUser(context.Background(), s.actor, s.user, s.defaultRequest())
+
+	var outdated *PlanOutdatedError
+	require.ErrorAs(t, err, &outdated)
+	assert.Equal(t, s.planVersion(), outdated.CurrentPlan.PlanVersion)
+	assert.False(t, f.committed)
+	f.assertNotCalled("SetRole")
+}
+
+// expectTxAttempts lets the service open transactions; the n-th attempt fails with failures[n] before running,
+// later attempts run like expectTx.
+func (f *fixture) expectTxAttempts(failures ...error) *int {
+	attempts := 0
+	f.db.EXPECT().RunInTx(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, fn func(context.Context, TxDatabase) error) error {
+			attempt := attempts
+			attempts++
+			if attempt < len(failures) && failures[attempt] != nil {
+				f.calls = append(f.calls, "rollback")
+				return failures[attempt]
+			}
+			f.inTx = true
+			err := fn(ctx, f.tx)
+			f.inTx = false
+			if err == nil {
+				f.committed = true
+				f.calls = append(f.calls, "commit")
+			} else {
+				f.calls = append(f.calls, "rollback")
+			}
+			return err
+		})
+	return &attempts
+}
+
+func TestDeleteUser_RetriesOnceAfterADeadlockOrSerializationFailure(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	attempts := f.expectTxAttempts(fmt.Errorf("deadlock: %w", ErrTxConflict))
+	f.expectPlanReads(s, true)
+	f.expectDeletionSteps(s, "")
+	f.expectAudit(map[auditlog.Action]uuid.UUID{}, "")
+	f.expectEventsAfterCommit(s, nil, nil)
+
+	_, err := f.service.DeleteUser(context.Background(), s.actor, s.user, s.defaultRequest())
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, *attempts)
+}
+
+func TestDeleteUser_GivesUpAfterTheSecondConflict(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	attempts := f.expectTxAttempts(ErrTxConflict, ErrTxConflict, ErrTxConflict)
+
+	_, err := f.service.DeleteUser(context.Background(), s.actor, s.user, s.defaultRequest())
+
+	assert.ErrorIs(t, err, ErrTxConflict)
+	assert.Equal(t, 2, *attempts, "one retry only")
+}
+
+func TestDeleteUser_LockTimeoutAnswersWithTheCurrentPlan(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	attempts := f.expectTxAttempts(fmt.Errorf("waited too long: %w", ErrLockTimeout))
+	f.expectPlanReads(s, false)
+	// no expectations on changes, audit, notifier and revoker
+
+	_, err := f.service.DeleteUser(context.Background(), s.actor, s.user, s.defaultRequest())
+
+	var outdated *PlanOutdatedError
+	require.ErrorAs(t, err, &outdated, "the admin looks at the plan again instead of getting an error")
+	assert.Equal(t, s.planVersion(), outdated.CurrentPlan.PlanVersion)
+	assert.Equal(t, 2, *attempts, "the plan is read in a new transaction")
+	assert.Empty(t, f.entries)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"scrumlr.io/server/boards"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/realtime"
 	"scrumlr.io/server/revocation"
@@ -20,6 +21,7 @@ var _ Revoker = revocation.Publisher(nil)
 
 type notifierFixture struct {
 	client   *realtime.MockClient
+	boards   *boards.MockBoardService
 	notes    *notes.MockNotesService
 	sessions *sessions.MockSessionService
 	notifier Notifier
@@ -29,10 +31,11 @@ type notifierFixture struct {
 func newNotifierFixture(t *testing.T) *notifierFixture {
 	f := &notifierFixture{
 		client:   realtime.NewMockClient(t),
+		boards:   boards.NewMockBoardService(t),
 		notes:    notes.NewMockNotesService(t),
 		sessions: sessions.NewMockSessionService(t),
 	}
-	f.notifier = NewNotifier(&realtime.Broker{Con: f.client}, f.notes, f.sessions)
+	f.notifier = NewNotifier(&realtime.Broker{Con: f.client}, f.boards, f.notes, f.sessions)
 	return f
 }
 
@@ -121,4 +124,28 @@ func TestNotifier_ReturnsFailuresOfTheBroker(t *testing.T) {
 	err := f.notifier.BoardDeleted(context.Background(), board)
 
 	assert.ErrorIs(t, err, errBroken)
+}
+
+func TestNotifier_BoardUpdatedSendsTheBoard(t *testing.T) {
+	f := newNotifierFixture(t)
+	board := &boards.Board{ID: uuid.New()}
+	f.boards.EXPECT().Get(mock.Anything, board.ID).Return(board, nil).Once()
+	f.expectPublish(board.ID)
+
+	err := f.notifier.BoardUpdated(context.Background(), board.ID)
+
+	require.NoError(t, err)
+	require.Equal(t, []realtime.BoardEventType{realtime.BoardEventBoardUpdated}, f.types())
+	assert.Equal(t, board, f.sent[0].Data, "the board without the released shared note")
+}
+
+func TestNotifier_BoardUpdatedSendsNothingWhenTheBoardCannotBeRead(t *testing.T) {
+	f := newNotifierFixture(t)
+	board := uuid.New()
+	f.boards.EXPECT().Get(mock.Anything, board).Return(nil, errBroken).Once()
+
+	err := f.notifier.BoardUpdated(context.Background(), board)
+
+	assert.ErrorIs(t, err, errBroken)
+	assert.Empty(t, f.sent)
 }
