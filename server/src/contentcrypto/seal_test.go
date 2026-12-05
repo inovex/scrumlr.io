@@ -333,3 +333,17 @@ func openPerContract(dek []byte, field contentcrypto.Field, boardID, recordID uu
 	nonce := sealed[headerSize : headerSize+nonceSize]
 	return gcm.Open(nil, nonce, sealed[headerSize+nonceSize:], associatedData(header, field, boardID, recordID))
 }
+
+func TestSeal_RejectsInvalidUTF8(t *testing.T) {
+	sealed, err := contentcrypto.Seal(newDEK(t), 1, contentcrypto.FieldNoteText, boardA, noteA, "a\xffb")
+
+	assert.ErrorIs(t, err, contentcrypto.ErrInvalidPlaintext)
+	assert.Nil(t, sealed)
+}
+
+func TestSeal_RejectsDataKeyVersionZero(t *testing.T) {
+	sealed, err := contentcrypto.Seal(newDEK(t), 0, contentcrypto.FieldNoteText, boardA, noteA, "text")
+
+	assert.ErrorIs(t, err, contentcrypto.ErrInvalidVersion)
+	assert.Nil(t, sealed)
+}

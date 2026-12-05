@@ -116,6 +116,9 @@ func TestParseKeyring_RejectsInvalidKeyLists(t *testing.T) {
 		{name: "key with 31 bytes", keys: "1:" + short, wantErr: contentcrypto.ErrInvalidKeyring},
 		{name: "key with 33 bytes", keys: "1:" + long, wantErr: contentcrypto.ErrInvalidKeyring},
 		{name: "duplicate version", keys: entries(entry(1, key1), entry(1, key2)), active: "1", wantErr: contentcrypto.ErrInvalidKeyring},
+		{name: "line break inside the key", keys: "1:" + b64(key1)[:20] + "\n" + b64(key1)[20:], wantErr: contentcrypto.ErrInvalidKeyring},
+		{name: "carriage return and line feed inside the key", keys: "1:" + b64(key1)[:20] + "\r\n" + b64(key1)[20:], wantErr: contentcrypto.ErrInvalidKeyring},
+		{name: "space inside the key", keys: "1:" + b64(key1)[:20] + " " + b64(key1)[20:], wantErr: contentcrypto.ErrInvalidKeyring},
 		{name: "invalid entry next to a valid one", keys: entries(entry(1, key1), "2:"+short), active: "1", wantErr: contentcrypto.ErrInvalidKeyring},
 		{name: "several keys without active version", keys: entries(entry(1, key1), entry(2, key2)), active: "", wantErr: contentcrypto.ErrActiveKeyMissing},
 		{name: "active version that is not in the list", keys: entries(entry(1, key1), entry(2, key2)), active: "3", wantErr: contentcrypto.ErrActiveKeyMissing},
@@ -251,6 +254,37 @@ func TestKeyring_FormattingNeverRevealsKeys(t *testing.T) {
 	}
 }
 
+func TestKeyring_FormattingAKeyringValueNeverRevealsKeys(t *testing.T) {
+	a, b := randomKey(t), randomKey(t)
+	k := mustKeyring(t, entries(entry(1, a), entry(2, b)), "2")
+	type holder struct {
+		contentcrypto.Keyring
+		Name string
+	}
+	type hidden struct {
+		keys contentcrypto.Keyring
+	}
+
+	out := fmt.Sprintf("%v %+v %#v %s %x %d", *k, *k, *k, *k, *k, *k) +
+		fmt.Sprintf("%v %+v %#v", holder{Keyring: *k, Name: "n"}, holder{Keyring: *k}, holder{Keyring: *k}) +
+		fmt.Sprintf("%v %+v %#v", hidden{keys: *k}, hidden{keys: *k}, hidden{keys: *k})
+
+	for _, key := range [][]byte{a, b} {
+		assertNoKeyMaterial(t, out, key)
+	}
+}
+
+func assertNoKeyMaterial(t *testing.T, out string, key []byte) {
+	t.Helper()
+	for _, part := range substrings(b64(key), 8) {
+		assert.NotContains(t, out, part, "base64")
+	}
+	assert.NotContains(t, out, hex.EncodeToString(key[:8]), "hex")
+	assert.NotContains(t, out, strings.Trim(fmt.Sprint(key[:6]), "[]"), "decimal byte listing")
+	assert.NotContains(t, out, strings.Trim(fmt.Sprintf("%#v", key[:6])[len("[]byte{"):], "}"), "Go byte literal")
+	assert.NotContains(t, out, string(key[:8]), "raw bytes")
+}
+
 func TestKeyring_CannotBeSerialized(t *testing.T) {
 	k := mustKeyring(t, entry(1, key1), "")
 
@@ -271,14 +305,14 @@ func TestKeyring_CloseLocksEveryOperation(t *testing.T) {
 	w := contentcrypto.NewLocalKeyWrapper(k)
 	dek, err := contentcrypto.NewDataKey()
 	require.NoError(t, err)
-	wk, err := w.Wrap(t.Context(), boardA, dek)
+	wk, err := w.Wrap(t.Context(), boardA, 1, dek)
 	require.NoError(t, err)
 
 	k.Close()
 
 	_, err = k.Fingerprint(1)
 	assert.ErrorIs(t, err, contentcrypto.ErrKeyringClosed, "Fingerprint")
-	_, err = w.Wrap(t.Context(), boardA, dek)
+	_, err = w.Wrap(t.Context(), boardA, 1, dek)
 	assert.ErrorIs(t, err, contentcrypto.ErrKeyringClosed, "Wrap")
 	got, err := w.Unwrap(t.Context(), boardA, wk)
 	assert.ErrorIs(t, err, contentcrypto.ErrKeyringClosed, "Unwrap")
