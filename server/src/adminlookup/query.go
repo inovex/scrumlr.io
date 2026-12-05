@@ -30,7 +30,7 @@ const (
 var (
 	ErrUserNotFound      = errors.New("user not found")
 	ErrBoardNotFound     = errors.New("board not found")
-	ErrQueryTooShort     = errors.New("the name search needs at least 3 characters")
+	ErrQueryTooShort     = errors.New("the search term is too short: a name needs at least 3 characters, \"sub:\" needs a subject")
 	ErrInvalidFilter     = errors.New("unknown account type")
 	ErrInvalidQuery      = errors.New("the search term contains control characters")
 	ErrInvalidBoardQuery = errors.New("a board is found by its id or link only")
