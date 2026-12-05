@@ -52,7 +52,7 @@ func (a *API) RegisterBoardRoutes(r chi.Router) {
 //	@Param			accountType	query	string	false	"Only users of this account type (name search only)"
 //	@Produce		json
 //	@Success		200	{object}	SearchResult
-//	@Failure		400	{object}	common.APIError	"QUERY_TOO_SHORT or INVALID_FILTER"
+//	@Failure		400	{object}	common.APIError	"QUERY_TOO_SHORT, INVALID_QUERY or INVALID_FILTER"
 //	@Failure		401	{object}	common.APIError
 //	@Failure		403	{object}	common.APIError
 //	@Failure		500	{object}	common.APIError
@@ -66,6 +66,9 @@ func (a *API) searchUsers(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ErrInvalidFilter):
 		common.Throw(w, r, common.BadRequestErrorWithCode(err, CodeInvalidFilter))
+		return
+	case errors.Is(err, ErrInvalidQuery):
+		common.Throw(w, r, common.BadRequestErrorWithCode(err, CodeInvalidQuery))
 		return
 	case err != nil:
 		common.Throw(w, r, common.BadRequestErrorWithCode(ErrQueryTooShort, CodeQueryTooShort))

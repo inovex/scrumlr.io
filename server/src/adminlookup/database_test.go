@@ -171,6 +171,23 @@ func (s *DatabaseAdminLookupTestSuite) Test_Database_FoundUsersCarryRoleBoardCou
 	s.Equal(3, found[0].BoardCount)
 	s.True(s.base.Equal(found[0].CreatedAt))
 	s.Equal(1, found[2].BoardCount, "the anonymous user has one board")
+	s.Nil(found[0].OIDCProviderID, "a GitHub user has no OIDC provider")
+	s.Nil(found[0].OIDCProviderSlug)
+
+	oidc, err := s.database.FindUsersByNamePrefix(context.Background(), "Oidc", nil, 21)
+	s.Require().NoError(err)
+	s.Require().Len(oidc, 1)
+	s.Require().NotNil(oidc[0].OIDCProviderID)
+	s.Equal(s.provider, *oidc[0].OIDCProviderID)
+	s.Require().NotNil(oidc[0].OIDCProviderSlug)
+	s.Equal("company-sso", *oidc[0].OIDCProviderSlug)
+
+	deployment, err := s.database.FindUsersByNamePrefix(context.Background(), "Deployment", nil, 21)
+	s.Require().NoError(err)
+	s.Require().Len(deployment, 1)
+	s.Require().NotNil(deployment[0].OIDCProviderID)
+	s.Equal(users.DeploymentOIDCProviderID, *deployment[0].OIDCProviderID)
+	s.Nil(deployment[0].OIDCProviderSlug, "the provider of the deployment has no row in auth_providers")
 }
 
 // Subject search

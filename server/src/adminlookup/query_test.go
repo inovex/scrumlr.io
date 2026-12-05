@@ -158,3 +158,30 @@ func TestEscapeLike_MakesWildcardsLiteral(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSearchQuery_RejectsSubjectSearchesWithoutSubject(t *testing.T) {
+	for _, query := range []string{"sub:", "sub:   ", " SUB: \t"} {
+		t.Run(query, func(t *testing.T) {
+			_, err := ParseSearchQuery(query, "")
+
+			assert.ErrorIs(t, err, ErrQueryTooShort)
+		})
+	}
+}
+
+func TestParseSearchQuery_SubjectPrefixIgnoresCase(t *testing.T) {
+	parsed, err := ParseSearchQuery("SUB:4711", "")
+
+	require.NoError(t, err)
+	assert.Equal(t, SearchQuery{Kind: QueryBySubject, Subject: "4711"}, parsed)
+}
+
+func TestParseSearchQuery_RejectsControlCharacters(t *testing.T) {
+	for _, query := range []string{"Ada\x00", "Ad\x00a Lovelace", "sub:47\x0011", "Ada\x1bLove", "Ada\u0085x", "Ada\nLovelace", "Ada\xff"} {
+		t.Run(query, func(t *testing.T) {
+			_, err := ParseSearchQuery(query, "")
+
+			assert.ErrorIs(t, err, ErrInvalidQuery)
+		})
+	}
+}

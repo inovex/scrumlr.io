@@ -2,6 +2,7 @@ package adminlookup
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -105,19 +106,44 @@ func escapeLike(s string) string {
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// selectUsers selects users with their stored instance role, the number of board sessions and their OIDC provider.
-const selectUsers = `
-select u.id, u.name, u.account_type, u.created_at, u.instance_role,
-       (select count(*) from board_sessions bs where bs."user" = u.id) as board_count,
-       o.provider_id as oidc_provider_id,
-       p.slug as oidc_provider_slug
-from users u
-left join lateral (select ou.provider_id from oidc_users ou where ou."user" = u.id limit 1) o on true
-left join auth_providers p on p.id = o.provider_id`
+// userOrder sorts users by name (ignoring case), createdAt and id.
+const userOrder = `lower(%[1]s.name), %[1]s.name, %[1]s.created_at, %[1]s.id`
 
-// withIdentities names the rows of all provider tables "identities" (user, provider_type, subject, provider_id).
-const withIdentities = `
-with identities as (
+// selectUsers selects the users matching where (on users u), sorted by name; limited adds "limit ?" after the where
+// arguments. The users are found and limited first; their board count and OIDC provider are only added to the
+// found users. ctes are further common table expressions for where, each followed by a comma.
+func selectUsers(ctes, where string, limited bool) string {
+	limit := ""
+	if limited {
+		limit = ` limit ?`
+	}
+	return `
+with ` + ctes + `found as (
+    select u.id, u.name, u.account_type, u.created_at, u.instance_role
+    from users u
+    where ` + where + `
+    order by ` + fmt.Sprintf(userOrder, "u") + limit + `
+)
+select f.id, f.name, f.account_type, f.created_at, f.instance_role,
+       (select count(*) from board_sessions bs where bs."user" = f.id) as board_count,
+       o.provider_id as oidc_provider_id,
+       o.slug as oidc_provider_slug
+from found f
+left join lateral (
+    select ou.provider_id, ap.slug
+    from oidc_users ou
+    left join auth_providers ap on ap.id = ou.provider_id
+    where ou."user" = f.id
+    order by ap.slug nulls last, ou.provider_id
+    limit 1
+) o on true
+order by ` + fmt.Sprintf(userOrder, "f")
+}
+
+// identitiesTable is a common table expression of the rows of all provider tables (user, provider_type, subject,
+// provider_id).
+const identitiesTable = `
+identities as (
     select "user", 'GOOGLE' as provider_type, id as subject, null::uuid as provider_id from google_users
     union all select "user", 'GITHUB', id, null from github_users
     union all select "user", 'MICROSOFT', id, null from microsoft_users
@@ -146,7 +172,7 @@ const participantRank = `case s.role when 'OWNER' then 0 when 'MODERATOR' then 1
 
 func (d *database) GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, error) {
 	var user DatabaseUser
-	err := d.db.NewRaw(selectUsers+` where u.id = ?`, id).Scan(ctx, &user)
+	err := d.db.NewRaw(selectUsers("", `u.id = ?`, false), id).Scan(ctx, &user)
 	return user, err
 }
 
@@ -154,31 +180,29 @@ func (d *database) GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, err
 // lower(name) text_pattern_ops serves the search. Case folding of non-ASCII letters (Ä, ä) depends on the collation
 // of the database: en_US.utf8 folds them, the C collation does not.
 func (d *database) FindUsersByNamePrefix(ctx context.Context, prefix string, accountType *common.AccountType, limit int) ([]DatabaseUser, error) {
-	query := selectUsers + ` where lower(u.name) like lower(?) || '%' escape '\'`
+	where := `lower(u.name) like lower(?) || '%' escape '\'`
 	args := []any{escapeLike(prefix)}
 	if accountType != nil {
-		query += ` and u.account_type = ?`
+		where += ` and u.account_type = ?`
 		args = append(args, string(*accountType))
 	}
-	query += ` order by lower(u.name), u.name, u.created_at, u.id limit ?`
 	args = append(args, limit)
 
 	found := []DatabaseUser{}
-	err := d.db.NewRaw(query, args...).Scan(ctx, &found)
+	err := d.db.NewRaw(selectUsers("", where, true), args...).Scan(ctx, &found)
 	return found, err
 }
 
 func (d *database) FindUsersBySubject(ctx context.Context, subject string) ([]DatabaseUser, error) {
 	found := []DatabaseUser{}
-	err := d.db.NewRaw(withIdentities+selectUsers+`
-where u.id in (select i."user" from identities i where i.subject = ?)
-order by lower(u.name), u.name, u.created_at, u.id`, subject).Scan(ctx, &found)
+	where := `u.id in (select i."user" from identities i where i.subject = ?)`
+	err := d.db.NewRaw(selectUsers(identitiesTable+",", where, false), subject).Scan(ctx, &found)
 	return found, err
 }
 
 func (d *database) GetIdentities(ctx context.Context, userID uuid.UUID) ([]DatabaseIdentity, error) {
 	identities := []DatabaseIdentity{}
-	err := d.db.NewRaw(withIdentities+`
+	err := d.db.NewRaw(`with `+identitiesTable+`
 select i.provider_type, i.provider_id as oidc_provider_id, p.slug as oidc_provider_slug, i.subject
 from identities i
 left join auth_providers p on p.id = i.provider_id

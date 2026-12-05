@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"uuid"
@@ -19,6 +20,7 @@ const (
 	CodeInvalidCursor     = "INVALID_CURSOR"
 	CodeInvalidLimit      = "INVALID_LIMIT"
 	CodeInvalidFilter     = "INVALID_FILTER"
+	CodeInvalidQuery      = "INVALID_QUERY"
 	CodeQueryTooShort     = "QUERY_TOO_SHORT"
 	CodeInvalidBoardQuery = "INVALID_BOARD_QUERY"
 	CodeUserNotFound      = "USER_NOT_FOUND"
@@ -30,6 +32,7 @@ var (
 	ErrBoardNotFound     = errors.New("board not found")
 	ErrQueryTooShort     = errors.New("the name search needs at least 3 characters")
 	ErrInvalidFilter     = errors.New("unknown account type")
+	ErrInvalidQuery      = errors.New("the search term contains control characters")
 	ErrInvalidBoardQuery = errors.New("a board is found by its id or link only")
 	ErrInvalidCursor     = errors.New("invalid cursor")
 )
@@ -61,8 +64,9 @@ type SearchQuery struct {
 	AccountType *common.AccountType
 }
 
-// ParseSearchQuery interprets the trimmed term: UUID, board link, "sub:" subject or name prefix of at least
-// MinNameQueryLength characters (ErrQueryTooShort). An unknown account type is ErrInvalidFilter.
+// ParseSearchQuery interprets the trimmed term: UUID, board link, "sub:" subject (not empty) or name prefix of at
+// least MinNameQueryLength characters (ErrQueryTooShort). Control characters are ErrInvalidQuery, an unknown account
+// type is ErrInvalidFilter.
 func ParseSearchQuery(query, accountType string) (SearchQuery, error) {
 	var filter *common.AccountType
 	if accountType != "" {
@@ -74,14 +78,21 @@ func ParseSearchQuery(query, accountType string) (SearchQuery, error) {
 	}
 
 	term := strings.TrimSpace(query)
+	if !isPrintable(term) {
+		return SearchQuery{}, ErrInvalidQuery
+	}
 	if id, err := uuid.Parse(term); err == nil && isPlainUUID(term) {
 		return SearchQuery{Kind: QueryByID, ID: id, AccountType: filter}, nil
 	}
 	if id, ok := boardLinkID(term); ok {
 		return SearchQuery{Kind: QueryByBoardLink, ID: id, AccountType: filter}, nil
 	}
-	if subject, ok := strings.CutPrefix(term, subjectPrefix); ok {
-		return SearchQuery{Kind: QueryBySubject, Subject: strings.TrimSpace(subject), AccountType: filter}, nil
+	if len(term) >= len(subjectPrefix) && strings.EqualFold(term[:len(subjectPrefix)], subjectPrefix) {
+		subject := strings.TrimSpace(term[len(subjectPrefix):])
+		if subject == "" {
+			return SearchQuery{}, ErrQueryTooShort
+		}
+		return SearchQuery{Kind: QueryBySubject, Subject: subject, AccountType: filter}, nil
 	}
 	if utf8.RuneCountInString(term) < MinNameQueryLength {
 		return SearchQuery{}, ErrQueryTooShort
@@ -89,7 +100,20 @@ func ParseSearchQuery(query, accountType string) (SearchQuery, error) {
 	return SearchQuery{Kind: QueryByName, NamePrefix: term, AccountType: filter}, nil
 }
 
-// subjectPrefix marks a search for the subject of a login provider.
+// isPrintable tells whether s is valid UTF-8 without control characters (NUL, line breaks, escapes, …).
+func isPrintable(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// subjectPrefix marks a search for the subject of a login provider (case is ignored).
 const subjectPrefix = "sub:"
 
 // boardLinkPath precedes the board id in a link to a board.

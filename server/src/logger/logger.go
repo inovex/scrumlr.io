@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -131,7 +132,7 @@ func ChiZapLogger() func(next http.Handler) http.Handler {
 				log.Infow("Served",
 					"method", r.Method,
 					"proto", r.Proto,
-					"address", fmt.Sprintf(`"%s://%s%s"`, scheme, r.Host, r.RequestURI),
+					"address", fmt.Sprintf(`"%s://%s%s"`, scheme, r.Host, loggedURI(r)),
 					"lat", time.Since(t1),
 					"status", ww.Status(),
 					"size", ww.BytesWritten(),
@@ -140,6 +141,25 @@ func ChiZapLogger() func(next http.Handler) http.Handler {
 			next.ServeHTTP(ww, r)
 		}
 		return http.HandlerFunc(fn)
+	}
+}
+
+// adminUsersPath is the path below which search terms and other personal data are passed in the query.
+const adminUsersPath = "/admin/users"
+
+// loggedURI is the request URI without the query for requests below /admin/users (search terms are personal data),
+// otherwise the complete request URI.
+func loggedURI(r *http.Request) string {
+	path := r.URL.EscapedPath()
+	for rest := path; ; {
+		index := strings.Index(rest, adminUsersPath)
+		if index < 0 {
+			return r.RequestURI
+		}
+		rest = rest[index+len(adminUsersPath):]
+		if rest == "" || rest[0] == '/' {
+			return path
+		}
 	}
 }
 

@@ -235,6 +235,30 @@ func TestAPI_SearchWithTooShortNameIsBadRequest(t *testing.T) {
 	}
 }
 
+func TestAPI_SubjectSearchWithoutSubjectIsBadRequest(t *testing.T) {
+	for _, path := range []string{searchPath("sub:"), searchPath("sub:   ")} {
+		t.Run(path, func(t *testing.T) {
+			router, _ := newAPITest(t) // the service is not called, so nothing is searched or audited
+
+			response := serveAsAdmin(router, path)
+
+			requireErrorCode(t, response, http.StatusBadRequest, CodeQueryTooShort)
+		})
+	}
+}
+
+func TestAPI_SearchWithControlCharactersIsBadRequest(t *testing.T) {
+	for _, path := range []string{searchPath("Ada\x00"), searchPath("sub:47\x0011"), searchPath("Ada\nLovelace")} {
+		t.Run(path, func(t *testing.T) {
+			router, _ := newAPITest(t) // the service is not called, so nothing is searched or audited
+
+			response := serveAsAdmin(router, path)
+
+			requireErrorCode(t, response, http.StatusBadRequest, CodeInvalidQuery)
+		})
+	}
+}
+
 func TestAPI_SearchWithUnknownAccountTypeIsBadRequest(t *testing.T) {
 	router, _ := newAPITest(t)
 
