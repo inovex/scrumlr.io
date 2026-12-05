@@ -26,14 +26,20 @@ type RedisServer struct {
 }
 
 func NewRedis(server RedisServer) (*Cache, error) {
+	tlsConfig, err := redisTLSConfig(server)
+	if err != nil {
+		return nil, err
+	}
+
 	rdb := redis.NewClient(&redis.Options{
-		Addr:     server.Addr,
-		Username: server.Username,
-		Password: server.Password,
-		DB:       0, // use default DB
+		Addr:      server.Addr,
+		Username:  server.Username,
+		Password:  server.Password,
+		DB:        0, // use default DB
+		TLSConfig: tlsConfig,
 	})
 
-	err := redisotel.InstrumentTracing(rdb)
+	err = redisotel.InstrumentTracing(rdb)
 	if err != nil {
 		return nil, err
 	}

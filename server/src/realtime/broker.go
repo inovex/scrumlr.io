@@ -48,6 +48,8 @@ func InitializeRealtime(ctx context.Context, cli *cli.Command) (*Broker, error) 
 			Addr:     cli.String("redis-address"),
 			Username: cli.String("redis-username"),
 			Password: cli.String("redis-password"),
+			TLS:      cli.Bool("redis-tls"),
+			CAFile:   cli.String("redis-ca-file"),
 		}
 
 		log.Infof("Connecting to redis at %v as message broker", redis.Addr)
@@ -61,7 +63,7 @@ func InitializeRealtime(ctx context.Context, cli *cli.Command) (*Broker, error) 
 
 		log.Infof("Connecting to nats at %v as message broker", address)
 
-		broker, err := NewNats(address)
+		broker, err := NewNats(address, natsTLSOptions(cli.String("nats-ca-file"))...)
 		return broker, err
 	}
 

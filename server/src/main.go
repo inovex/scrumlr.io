@@ -120,6 +120,35 @@ func main() {
 				Value: "",
 			},
 			&cli.BoolFlag{
+				Name: "redis-tls",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_SERVER_REDIS_TLS"),
+					toml.TOML("redis-tls", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "connect to redis with TLS (at least TLS 1.2) and verify the server certificate against the host of redis-address",
+				Value: false,
+			},
+			&cli.StringFlag{
+				Name: "redis-ca-file",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_SERVER_REDIS_CA_FILE"),
+					toml.TOML("redis-ca-file", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "`path` to a PEM file with the CA certificates to trust for the redis server certificate instead of the " +
+					"system trust store (requires redis-tls)",
+				Value: "",
+			},
+			&cli.StringFlag{
+				Name: "nats-ca-file",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_SERVER_NATS_CA_FILE"),
+					toml.TOML("nats-ca-file", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "`path` to a PEM file with the CA certificates to trust for the nats server certificate instead of the " +
+					"system trust store. Setting it enforces TLS for the nats connection",
+				Value: "",
+			},
+			&cli.BoolFlag{
 				Name:    "insecure",
 				Aliases: []string{"i"},
 				Sources: cli.NewValueSourceChain(
