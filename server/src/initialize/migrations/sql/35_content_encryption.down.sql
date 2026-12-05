@@ -1,6 +1,9 @@
 /* runs in a single implicit transaction like the up migration: if the check below fails, nothing is changed.
     note that golang-migrate records version 34 as dirty before it runs this file, so after a refused downgrade the
-    version has to be set back to 35 and clean (golang-migrate CLI: force 35) before the server starts again. */
+    version has to be set back to 35 and clean (golang-migrate CLI: force 35) before the server starts again.
+    the lock keeps new encrypted notes and board keys from appearing between the check and the schema change. */
+lock table notes, board_keys in access exclusive mode;
+
 do
 $$
     begin
@@ -51,6 +54,7 @@ CREATE OR REPLACE FUNCTION record_deleted_board_statistics()
     $$ LANGUAGE plpgsql;
 
 alter table notes
+    drop constraint if exists notes_text_enc_requires_length,
     drop constraint if exists notes_text_or_text_enc;
 alter table notes
     drop column if exists text_length,

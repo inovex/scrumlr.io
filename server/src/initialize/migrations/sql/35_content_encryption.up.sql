@@ -1,6 +1,9 @@
 /* schema for encrypting note texts with a data key per board.
     golang-migrate sends this whole file as one statement string (no multi-statement mode), so postgres runs it in a
-    single implicit transaction: either everything below is applied or nothing. */
+    single implicit transaction: either everything below is applied or nothing.
+    SET LOCAL limits the lock timeout to this transaction: if a lock (notes, boards for the foreign key) cannot be
+    taken within 10 seconds, the migration fails without changes and can simply be run again. */
+set local lock_timeout = '10s';
 
 /* data key of a board, wrapped with the key encryption key of version kek_version.
     rewrapping with another key encryption key only changes this row; notes are not touched. */
@@ -63,25 +66,21 @@ on conflict (id) do nothing;
 
 /* a note keeps its text either as plaintext (text) or as ciphertext (text_enc), never both.
     the plaintext column stays: instances without a key encryption key keep using it.
-    text_length is the number of characters of the plaintext, so statistics work without decrypting.
-    the existing check against empty text (notes_text_check) stays and ignores NULL. */
+    text_length is the number of characters of the plaintext; an encrypted note needs it so statistics work without
+    decrypting. the existing check against empty text (notes_text_check) stays and ignores NULL.
+    one ALTER TABLE, so postgres checks all new constraints in a single pass over notes. its ACCESS EXCLUSIVE lock
+    blocks reads and writes on notes during that pass and is released when the migration commits right after.
+    existing rows all have text set and text_enc NULL, so they satisfy every new check. */
 alter table notes
     alter column text drop not null,
     add column text_enc bytea null,
     add column text_length integer null
-        constraint notes_text_length_check check (text_length is null or text_length between 1 and 2048);
+        constraint notes_text_length_check check (text_length is null or text_length between 1 and 2048),
+    add constraint notes_text_or_text_enc check ((text is null) <> (text_enc is null)),
+    add constraint notes_text_enc_requires_length check (text_enc is null or text_length is not null);
 
-/* added as NOT VALID and validated separately, the pattern for adding checks to a large table: VALIDATE reads the
-    whole table but only takes a SHARE UPDATE EXCLUSIVE lock, so it does not block writes when it runs in its own
-    transaction. here it does not: it runs in the same transaction as the ALTER TABLE above, whose ACCESS EXCLUSIVE
-    lock on notes is held until the migration commits, so reads and writes on notes wait for the whole migration,
-    including this scan. existing rows all have text set and text_enc NULL, so the check holds for them. */
-alter table notes
-    add constraint notes_text_or_text_enc check ((text is null) <> (text_enc is null)) not valid;
-alter table notes
-    validate constraint notes_text_or_text_enc;
-
-/* statistics of deleted boards: encrypted notes count with their stored length (as in migration 9 otherwise) */
+/* statistics of deleted boards: the plaintext length wins; encrypted notes count with their stored length
+    (otherwise as in migration 9) */
 CREATE OR REPLACE FUNCTION record_deleted_board_statistics()
     RETURNS TRIGGER AS $$
     DECLARE 
@@ -106,7 +105,7 @@ CREATE OR REPLACE FUNCTION record_deleted_board_statistics()
             SELECT count(n.id) INTO hidden_notes FROM notes n INNER JOIN columns c ON n."column" = c.id WHERE c."visible" = false AND n."board" = OLD.id;
             SELECT min(created_at) INTO first_note_created FROM notes WHERE board = OLD.id;
             SELECT max(created_at) INTO last_note_created FROM notes WHERE board = OLD.id;
-            SELECT AVG(COALESCE(text_length, LENGTH(text))) INTO avg_chars_per_note FROM notes WHERE board = OLD.id;
+            SELECT AVG(COALESCE(LENGTH(text), text_length)) INTO avg_chars_per_note FROM notes WHERE board = OLD.id;
 
             SELECT count(user) INTO total_participants FROM board_sessions s WHERE s.board = OLD.id AND s.role = 'PARTICIPANT';
             SELECT count(user) INTO total_moderators FROM board_sessions s WHERE s.board = OLD.id AND s.role = 'OWNER' OR s.role = 'MODERATOR';
