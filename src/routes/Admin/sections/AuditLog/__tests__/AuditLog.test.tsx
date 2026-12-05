@@ -95,6 +95,10 @@ const TEXT = {
   deletedTarget: (id: string) => new RegExp(`deleted.*…${id.slice(-4)}`, "i"),
   denied: /^denied$/i,
   filters: /^filters$/i,
+  filterToggle: /^filters/i,
+  activeFilters: (count: number) => new RegExp(`${count} active`, "i"),
+  localTime: /local time/i,
+  tooLong: /at most 64 characters/i,
   action: /^action$/i,
   outcome: /^outcome$/i,
   from: /^from$/i,
@@ -120,6 +124,8 @@ const TEXT = {
   receipt: /^receipt$/i,
   copy: /^copy text$/i,
   copied: /copied/i,
+  copyFailed: /copy failed/i,
+  scope: /^scope$/i,
   notFound: /this entry doesn.t exist or is no longer kept\./i,
   detailLoadFailed: /couldn.t load the entry/i,
 };
@@ -194,7 +200,13 @@ const findRows = async () => {
 };
 const rowWith = (text: string | RegExp) => rows().find((row) => (typeof text === "string" ? row.textContent?.includes(text) : text.test(row.textContent ?? "")))!;
 
-const filterForm = () => screen.getByRole("form", {name: TEXT.filters});
+const filterToggle = () => screen.getByRole("button", {name: TEXT.filterToggle});
+// the filters are collapsed until they are opened, as a person would do before using them
+const filterForm = () => {
+  const toggle = screen.queryByRole("button", {name: TEXT.filterToggle});
+  if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  return screen.getByRole("form", {name: TEXT.filters});
+};
 const actionFilter = () => within(filterForm()).getByRole("group", {name: TEXT.action});
 const outcomeFilter = () => within(filterForm()).getByRole("combobox", {name: TEXT.outcome});
 const fromFilter = () => within(filterForm()).getByLabelText(TEXT.from);
@@ -202,6 +214,10 @@ const toFilter = () => within(filterForm()).getByLabelText(TEXT.to);
 const targetIdFilter = () => within(filterForm()).getByRole("textbox", {name: TEXT.targetId});
 const actorIdFilter = () => within(filterForm()).getByRole("textbox", {name: TEXT.actorId});
 const applyFilters = () => userEvent.click(within(filterForm()).getByRole("button", {name: TEXT.apply}));
+
+// the one live region of the page
+const liveRegions = () => Array.from(document.querySelectorAll('[aria-live="polite"]'));
+const pagination = () => screen.getByRole("navigation", {name: /pages/i});
 
 const setDate = (field: HTMLElement, value: string) => fireEvent.change(field, {target: {value}});
 
@@ -424,6 +440,16 @@ describe("Audit log section", () => {
       expect(within(row).queryByText(TEXT.denied)).not.toBeInTheDocument();
     });
 
+    it("names a known setting as on its page", async () => {
+      respondWithPage(pageOf([entry({action: "settings.updated", target: {type: "SETTING", id: "anonymousJoinEnabled", label: "anonymousJoinEnabled"}})]));
+      renderAuditLog();
+
+      const [row] = await findRows();
+      expect(row).toHaveTextContent(/anonymous access/i);
+      expect(row).toHaveTextContent(/join boards/i);
+      expect(row).not.toHaveTextContent("anonymousJoinEnabled");
+    });
+
     it("never shows the details of an entry in the list, e.g. values of settings", async () => {
       respondWithPage(
         pageOf([
@@ -539,6 +565,39 @@ describe("Audit log section", () => {
       expectUnavailable(screen.queryByRole("button", {name: TEXT.previous}));
     });
 
+    it("keeps the focus in the pages when returning to the first page", async () => {
+      respondWithPage(pageOf([entry({ticketRef: "PAGE-1"})], {nextCursor: "cursor-2"}));
+      renderAuditLog();
+      await findRows();
+      getAuditLog.mockResolvedValueOnce(pageOf([entry({ticketRef: "PAGE-2"})]));
+      await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
+      await screen.findByText("PAGE-2");
+
+      getAuditLog.mockResolvedValueOnce(pageOf([entry({ticketRef: "PAGE-1"})], {nextCursor: "cursor-2"}));
+      await userEvent.click(screen.getByRole("button", {name: TEXT.previous}));
+
+      expect(await screen.findByText("PAGE-1")).toBeInTheDocument();
+      expect(pagination()).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it("keeps the shown entries, marked as busy, while another page is loading", async () => {
+      respondWithPage(pageOf([entry({ticketRef: "PAGE-1"})], {nextCursor: "cursor-2"}));
+      renderAuditLog();
+      await findRows();
+
+      const next = deferred<AuditLogPage>();
+      getAuditLog.mockReturnValueOnce(next.promise);
+      await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
+
+      expect(screen.getByText("PAGE-1")).toBeInTheDocument();
+      expect(auditTable().closest('[aria-busy="true"]')).not.toBeNull();
+      expect(pagination()).toContainElement(document.activeElement as HTMLElement);
+
+      next.resolve(pageOf([entry({ticketRef: "PAGE-2"})]));
+      expect(await screen.findByText("PAGE-2")).toBeInTheDocument();
+      expect(auditTable().closest('[aria-busy="true"]')).toBeNull();
+    });
+
     it("keeps the filters when loading the next page", async () => {
       respondWithPage(pageOf([entry({action: "user.deleted"})], {nextCursor: "cursor-2"}));
       renderAuditLog(`${LIST_PATH}?action=user.deleted&outcome=SUCCESS`);
@@ -572,6 +631,73 @@ describe("Audit log section", () => {
       await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
 
       expect(await screen.findByText(TEXT.loadFailed)).toBeInTheDocument();
+    });
+  });
+
+  describe("returning", () => {
+    const openSecondPageAndItsEntry = async () => {
+      const shown = entry({ticketRef: "PAGE-2"});
+      getAuditLog.mockResolvedValueOnce(pageOf([entry({ticketRef: "PAGE-1"})], {nextCursor: "cursor-2"})).mockResolvedValueOnce(pageOf([shown], {nextCursor: "cursor-3"}));
+      getAuditEntry.mockResolvedValue({...shown});
+      renderAuditLog();
+      await findRows();
+      await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
+      await screen.findByText("PAGE-2");
+      await userEvent.click(within(rowWith("PAGE-2")).getByRole("link", {name: TEXT.details}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.detailTitle});
+      getAuditLog.mockClear();
+      getAuditLog.mockResolvedValue(pageOf([shown], {nextCursor: "cursor-3"}));
+    };
+
+    it("returns to the same page from the details of an entry with 'Back to audit log'", async () => {
+      await openSecondPageAndItsEntry();
+
+      await userEvent.click(screen.getByRole("link", {name: TEXT.backToList}));
+
+      expect(await screen.findByText("PAGE-2")).toBeInTheDocument();
+      expect(lastQuery()).toEqual({cursor: "cursor-2"});
+      expect(screen.getByRole("button", {name: TEXT.previous})).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("returns to the same page from the details of an entry with the back button of the browser", async () => {
+      await openSecondPageAndItsEntry();
+
+      await userEvent.click(screen.getByRole("button", {name: "browser back"}));
+
+      expect(await screen.findByText("PAGE-2")).toBeInTheDocument();
+      expect(lastQuery()).toEqual({cursor: "cursor-2"});
+    });
+  });
+
+  describe("announcements", () => {
+    it("announces the number of entries and the page once they are loaded", async () => {
+      respondWithPage(pageOf([entry(), entry()], {nextCursor: "cursor-2"}));
+      renderAuditLog();
+      await findRows();
+
+      await waitFor(() => expect(liveRegions()[0]).toHaveTextContent(/2 entries.*page 1/i));
+
+      getAuditLog.mockResolvedValueOnce(pageOf([entry()]));
+      await userEvent.click(screen.getByRole("button", {name: TEXT.next}));
+
+      await waitFor(() => expect(liveRegions()[0]).toHaveTextContent(/1 entry.*page 2/i));
+      expect(liveRegions()).toHaveLength(1);
+    });
+
+    it("announces when no entry matches the filters", async () => {
+      respondWithPage(pageOf([]));
+      renderAuditLog(`${LIST_PATH}?outcome=DENIED`);
+
+      await screen.findByText(TEXT.noMatches);
+      await waitFor(() => expect(liveRegions()[0]).toHaveTextContent(/no (matching )?entries/i));
+    });
+
+    it("announces a load error", async () => {
+      getAuditLog.mockRejectedValue(new ApiError("unable to load audit log", 500));
+      renderAuditLog();
+
+      await screen.findByText(TEXT.loadFailed);
+      await waitFor(() => expect(liveRegions()[0]).toHaveTextContent(/fail|couldn.t/i));
     });
   });
 
@@ -659,14 +785,14 @@ describe("Audit log section", () => {
       await waitFor(() => expect(lastQuery()).toEqual({targetId: USER_ID, actorId: ADMIN_ID}));
     });
 
-    it("explains an incomplete id at its field and doesn't load", async () => {
+    it("explains an incomplete actor id at its field and doesn't load", async () => {
       renderAuditLog();
       await findRows();
 
-      await userEvent.type(targetIdFilter(), "9b1e5d2c");
+      await userEvent.type(actorIdFilter(), "9b1e5d2c");
       await applyFilters();
 
-      expect(targetIdFilter()).toHaveAccessibleDescription(TEXT.invalidId);
+      expect(actorIdFilter()).toHaveAccessibleDescription(TEXT.invalidId);
       expect(getAuditLog).toHaveBeenCalledTimes(1);
       expect(currentLocation().search).toBe("");
     });
@@ -745,20 +871,97 @@ describe("Audit log section", () => {
       expect(outcomeFilter()).toHaveValue("");
     });
 
-    it("ignores an invalid date in the address, explains it at the field and loads without it", async () => {
+    it("doesn't load with an invalid date in the address, explains it at the field and offers to clear the filters", async () => {
       renderAuditLog(`${LIST_PATH}?from=2026-13-45&outcome=DENIED`);
-      await findRows();
 
-      expect(lastQuery()).toEqual({outcome: "DENIED"});
+      expect(await within(filterForm()).findByText(TEXT.invalidFilter)).toBeInTheDocument();
       expect(fromFilter()).toHaveAccessibleDescription(TEXT.invalidDate);
+      expect(getAuditLog).not.toHaveBeenCalled();
+      expect(screen.queryByRole("table", {name: TEXT.title})).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", {name: TEXT.clear}).length).toBeGreaterThan(0);
     });
 
-    it("ignores an invalid id in the address, explains it at the field and loads without it", async () => {
-      renderAuditLog(`${LIST_PATH}?targetId=not-an-id`);
+    it("doesn't load with an invalid actor id in the address and explains it at the field", async () => {
+      renderAuditLog(`${LIST_PATH}?actorId=not-an-id`);
+
+      expect(await within(filterForm()).findByText(TEXT.invalidFilter)).toBeInTheDocument();
+      expect(actorIdFilter()).toHaveAccessibleDescription(TEXT.invalidId);
+      expect(getAuditLog).not.toHaveBeenCalled();
+    });
+
+    it("doesn't load with an action unknown to the page in the address and leaves it out on 'Apply filters'", async () => {
+      renderAuditLog(`${LIST_PATH}?action=user.anonymized&outcome=DENIED`);
+
+      expect(await within(filterForm()).findByText(TEXT.invalidFilter)).toBeInTheDocument();
+      expect(getAuditLog).not.toHaveBeenCalled();
+
+      await applyFilters();
+
+      await waitFor(() => expect(lastQuery()).toEqual({outcome: "DENIED"}));
+      expect(currentLocation().searchParams.get("action")).toBeNull();
+      expect(await findRows()).toHaveLength(1);
+    });
+
+    it("keeps the filters when loading again after a load error", async () => {
+      getAuditLog.mockRejectedValueOnce(new ApiError("unable to load audit log", 500)).mockResolvedValueOnce(pageOf([entry()]));
+      renderAuditLog(`${LIST_PATH}?outcome=DENIED`);
+
+      await userEvent.click(await screen.findByRole("button", {name: TEXT.retry}));
+
+      expect(await findRows()).toHaveLength(1);
+      expect(getAuditLog).toHaveBeenCalledTimes(2);
+      expect(lastQuery()).toEqual({outcome: "DENIED"});
+    });
+
+    it("filters by a target that is no id, e.g. the key of a setting, without surrounding spaces", async () => {
+      renderAuditLog();
       await findRows();
 
-      expect(lastQuery()).toEqual({});
-      expect(targetIdFilter()).toHaveAccessibleDescription(TEXT.invalidId);
+      await userEvent.type(targetIdFilter(), " boardDefaultAccessPolicy ");
+      await applyFilters();
+
+      await waitFor(() => expect(lastQuery()).toEqual({targetId: "boardDefaultAccessPolicy"}));
+    });
+
+    it("explains a target longer than 64 characters at its field and doesn't load", async () => {
+      renderAuditLog();
+      await findRows();
+
+      fireEvent.change(targetIdFilter(), {target: {value: "x".repeat(65)}});
+      await applyFilters();
+
+      expect(targetIdFilter()).toHaveAccessibleDescription(TEXT.tooLong);
+      expect(getAuditLog).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells that the days of the time range are local days", async () => {
+      renderAuditLog();
+      await findRows();
+
+      expect(fromFilter()).toHaveAccessibleDescription(TEXT.localTime);
+      expect(toFilter()).toHaveAccessibleDescription(TEXT.localTime);
+    });
+
+    it("keeps the filters closed until they are opened", async () => {
+      renderAuditLog();
+      await findRows();
+
+      expect(filterToggle()).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("form", {name: TEXT.filters})).not.toBeInTheDocument();
+
+      await userEvent.click(filterToggle());
+
+      expect(filterToggle()).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("form", {name: TEXT.filters})).toBeInTheDocument();
+    });
+
+    it("shows the filters of the address opened, with the number of active filters at the button", async () => {
+      renderAuditLog(`${LIST_PATH}?action=user.deleted,board.deleted&outcome=DENIED`);
+      await findRows();
+
+      expect(filterToggle()).toHaveAttribute("aria-expanded", "true");
+      expect(filterToggle()).toHaveAccessibleName(TEXT.activeFilters(2));
+      expect(screen.getByRole("form", {name: TEXT.filters})).toBeInTheDocument();
     });
 
     it("tells when no entry matches the filters and clears them on request", async () => {
@@ -779,7 +982,7 @@ describe("Audit log section", () => {
 
     it.each(["INVALID_FILTER", "INVALID_ID"])("explains filters rejected with %s at the filters instead of a load error", async (code) => {
       getAuditLog.mockRejectedValue(new ApiError("unable to load audit log", 400, code));
-      renderAuditLog(`${LIST_PATH}?action=user.anonymized`);
+      renderAuditLog(`${LIST_PATH}?actorId=${ADMIN_ID}`);
 
       const hint = await within(filterForm()).findByText(TEXT.invalidFilter);
       expect(hint).toBeInTheDocument();
@@ -877,6 +1080,39 @@ describe("Audit log section", () => {
       expect(screen.getByText(TEXT.after)).toBeInTheDocument();
       expect(screen.getByText(/PUBLIC/)).toBeInTheDocument();
       expect(screen.getByText(/BY_INVITE/)).toBeInTheDocument();
+    });
+
+    it("names a known setting as on its page and shows access policies by their names", async () => {
+      const shown = detail({
+        action: "settings.updated",
+        target: {type: "SETTING", id: "allowedAccessPolicies", label: "allowedAccessPolicies"},
+        details: {key: "allowedAccessPolicies", oldValue: ["PUBLIC", "BY_INVITE"], newValue: ["PUBLIC"]},
+      });
+      getAuditEntry.mockResolvedValue(shown);
+      renderAuditLog(detailPath(shown.id));
+
+      expect(await screen.findByText(TEXT.before)).toBeInTheDocument();
+      expect(screen.getByText(/access policies/i)).toBeInTheDocument();
+      const items = within(screen.getByRole("main"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+      expect(items).toEqual(["Open", "With Approval", "Open"]);
+      expect(document.body).not.toHaveTextContent("allowedAccessPolicies");
+      expect(document.body).not.toHaveTextContent("BY_INVITE");
+    });
+
+    it("shows the default access policy by its name", async () => {
+      const shown = detail({
+        action: "settings.updated",
+        target: {type: "SETTING", id: "boardDefaultAccessPolicy", label: "boardDefaultAccessPolicy"},
+        details: {key: "boardDefaultAccessPolicy", oldValue: "PUBLIC", newValue: "BY_PASSPHRASE"},
+      });
+      getAuditEntry.mockResolvedValue(shown);
+      renderAuditLog(detailPath(shown.id));
+
+      expect(await screen.findByText("Open")).toBeInTheDocument();
+      expect(screen.getByText("Password Protected")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("BY_PASSPHRASE");
     });
 
     it("shows values of settings that are no text, e.g. a switch that was turned on", async () => {
@@ -979,6 +1215,38 @@ describe("Audit log section", () => {
         expect(within(receipt).getAllByText(/DSR-118/).length).toBeGreaterThan(0);
         expect(within(receipt).getAllByText(/Anna K\./).length).toBeGreaterThan(0);
         expect(receipt).toHaveTextContent(USER_ID);
+        expect(within(receipt).getByText(TEXT.scope)).toBeInTheDocument();
+      });
+
+      it("explains a failed copy and keeps the receipt", async () => {
+        const user = userEvent.setup();
+        vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("not allowed"));
+        getAuditEntry.mockResolvedValue(deletion());
+        renderAuditLog(detailPath(deletion().id));
+
+        const receipt = await screen.findByRole("region", {name: TEXT.receipt});
+        await user.click(within(receipt).getByRole("button", {name: TEXT.copy}));
+
+        expect(await within(receipt).findByText(TEXT.copyFailed)).toBeInTheDocument();
+        expect(screen.getByRole("region", {name: TEXT.receipt})).toHaveTextContent(USER_ID);
+      });
+
+      it("explains that copying isn't possible without a clipboard and keeps the receipt", async () => {
+        const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+        Object.defineProperty(navigator, "clipboard", {value: undefined, configurable: true});
+        try {
+          getAuditEntry.mockResolvedValue(deletion());
+          renderAuditLog(detailPath(deletion().id));
+
+          const receipt = await screen.findByRole("region", {name: TEXT.receipt});
+          fireEvent.click(within(receipt).getByRole("button", {name: TEXT.copy}));
+
+          expect(await within(receipt).findByText(TEXT.copyFailed)).toBeInTheDocument();
+          expect(screen.getByRole("region", {name: TEXT.receipt})).toHaveTextContent(USER_ID);
+        } finally {
+          if (original) Object.defineProperty(navigator, "clipboard", original);
+          else delete (navigator as {clipboard?: unknown}).clipboard;
+        }
       });
 
       it("copies the receipt as text", async () => {
