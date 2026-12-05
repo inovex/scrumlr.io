@@ -137,6 +137,17 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) migrator() *migrate.Migrat
 	return m
 }
 
+// requireRefusedDowngradeIsRecordedAsDirty: golang-migrate records the target version as dirty before it runs the
+// down file, so a refused downgrade leaves version 34 dirty although the schema is still the one of version 35.
+func (s *DatabaseContentEncryptionMigrationTestSuite) requireRefusedDowngradeIsRecordedAsDirty() {
+	var version int64
+	var dirty bool
+	s.Require().NoError(s.db.QueryRowContext(context.Background(),
+		`select version, dirty from schema_migrations`).Scan(&version, &dirty))
+	s.Equal(int64(schemaVersionWithoutEncryption), version)
+	s.True(dirty)
+}
+
 func (s *DatabaseContentEncryptionMigrationTestSuite) requireEncryptionSchema() {
 	s.True(s.columnExists("notes", "text_enc"), "notes.text_enc still exists")
 	s.True(s.columnExists("notes", "text_length"), "notes.text_length still exists")
@@ -171,6 +182,12 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_NoteWithoutP
 	err := s.insertNote(nil, nil, 10)
 
 	s.ErrorContains(err, "notes_text_or_text_enc")
+}
+
+func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_EncryptedNoteWithoutLengthIsRejected() {
+	err := s.insertNote(nil, []byte{0x01}, nil)
+
+	s.ErrorContains(err, "notes_text_enc_requires_length")
 }
 
 func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_EmptyPlaintextIsStillRejected() {
@@ -355,13 +372,13 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DeletedBoard
 	s.Equal(int64(15), avg.Int64)
 }
 
-func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DeletedBoardStatisticsPreferStoredTextLength() {
-	// a stored length that differs from LENGTH(text) shows that the statistics use the stored one
+func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DeletedBoardStatisticsPreferPlaintextLength() {
+	// a stored length that differs from LENGTH(text) shows that the statistics use the plaintext when there is one
 	s.Require().NoError(s.insertNote("ten chars!", nil, 30))
 
 	s.Require().NoError(s.exec(`delete from boards where id = ?`, s.board))
 
-	s.Equal(1, s.count(`select count(*) from deleted_boards where id = ? and avg_chars_per_note = 30`, s.board))
+	s.Equal(1, s.count(`select count(*) from deleted_boards where id = ? and avg_chars_per_note = 10`, s.board))
 }
 
 // down migration
@@ -376,6 +393,7 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeIsR
 	s.Require().Error(err)
 	s.ErrorContains(err, downgradeHint)
 	s.requireEncryptionSchema()
+	s.requireRefusedDowngradeIsRecordedAsDirty()
 	s.Equal(1, s.count(`select count(*) from notes where text_enc is not null`), "the encrypted note is kept")
 }
 
@@ -388,6 +406,7 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeIsR
 	s.Require().Error(err)
 	s.ErrorContains(err, downgradeHint)
 	s.requireEncryptionSchema()
+	s.requireRefusedDowngradeIsRecordedAsDirty()
 	s.Equal(1, s.count(`select count(*) from board_keys`), "the board key is kept")
 }
 
@@ -428,11 +447,14 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradedSt
 func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_UpgradeAfterDowngradeRestoresEncryptionSchema() {
 	m := s.migrator()
 	s.Require().NoError(m.Steps(-1))
+	s.Require().NoError(s.exec(`insert into notes (author, board, "column", text) values (?, ?, ?, 'plain note')`, s.author, s.board, s.column))
 
 	err := m.Up()
 
 	s.Require().True(err == nil || errors.Is(err, migrate.ErrNoChange), "up after down: %v", err)
 	s.requireEncryptionSchema()
+	s.Equal(1, s.count(`select count(*) from notes where text = 'plain note' and text_enc is null and text_length is null`),
+		"existing plaintext notes satisfy the new checks")
 	s.Equal(1, s.count(`select count(*) from encryption_settings where mode = 'off'`))
-	s.Contains(s.statisticsFunctionSource(), "AVG(COALESCE(text_length, LENGTH(text)))")
+	s.Contains(s.statisticsFunctionSource(), "AVG(COALESCE(LENGTH(text), text_length))")
 }
