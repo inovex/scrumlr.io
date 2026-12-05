@@ -1,5 +1,6 @@
 import {AuthDto} from "../store/features/auth/types";
 import {buildUrl} from "./index";
+import {toApiError} from "./apiError";
 
 export const AuthAPI = {
   /**
@@ -50,6 +51,7 @@ export const AuthAPI = {
 
   /**
    * Returns the current user or `undefined`, if no session is available.
+   * If the account was deleted (401 with the code `USER_DELETED`), the person is sent to the homepage with a hint.
    *
    * @returns the user or `undefined`
    */
@@ -63,6 +65,10 @@ export const AuthAPI = {
 
       if (response.status === 200) {
         return (await response.json()) as AuthDto;
+      }
+      if (response.status === 401) {
+        // sends the person to the homepage if the account was deleted
+        await toApiError(response, "unable to fetch current user");
       }
     } catch (error) {
       throw new Error(`unable to fetch current user`, {cause: error});

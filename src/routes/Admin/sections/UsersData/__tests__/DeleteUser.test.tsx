@@ -109,8 +109,9 @@ const fillEverything = async () => {
   await userEvent.type(confirmField(), "Max M.");
 };
 
+// opened from the search, which found nobody else with the name, so the name alone confirms
 const openPage = async () => {
-  renderUsersData(deletePath(MAX_ID));
+  renderUsersData(deletePath(MAX_ID), {sharedName: false});
   return screen.findByRole("heading", {level: 1, name: TEXT.title});
 };
 
@@ -119,8 +120,8 @@ describe("Users & data deletion", () => {
     setUpAdministration();
     mocked.getUser().mockResolvedValue(userDetail());
     mocked.getDeletionPreview().mockResolvedValue(plan());
-    // the page may look for namesakes, who need a stronger confirmation
     mocked.searchUsers().mockResolvedValue(result([hit()]));
+    mocked.getUserBoards().mockResolvedValue({boards: [], nextCursor: null});
     mocked.deleteUser().mockResolvedValue(receipt());
   });
 
@@ -317,10 +318,7 @@ describe("Users & data deletion", () => {
       expect(mocked.deleteUser()).not.toHaveBeenCalled();
     });
 
-    it("asks for the last 4 characters of the id as well when several people share the name", async () => {
-      mocked.searchUsers().mockResolvedValue(result([hit(), hit({id: MAX_TWIN_ID, providerName: "google", accountType: "GOOGLE"})]));
-      await openPage();
-
+    const expectConfirmationWithIdEnd = async () => {
       expect(await screen.findByText(TEXT.confirmWithId)).toBeInTheDocument();
       await decide("Team Retro Q3", TEXT.deleteBoard);
       await decide("Old Retro", TEXT.deleteBoard);
@@ -330,6 +328,56 @@ describe("Users & data deletion", () => {
 
       await userEvent.clear(confirmField());
       await userEvent.type(confirmField(), `Max M. ${MAX_ID.slice(-4)}`);
+      expectAvailable(submitButton());
+    };
+
+    it("asks for the last 4 characters of the id as well when several people share the name", async () => {
+      renderUsersData(deletePath(MAX_ID), {sharedName: true});
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("asks for the last 4 characters of the id as well when it's unknown whether the name is shared, e.g. after opening the address directly", async () => {
+      renderUsersData(deletePath(MAX_ID));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("doesn't search for namesakes itself, which would be recorded as another search", async () => {
+      renderUsersData(deletePath(MAX_ID));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      expect(mocked.searchUsers()).not.toHaveBeenCalled();
+    });
+
+    it("takes over from the search that several people share the name, via the page of the person", async () => {
+      mocked.searchUsers().mockResolvedValue(result([hit(), hit({id: MAX_TWIN_ID, providerName: "google", accountType: "GOOGLE"})]));
+      renderUsersData();
+
+      await userEvent.type(screen.getByRole("searchbox"), "Max M.{Enter}");
+      const [first] = within(await screen.findByRole("list", {name: /matches/i})).getAllByRole("link", {name: /open max m\./i});
+      await userEvent.click(first);
+      await userEvent.click(await screen.findByRole("link", {name: /^delete user/i}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      await expectConfirmationWithIdEnd();
+    });
+
+    it("takes over from the search that nobody else has the name, via the page of the person", async () => {
+      renderUsersData();
+
+      await userEvent.type(screen.getByRole("searchbox"), "Max M.{Enter}");
+      await userEvent.click(within(await screen.findByRole("list", {name: /matches/i})).getByRole("link", {name: /open max m\./i}));
+      await userEvent.click(await screen.findByRole("link", {name: /^delete user/i}));
+      await screen.findByRole("heading", {level: 1, name: TEXT.title});
+
+      expect(screen.queryByText(TEXT.confirmWithId)).not.toBeInTheDocument();
+      await decide("Team Retro Q3", TEXT.deleteBoard);
+      await decide("Old Retro", TEXT.deleteBoard);
+      chooseReason(REASONS.request);
+      await userEvent.type(confirmField(), "Max M.");
       expectAvailable(submitButton());
     });
   });
@@ -568,7 +616,7 @@ describe("Users & data deletion", () => {
     it("copies the receipt as text and confirms it in the live region", async () => {
       const user = userEvent.setup();
       mocked.deleteUser().mockResolvedValue(receipt());
-      renderUsersData(deletePath(MAX_ID));
+      renderUsersData(deletePath(MAX_ID), {sharedName: false});
       await screen.findByRole("heading", {level: 1, name: TEXT.title});
       await fillEverything();
       await user.click(submitButton());

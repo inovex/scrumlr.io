@@ -129,12 +129,16 @@ const LocationProbe = () => {
 
 export const currentPath = () => screen.getByTestId("location").textContent;
 
-export const renderUsersData = (path = SEARCH_PATH) => {
+/**
+ * Renders the administration at the address. `state` is the state of the navigation to the address, e.g. the
+ * information of the search whether other people share the name of a person (`{sharedName}`).
+ */
+export const renderUsersData = (path = SEARCH_PATH, state?: {sharedName?: boolean}) => {
   const store = getTestStore({auth: {user: {id: ADMIN_ID, name: "Anna K.", isAnonymous: false, instanceRole: "ADMIN"}, initializationSucceeded: true}});
   render(
     <I18nextProvider i18n={i18n}>
       <Provider store={store}>
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[{pathname: path, state}]}>
           <Routes>
             <Route
               path="/admin/*"

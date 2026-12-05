@@ -256,15 +256,15 @@ describe("Audit log section", () => {
   });
 
   describe("navigation", () => {
-    it("lists 'Audit log' after 'Administrators' in the 'Management' group", async () => {
+    it("lists 'Audit log' after 'Administrators' and 'Users & data' in the 'Management' group", async () => {
       renderAuditLog();
 
       const navigation = screen.getByRole("navigation", {name: "Administration"});
       const management = within(navigation).getByRole("group", {name: "Management"});
       const links = within(management).getAllByRole("link");
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/admin/administrators", LIST_PATH]);
-      expect(links[1]).toHaveAccessibleName(/^audit log/i);
-      expect(links[1]).toHaveAttribute("aria-current", "page");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/admin/administrators", "/admin/users", LIST_PATH]);
+      expect(links[2]).toHaveAccessibleName(/^audit log/i);
+      expect(links[2]).toHaveAttribute("aria-current", "page");
     });
 
     it("shows the audit log as current page in the breadcrumb", async () => {

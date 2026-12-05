@@ -1,30 +1,32 @@
-import { ScrumlrLogo } from "components/ScrumlrLogo";
+import {ScrumlrLogo} from "components/ScrumlrLogo";
 import "./Homepage.scss";
-import { Trans, useTranslation, withTranslation } from "react-i18next";
+import {Trans, useTranslation, withTranslation} from "react-i18next";
 import German from "assets/flags/DE.svg?react";
 import English from "assets/flags/US.svg?react";
 import French from "assets/flags/FR.svg?react";
 import Spanish from "assets/flags/ES.svg?react";
-import { ArrowRightIcon, LogoutIcon } from "components/Icon";
-import { Link, useNavigate } from "react-router";
-import { AppInfo } from "components/AppInfo";
-import { HeroIllustration } from "components/HeroIllustration";
-import { useAppDispatch, useAppSelector } from "store";
-import { Toast } from "utils/Toast";
-import { useEffect, useState } from "react";
-import { setLanguage, signOut } from "store/features";
-import { InovexAnchor } from "./InovexAnchor";
-import { SHOW_LEGAL_DOCUMENTS } from "../../config";
-import { Button } from "components/Button";
-import { Dropdown } from "components/Dropdown/Dropdown";
+import {ArrowRightIcon, LogoutIcon} from "components/Icon";
+import {Link, useNavigate} from "react-router";
+import {AppInfo} from "components/AppInfo";
+import {HeroIllustration} from "components/HeroIllustration";
+import {useAppDispatch, useAppSelector} from "store";
+import {Toast} from "utils/Toast";
+import {useEffect, useState} from "react";
+import {setLanguage, signOut} from "store/features";
+import {InovexAnchor} from "./InovexAnchor";
+import {SHOW_LEGAL_DOCUMENTS} from "../../config";
+import {Button} from "components/Button";
+import {Dropdown} from "components/Dropdown/Dropdown";
 
 export const Homepage = withTranslation()(() => {
-  const { i18n } = useTranslation();
+  const {i18n} = useTranslation();
   const navigate = useNavigate();
-  const { user } = useAppSelector((state) => state.auth);
+  const {user} = useAppSelector((state) => state.auth);
   const currentLanguage = useAppSelector((state) => state.view.language);
   const dispatch = useAppDispatch();
   const [isLanguageDropdownOpen, setLanguageDropdownOpen] = useState(false);
+  // the operator deleted the account of the person; read once, the parameter is removed from the address below
+  const [accountDeleted] = useState(() => new URLSearchParams(window.location.search).get("accountDeleted") === "true");
 
   const currentYear = new Date().getFullYear();
 
@@ -55,6 +57,16 @@ export const Homepage = withTranslation()(() => {
     }
   }, [i18n]);
 
+  useEffect(() => {
+    if (!accountDeleted) return;
+    queueMicrotask(() => {
+      const searchParams = new URLSearchParams(window.location.search);
+      searchParams.delete("accountDeleted");
+      const newSearch = searchParams.toString();
+      window.history.replaceState({}, document.title, window.location.pathname + (newSearch ? `?${newSearch}` : ""));
+    });
+  }, [accountDeleted]);
+
   return (
     <div className="homepage">
       <div className="homepage__hero">
@@ -66,10 +78,10 @@ export const Homepage = withTranslation()(() => {
               <Dropdown
                 open={isLanguageDropdownOpen}
                 options={[
-                  { key: "de", label: i18n.t("Language.german"), icon: <German className="homepage__language-icon" aria-hidden /> },
-                  { key: "en", label: i18n.t("Language.english"), icon: <English className="homepage__language-icon" aria-hidden /> },
-                  { key: "fr", label: i18n.t("Language.french"), icon: <French className="homepage__language-icon" aria-hidden /> },
-                  { key: "es", label: i18n.t("Language.spanish"), icon: <Spanish className="homepage__language-icon" aria-hidden /> },
+                  {key: "de", label: i18n.t("Language.german"), icon: <German className="homepage__language-icon" aria-hidden />},
+                  {key: "en", label: i18n.t("Language.english"), icon: <English className="homepage__language-icon" aria-hidden />},
+                  {key: "fr", label: i18n.t("Language.french"), icon: <French className="homepage__language-icon" aria-hidden />},
+                  {key: "es", label: i18n.t("Language.spanish"), icon: <Spanish className="homepage__language-icon" aria-hidden />},
                 ]}
                 activeKey={currentLanguage ?? "en"}
                 onToggleMenu={() => setLanguageDropdownOpen((open) => !open)}
@@ -88,13 +100,18 @@ export const Homepage = withTranslation()(() => {
           </ul>
         </header>
 
+        {/* a status, not an error: the person can start again, e.g. as guest */}
+        <div className="homepage__notice-region" role="status">
+          {accountDeleted && <p className="homepage__notice">{i18n.t("Homepage.accountDeleted")}</p>}
+        </div>
+
         <div className="homepage__hero-content-wrapper">
           <div className="homepage__hero-content">
             <main className="homepage__main">
               <h1 className="homepage__hero-title">
                 <Trans
                   i18nKey="Homepage.teaserTitle"
-                  components={{ team: <span className="homepage__hero-title-team" />, retrospective: <span className="homepage__hero-title-retrospective" /> }}
+                  components={{team: <span className="homepage__hero-title-team" />, retrospective: <span className="homepage__hero-title-retrospective" />}}
                 />
               </h1>
               <p className="homepage__hero-text">
@@ -121,7 +138,7 @@ export const Homepage = withTranslation()(() => {
               components={{
                 inovex: <InovexAnchor />,
               }}
-              values={{ currentYear }}
+              values={{currentYear}}
             />
           </span>
         </div>

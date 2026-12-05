@@ -10,12 +10,14 @@ import "./AdminTopBar.scss";
 
 type Crumb = {label: string; to?: string};
 
-// title of a page below a section, e.g. the template editor
-const SUB_PAGE_TITLES: Partial<Record<AdminSectionConfig["key"], (subPath: string) => TranslationKey | undefined>> = {
+// title of a page below a section, e.g. the template editor; gets the parts of the path below the section
+const SUB_PAGE_TITLES: Partial<Record<AdminSectionConfig["key"], (subPath: string, ...deeper: string[]) => TranslationKey | undefined>> = {
   Providers: () => "Admin.Providers.Form.crumb",
   Templates: (subPath) => (subPath === "new" ? "Admin.Templates.createTitle" : "Admin.Templates.editTitle"),
   Administrators: (subPath) => (subPath === "new" ? "Admin.Administrators.addTitle" : undefined),
   AuditLog: () => "Admin.AuditLog.Entry.title",
+  // the page of a person (`users/:id`) and the page to delete them (`users/:id/delete`)
+  UsersData: (_id, page) => (page === "delete" ? "Admin.UsersData.deleteCrumb" : "Admin.UsersData.personCrumb"),
 };
 
 /**
@@ -28,11 +30,15 @@ export const AdminTopBar = () => {
 
   const [sectionPath, ...subPath] = pathname.slice(ADMIN_BASE_PATH.length).split("/").filter(Boolean);
   const section = Object.values(ADMIN_SECTIONS).find((candidate) => candidate.path === sectionPath);
-  const subPageTitle = section && subPath.length > 0 ? SUB_PAGE_TITLES[section.key]?.(subPath[0]) : undefined;
+  const subPageTitle = section && subPath.length > 0 ? SUB_PAGE_TITLES[section.key]?.(subPath[0], ...subPath.slice(1)) : undefined;
 
   const crumbs: Crumb[] = [{label: t("Admin.title"), to: ADMIN_BASE_PATH}];
   if (section) {
     crumbs.push({label: t(`Admin.${section.key}.title`), to: adminSectionPath(section)});
+  }
+  // the deletion page of a person lies below the page of the person
+  if (section?.key === "UsersData" && subPath.length > 1) {
+    crumbs.push({label: t("Admin.UsersData.personCrumb"), to: `${adminSectionPath(section)}/${subPath[0]}`});
   }
   if (subPageTitle) {
     crumbs.push({label: t(subPageTitle)});

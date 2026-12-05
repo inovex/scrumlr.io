@@ -13,6 +13,7 @@ import {BoardDefaults} from "./sections/BoardDefaults/BoardDefaults";
 import {InstanceTemplates} from "./sections/Templates/InstanceTemplates";
 import {Administrators} from "./sections/Administrators/Administrators";
 import {AuditLog} from "./sections/AuditLog/AuditLog";
+import {UsersData} from "./sections/UsersData/UsersData";
 import {AdminTopBar} from "./components/AdminTopBar";
 import {AdminNavigation} from "./components/AdminNavigation";
 import {ADMIN_ACCENT_COLOR, ADMIN_SECTIONS, adminSectionPath} from "./sections";
@@ -52,6 +53,8 @@ export const Admin = () => {
             <Route path={`${ADMIN_SECTIONS.Templates.path}/*`} element={<InstanceTemplates />} />
             {/* list of the administrators and the page to add one */}
             <Route path={`${ADMIN_SECTIONS.Administrators.path}/*`} element={<Administrators />} />
+            {/* search for people, the page of a person and the page to delete them */}
+            <Route path={`${ADMIN_SECTIONS.UsersData.path}/*`} element={<UsersData />} />
             {/* list of the audit log and the page of one entry */}
             <Route path={`${ADMIN_SECTIONS.AuditLog.path}/*`} element={<AuditLog />} />
             <Route path="*" element={<Navigate to={DEFAULT_SECTION_PATH} replace />} />

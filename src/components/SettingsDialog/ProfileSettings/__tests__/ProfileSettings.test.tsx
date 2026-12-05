@@ -93,8 +93,8 @@ describe("ProfileSettings hint for data requests", () => {
   });
 
   it.each(["de", "fr", "es"])("provides the hint in %s", (language) => {
-    const english = i18n.getResource("en", "translation", "Profile.dataRequestHint") as unknown;
-    const translated = i18n.getResource(language, "translation", "Profile.dataRequestHint") as unknown;
+    const english = i18n.getResource("en", "translation", "ProfileSettings.dataRequestHint") as unknown;
+    const translated = i18n.getResource(language, "translation", "ProfileSettings.dataRequestHint") as unknown;
 
     expect(typeof english).toBe("string");
     expect(typeof translated).toBe("string");
