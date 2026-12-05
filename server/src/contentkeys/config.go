@@ -5,6 +5,9 @@ package contentkeys
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"scrumlr.io/server/contentcrypto"
@@ -87,12 +90,38 @@ type Config struct {
 
 // ParseMode returns the mode with the given name; an empty name is ModeOff.
 func ParseMode(name string) (Mode, error) {
-	panic("not implemented")
+	switch Mode(name) {
+	case "", ModeOff:
+		return ModeOff, nil
+	case ModeDecrypt, ModeOn:
+		return Mode(name), nil
+	default:
+		return "", fmt.Errorf("%w %q (expected off, decrypt or on)", ErrInvalidMode, name)
+	}
 }
 
 // LoadKeyring parses the keyring from Keys or from the trimmed content of KeysFile, using ActiveVersion.
 // It returns nil, nil when neither is set and ErrConflictingKeySources when both are set.
 // Errors never contain key material.
 func LoadKeyring(cfg Config) (*contentcrypto.Keyring, error) {
-	panic("not implemented")
+	keys := cfg.Keys
+	switch {
+	case cfg.Keys != "" && cfg.KeysFile != "":
+		return nil, ErrConflictingKeySources
+	case cfg.KeysFile != "":
+		content, err := os.ReadFile(cfg.KeysFile)
+		if err != nil {
+			// errors of os name the path and the cause, never the content
+			return nil, fmt.Errorf("unable to read the content encryption keys file: %w", err)
+		}
+		keys = strings.TrimSpace(string(content))
+		contentcrypto.Zero(content)
+		if keys == "" {
+			return nil, fmt.Errorf("content encryption keys file %s: %w", cfg.KeysFile, contentcrypto.ErrNoKeys)
+		}
+	case cfg.Keys == "":
+		return nil, nil
+	}
+	// errors of ParseKeyring never contain key material
+	return contentcrypto.ParseKeyring(keys, cfg.ActiveVersion)
 }

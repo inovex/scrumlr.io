@@ -21,7 +21,7 @@ import (
 	"scrumlr.io/server/contentcrypto"
 )
 
-const actionModeChanged = auditlog.Action("encryption.mode.changed")
+const actionModeChanged = auditlog.ActionEncryptionModeChanged
 
 // startFails starts a service that must fail and returns the error.
 func startFails(t *testing.T, ctx context.Context, cfg Config, db Database, audit auditlog.Writer) error {
