@@ -251,3 +251,28 @@ func TestInitializeRealtime_NatsCAFileFailsForInvalidFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "root certificate")
 }
+
+func TestIgnoredTransportTLSWarnings(t *testing.T) {
+	tests := []struct {
+		name         string
+		redisAddress string
+		redisTLS     bool
+		redisCAFile  string
+		natsCAFile   string
+		want         []string
+	}{
+		{name: "no tls options with nats", want: nil},
+		{name: "no tls options with redis", redisAddress: "redis:6379", want: nil},
+		{name: "nats ca file with nats", natsCAFile: "/ca.pem", want: nil},
+		{name: "redis tls with redis", redisAddress: "redis:6379", redisTLS: true, redisCAFile: "/ca.pem", want: nil},
+		{name: "nats ca file with redis", redisAddress: "redis:6379", natsCAFile: "/ca.pem", want: []string{"nats-ca-file"}},
+		{name: "redis tls with nats", redisTLS: true, want: []string{"redis-tls"}},
+		{name: "redis ca file with nats", redisCAFile: "/ca.pem", want: []string{"redis-ca-file"}},
+		{name: "all redis options with nats", redisTLS: true, redisCAFile: "/ca.pem", want: []string{"redis-tls", "redis-ca-file"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, ignoredTransportTLSOptions(tt.redisAddress, tt.redisTLS, tt.redisCAFile, tt.natsCAFile))
+		})
+	}
+}

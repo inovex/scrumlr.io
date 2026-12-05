@@ -59,3 +59,9 @@ func natsTLSOptions(caFile string) []nats.Option {
 	}
 	return []nats.Option{nats.RootCAs(caFile)}
 }
+
+// ignoredTransportTLSOptions returns the names of the TLS options that are set but have no effect, because the
+// other message broker is used: Redis is used whenever a Redis address is set, NATS otherwise.
+func ignoredTransportTLSOptions(redisAddress string, redisTLS bool, redisCAFile, natsCAFile string) []string {
+	panic("not implemented")
+}
