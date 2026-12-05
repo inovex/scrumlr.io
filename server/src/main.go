@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"scrumlr.io/server/adminlookup"
 	"scrumlr.io/server/api"
 	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/authproviders"
@@ -669,7 +670,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 	adminProviderRoutes := authproviders.NewRouter(authproviders.NewAPI(loginProviderService, authproviders.WithAuditWriter(auditWriter)))
 	instanceAdminService := initializer.InitializeInstanceAdminService()
 	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService, users.WithAuditWriter(auditWriter))
-	adminUsersRoutes := users.NewAdminUsersRouter(instanceAdminService)
+	adminLookupAPI := adminlookup.NewAPI(initializer.InitializeAdminLookupService(auditWriter))
 
 	s := api.New(
 		basePath,
@@ -711,7 +712,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 		api.WithLoginProviders(loginProviders),
 		api.WithAdminProviderRoutes(adminProviderRoutes),
 		api.WithAdminAdminsRoutes(adminAdminsRoutes),
-		api.WithAdminUsersRoutes(adminUsersRoutes),
+		api.WithAdminUsersRegistrar(adminLookupAPI.RegisterUserRoutes),
+		api.WithAdminBoardsRegistrar(adminLookupAPI.RegisterBoardRoutes),
 		api.WithAdminAuditLogRoutes(adminAuditLogRoutes),
 		api.WithAuditWriter(auditWriter),
 		api.WithUserExistenceChecker(userExistence),

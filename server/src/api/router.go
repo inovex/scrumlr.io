@@ -75,9 +75,12 @@ type Server struct {
 	loginProviders LoginProviderResolver
 	// adminProviderRoutes serves /admin/providers, only reachable for instance admins
 	adminProviderRoutes chi.Router
-	// adminAdminsRoutes and adminUsersRoutes serve /admin/admins and /admin/users, only reachable for instance admins
+	// adminAdminsRoutes serves /admin/admins, only reachable for instance admins
 	adminAdminsRoutes chi.Router
-	adminUsersRoutes  chi.Router
+	// adminUsersRegistrars and adminBoardsRegistrars add the routes below /admin/users and /admin/boards, only
+	// reachable for instance admins; several features share each router
+	adminUsersRegistrars  []func(chi.Router)
+	adminBoardsRegistrars []func(chi.Router)
 	// adminAuditLogRoutes serves /admin/audit-log, only reachable for instance admins
 	adminAuditLogRoutes chi.Router
 	// deniedAccess records denied access to the admin area; nil records nothing
@@ -263,11 +266,30 @@ func defaultUserExistenceChecker(users users.UserService) auth.UserExistenceChec
 	return auth.NewUserExistenceChecker(users)
 }
 
-// WithAdminUsersRoutes sets the router mounted at /admin/users.
-func WithAdminUsersRoutes(routes chi.Router) Option {
+// WithAdminUsersRegistrar adds routes below /admin/users; every registrar gets the same router, in the given order.
+func WithAdminUsersRegistrar(register func(chi.Router)) Option {
 	return func(s *Server) {
-		s.adminUsersRoutes = routes
+		s.adminUsersRegistrars = append(s.adminUsersRegistrars, register)
 	}
+}
+
+// WithAdminBoardsRegistrar adds routes below /admin/boards; every registrar gets the same router, in the given order.
+func WithAdminBoardsRegistrar(register func(chi.Router)) Option {
+	return func(s *Server) {
+		s.adminBoardsRegistrars = append(s.adminBoardsRegistrars, register)
+	}
+}
+
+// routeAll mounts the routes of all registrars on one router at pattern; without registrars nothing is mounted.
+func routeAll(r chi.Router, pattern string, registrars []func(chi.Router)) {
+	if len(registrars) == 0 {
+		return
+	}
+	r.Route(pattern, func(r chi.Router) {
+		for _, register := range registrars {
+			register(r)
+		}
+	})
 }
 
 func (s *Server) publicRoutes(r chi.Router) chi.Router {
@@ -327,9 +349,8 @@ func (s *Server) protectedRoutes(r chi.Router) {
 			if s.adminAdminsRoutes != nil {
 				r.Mount("/admins", s.adminAdminsRoutes)
 			}
-			if s.adminUsersRoutes != nil {
-				r.Mount("/users", s.adminUsersRoutes)
-			}
+			routeAll(r, "/users", s.adminUsersRegistrars)
+			routeAll(r, "/boards", s.adminBoardsRegistrars)
 			if s.adminAuditLogRoutes != nil {
 				r.Mount("/audit-log", s.adminAuditLogRoutes)
 			}

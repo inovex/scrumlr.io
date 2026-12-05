@@ -18,7 +18,7 @@ func newAdminManagementRouterFixture(t *testing.T) *routerFixture {
 	t.Helper()
 	f := newRouterFixture(t, func(e *instancesettings.Effective) {},
 		WithAdminAdminsRoutes(markerRouter("admin-admins")),
-		WithAdminUsersRoutes(markerRouter("admin-users")),
+		WithAdminUsersRegistrar(markerRegistrar("admin-users", "/{id}")),
 	)
 	f.auth.EXPECT().Exists(mock.Anything).Return(false).Maybe()
 	return f
