@@ -19,6 +19,7 @@ import (
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/crypto"
+	"scrumlr.io/server/dataprotection"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/info"
 	"scrumlr.io/server/initialize"
@@ -493,6 +494,15 @@ func main() {
 				Required: false,
 			},
 			&cli.IntFlag{
+				Name: "backup-retention-days",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_BACKUP_RETENTION_DAYS"),
+					toml.TOML("backup-retention-days", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "number of `days` deleted data remains in backups, shown to instance admins with every deletion (unset: a general notice without a period)",
+				Required: false,
+			},
+			&cli.IntFlag{
 				Name: "join-rate-limit",
 				Sources: cli.NewValueSourceChain(
 					cli.EnvVar("SCRUMLR_JOIN_RATE_LIMIT"),
@@ -671,6 +681,15 @@ func run(ctx context.Context, cli *cli.Command) error {
 	instanceAdminService := initializer.InitializeInstanceAdminService()
 	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService, users.WithAuditWriter(auditWriter))
 	adminLookupAPI := adminlookup.NewAPI(initializer.InitializeAdminLookupService(auditWriter))
+	var backupRetentionDays *int
+	if cli.IsSet("backup-retention-days") {
+		days := cli.Int("backup-retention-days")
+		if days < 1 {
+			return fmt.Errorf("backup-retention-days must be at least 1, got %d", days)
+		}
+		backupRetentionDays = &days
+	}
+	dataProtectionAPI := dataprotection.NewAPI(initializer.InitializeDataProtectionService(auditWriter, boardService, noteService, sessionService, backupRetentionDays))
 
 	s := api.New(
 		basePath,
@@ -714,6 +733,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 		api.WithAdminAdminsRoutes(adminAdminsRoutes),
 		api.WithAdminUsersRegistrar(adminLookupAPI.RegisterUserRoutes),
 		api.WithAdminBoardsRegistrar(adminLookupAPI.RegisterBoardRoutes),
+		api.WithAdminUsersRegistrar(dataProtectionAPI.RegisterUserRoutes),
+		api.WithAdminBoardsRegistrar(dataProtectionAPI.RegisterBoardRoutes),
 		api.WithAdminAuditLogRoutes(adminAuditLogRoutes),
 		api.WithAuditWriter(auditWriter),
 		api.WithUserExistenceChecker(userExistence),

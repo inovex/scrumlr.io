@@ -264,3 +264,16 @@ func TestInitializeAdminLookupService(t *testing.T) {
 
 	assert.NotNil(t, initializer.InitializeAdminLookupService(auditlog.NewMockWriter(t)))
 }
+
+func TestInitializeDataProtectionService(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+	days := 30
+
+	for name, backupDays := range map[string]*int{"without backup rotation": nil, "with backup rotation": &days} {
+		t.Run(name, func(t *testing.T) {
+			service := initializer.InitializeDataProtectionService(auditlog.NewMockWriter(t), boards.NewMockBoardService(t), notes.NewMockNotesService(t), sessions.NewMockSessionService(t), backupDays)
+
+			assert.NotNil(t, service)
+		})
+	}
+}
