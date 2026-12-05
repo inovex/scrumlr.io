@@ -20,6 +20,7 @@ func TestAllActions_AreExactlyTheContractActions(t *testing.T) {
 		"user.searched", "user.exported", "user.deleted",
 		"board.deleted", "board.owner_transferred",
 		"access.denied",
+		"encryption.mode.changed",
 	}
 
 	assert.ElementsMatch(t, expected, AllActions())
