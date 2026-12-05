@@ -22,6 +22,8 @@ type RedisServer struct {
 	Addr     string
 	Password string
 	Username string
+	TLS      bool
+	CAFile   string
 }
 
 func NewRedis(server RedisServer) (*Broker, error) {

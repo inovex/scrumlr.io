@@ -16,7 +16,7 @@ type natsClient struct {
 }
 
 // NewNats returns a new NATs backed Broker
-func NewNats(url string) (*Broker, error) {
+func NewNats(url string, options ...nats.Option) (*Broker, error) {
 	// Connect to a server
 	nc, err := nats.Connect(url, nats.ErrorHandler(logAsyncNatsError))
 	if err != nil {
