@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 
 // newDEKVersion is the data key version of a new board key.
 const newDEKVersion = 1
+
+// loadTimeout bounds a shared load of a board key, which does not end when a single waiting caller gives up.
+const loadTimeout = 10 * time.Second
 
 // maxKeyAttempts bounds the retries when a loaded key is evicted before it could be used.
 const maxKeyAttempts = 100
@@ -73,6 +77,7 @@ func start(ctx context.Context, cfg Config, db Database, audit auditlog.Writer, 
 	log := logger.FromContext(ctx)
 
 	var ring *contentcrypto.Keyring
+	var missing []DatabaseKeyCheck
 	if cfg.Mode == ModeOff {
 		if cfg.Keys != "" || cfg.KeysFile != "" {
 			log.Warnw("content encryption keys are configured but content encryption is off; the keys are not used")
@@ -88,13 +93,14 @@ func start(ctx context.Context, cfg Config, db Database, audit auditlog.Writer, 
 		if ring == nil {
 			return nil, fmt.Errorf("%w: mode %s needs the keys or the keys file", ErrKeyringRequired, cfg.Mode)
 		}
-		if err := checkKeyring(ctx, cfg, db, ring); err != nil {
+		missing, err = checkKeyring(ctx, cfg, db, ring)
+		if err != nil {
 			ring.Close()
 			return nil, err
 		}
 	}
 
-	if err := applyMode(ctx, cfg.Mode, db, audit, log); err != nil {
+	if err := applyMode(ctx, cfg, missing, db, audit, log); err != nil {
 		if ring != nil {
 			ring.Close()
 		}
@@ -134,8 +140,16 @@ func withDefaults(cfg Config, opts options) (Config, options, error) {
 	if cfg.HeartbeatInterval <= 0 {
 		cfg.HeartbeatInterval = DefaultHeartbeatInterval
 	}
+	if opts.hostname == nil {
+		opts.hostname = os.Hostname
+	}
 	if cfg.InstanceID == "" {
-		cfg.InstanceID = uuid.New().String()
+		// in a container the hostname is the pod or container name
+		if name, err := opts.hostname(); err == nil && name != "" {
+			cfg.InstanceID = name
+		} else {
+			cfg.InstanceID = uuid.New().String()
+		}
 	}
 	if opts.now == nil {
 		opts.now = time.Now
@@ -212,12 +226,13 @@ func (s *Service) Open(ctx context.Context, field contentcrypto.Field, boardID, 
 
 // withKey runs fn with the data key of the board, loading it into the cache when needed. With create, a
 // missing key is created; otherwise ErrBoardKeyMissing is returned.
+//
+// Concurrent callers share one load per board. The load is detached from the cancellation of the caller that
+// started it and bounded by loadTimeout; every caller stops waiting when its own context ends.
 func (s *Service) withKey(ctx context.Context, board uuid.UUID, create bool, fn func(dek []byte, dekVersion uint32)) error {
-	if k := s.cache.get(board); k != nil {
+	if k := s.cache.get(board); k != nil && k.use(fn) {
 		cacheHitsCounter.Add(ctx, 1)
-		if k.use(fn) {
-			return nil
-		}
+		return nil
 	}
 	cacheMissesCounter.Add(ctx, 1)
 
@@ -225,17 +240,26 @@ func (s *Service) withKey(ctx context.Context, board uuid.UUID, create bool, fn 
 	if create {
 		flight = "w" + board.String()
 	}
+	loadCtx := context.WithoutCancel(ctx)
 	for range maxKeyAttempts {
-		v, err, _ := s.flights.Do(flight, func() (any, error) {
+		result := s.flights.DoChan(flight, func() (any, error) {
 			if k := s.cache.get(board); k != nil {
 				return k, nil
 			}
+			ctx, cancel := context.WithTimeout(loadCtx, loadTimeout)
+			defer cancel()
 			return s.load(ctx, board, create)
 		})
-		if err != nil {
-			return err
+		var r singleflight.Result
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case r = <-result:
 		}
-		if v.(*cachedKey).use(fn) {
+		if r.Err != nil {
+			return r.Err
+		}
+		if r.Val.(*cachedKey).use(fn) {
 			return nil
 		}
 		// evicted before it could be used: load it again

@@ -237,10 +237,11 @@ type AccessDeniedDetails struct {
 func (AccessDeniedDetails) allowedFor(action Action) bool { return action == ActionAccessDenied }
 
 // EncryptionModeChangedDetails are the details of encryption.mode_changed: the stored and the new content
-// encryption mode.
+// encryption mode and the server instance that changed it.
 type EncryptionModeChangedDetails struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Instance string `json:"instance"`
 }
 
 func (EncryptionModeChangedDetails) allowedFor(action Action) bool {
@@ -463,13 +464,13 @@ func AccessDenied(userID uuid.UUID, method, route string) Entry {
 // EncryptionModeSettingKey is the target id of encryption.mode_changed.
 const EncryptionModeSettingKey = "contentEncryptionMode"
 
-// EncryptionModeChanged records the server switching the content encryption mode at startup.
-func EncryptionModeChanged(from, to string) Entry {
+// EncryptionModeChanged records the server instance switching the content encryption mode at startup.
+func EncryptionModeChanged(from, to, instance string) Entry {
 	return Entry{
 		Action:  ActionEncryptionModeChanged,
 		Actor:   SystemActor(),
 		Target:  &Target{Type: TargetTypeSetting, ID: EncryptionModeSettingKey},
 		Outcome: OutcomeSuccess,
-		Details: EncryptionModeChangedDetails{From: from, To: to},
+		Details: EncryptionModeChangedDetails{From: from, To: to, Instance: instance},
 	}
 }

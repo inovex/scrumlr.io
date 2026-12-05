@@ -149,5 +149,13 @@ func (d *database) UpsertReplica(ctx context.Context, replica DatabaseReplica) e
 		Set("active_kek_version = EXCLUDED.active_kek_version").
 		Set("last_seen = now()").
 		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	// instances that stopped long ago (e.g. replaced pods) are no longer reported
+	_, err = d.db.NewDelete().
+		Model((*DatabaseReplica)(nil)).
+		Where("last_seen < now() - interval '1 day'").
+		Exec(ctx)
 	return err
 }

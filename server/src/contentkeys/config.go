@@ -1,6 +1,3 @@
-// Package contentkeys manages the keys for encrypted board contents in the server: it checks the configured
-// keyring and the encryption mode at startup, creates and caches the data key of each board and seals and opens
-// field values with it.
 package contentkeys
 
 import (
