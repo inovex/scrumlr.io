@@ -92,14 +92,16 @@ describe("Admin page", () => {
     });
 
     // the management group is shown since its first page exists
-    it("lists the administrators in the 'Management' group", () => {
+    it("lists the administrators and the audit log in the 'Management' group", () => {
       renderAdmin("/admin/access");
 
       const management = within(navigation()).getByRole("group", {name: "Management"});
       const managementLinks = within(management).getAllByRole("link");
-      expect(managementLinks).toHaveLength(1);
+      expect(managementLinks).toHaveLength(2);
       expect(managementLinks[0]).toHaveAccessibleName(/^administrators/i);
       expect(managementLinks[0]).toHaveAttribute("href", "/admin/administrators");
+      expect(managementLinks[1]).toHaveAccessibleName(/^audit log/i);
+      expect(managementLinks[1]).toHaveAttribute("href", "/admin/audit");
     });
 
     it("keeps the address of the anonymous access section", () => {

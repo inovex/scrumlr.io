@@ -1103,6 +1103,190 @@
         "APPLE": "Apple",
         "OIDC": "OpenID Connect"
       }
+    },
+    "AuditLog": {
+      "title": "Audit log",
+      "description": "Every change made in Administration. Entries can't be changed or deleted.",
+      "retention_one": "Entries are kept for {{count}} day.",
+      "retention_other": "Entries are kept for {{count}} days.",
+      "Columns": {
+        "time": "Time",
+        "actor": "Actor",
+        "action": "Action",
+        "target": "Target",
+        "reference": "Reference",
+        "details": "Details"
+      },
+      "details": "Details",
+      "serverCli": "Server CLI",
+      "system": "System",
+      "unknownActor": "Unknown",
+      "deletedUser": "Deleted user (…{{id}})",
+      "deletedTarget": "deleted (…{{id}})",
+      "TargetType": {
+        "USER": "User",
+        "BOARD": "Board",
+        "SETTING": "Setting",
+        "PROVIDER": "Sign-in provider",
+        "TEMPLATE": "Template"
+      },
+      "Outcome": {
+        "SUCCESS": "Successful",
+        "DENIED": "Denied"
+      },
+      "actions": {
+        "settings": {
+          "updated": "Changed setting"
+        },
+        "provider": {
+          "created": "Added sign-in provider",
+          "deleted": "Removed sign-in provider",
+          "enabled": "Enabled sign-in provider",
+          "disabled": "Disabled sign-in provider"
+        },
+        "template": {
+          "created": "Created template",
+          "updated": "Edited template",
+          "deleted": "Deleted template"
+        },
+        "admin": {
+          "granted": "Added administrator",
+          "revoked": "Removed administrator"
+        },
+        "user": {
+          "searched": "Searched for users",
+          "exported": "Exported data of user",
+          "deleted": "Deleted user"
+        },
+        "board": {
+          "deleted": "Deleted board",
+          "owner_transferred": "Transferred board ownership"
+        },
+        "access": {
+          "denied": "Was denied access to Administration"
+        }
+      },
+      "Filters": {
+        "title": "Filters",
+        "action": "Action",
+        "outcome": "Outcome",
+        "allOutcomes": "All",
+        "from": "From",
+        "to": "To",
+        "targetId": "Target ID",
+        "actorId": "Actor ID",
+        "apply": "Apply filters",
+        "clear": "Clear filters",
+        "invalidId": "Enter a complete ID (8-4-4-4-12 characters).",
+        "invalidDate": "This is not a valid date.",
+        "fromAfterTo": "“From” must be on or before “To”.",
+        "invalid": "These filters aren't valid. Change or clear them.",
+        "targetHint": "An ID, the identifier of a sign-in provider or the key of a setting.",
+        "actorHint": "The complete user ID.",
+        "localTime": "Days in your local time.",
+        "tooLong": "Use at most 64 characters.",
+        "unknownAction": "Contains an action this page doesn't know. It is left out when you apply the filters.",
+        "active_one": "{{count}} active",
+        "active_other": "{{count}} active"
+      },
+      "empty": "No changes recorded yet.",
+      "noMatches": "No entries match these filters.",
+      "loadError": "Couldn't load the audit log.",
+      "Pages": {
+        "label": "Pages",
+        "current": "Page {{page}}",
+        "previous": "Previous page",
+        "next": "Next page"
+      },
+      "Entry": {
+        "title": "Audit log entry",
+        "description": "One recorded change. It can't be changed or deleted.",
+        "backToList": "Back to audit log",
+        "notFound": "This entry doesn't exist or is no longer kept.",
+        "loadError": "Couldn't load the entry.",
+        "time": "Time",
+        "actor": "Actor",
+        "action": "Action",
+        "outcome": "Outcome",
+        "target": "Target",
+        "reference": "Reference",
+        "reason": "Reason",
+        "changes": "Changes",
+        "before": "Before",
+        "after": "After",
+        "on": "On",
+        "off": "Off",
+        "emptyValue": "(empty)",
+        "identifier": "Identifier",
+        "providerType": "Type",
+        "secretsHidden": "Secrets and connection details are never recorded.",
+        "columns": "Columns",
+        "resultCount": "Results",
+        "results_one": "{{count}} result",
+        "results_other": "{{count}} results",
+        "matchedBy": "Found by",
+        "searchTermHidden": "The search term is not recorded.",
+        "request": "Request",
+        "newOwner": "New owner",
+        "previousOwner": "Previous owner",
+        "PreviousOwnerHandling": {
+          "DEMOTE_TO_MODERATOR": "The previous owner became a moderator.",
+          "REMOVE": "The previous owner was removed from the board."
+        },
+        "causedByUser": "Part of deleting user"
+      },
+      "Reason": {
+        "DATA_SUBJECT_REQUEST": "Deletion request of the person",
+        "ABUSE": "Abuse or reported content",
+        "OTHER": "Other reason",
+        "ABANDONED": "Abandoned board"
+      },
+      "Receipt": {
+        "title": "Receipt",
+        "description": "Hand this text to the person who asked for the deletion or keep it with the ticket.",
+        "copy": "Copy text",
+        "copied": "Copied to the clipboard.",
+        "copyFailed": "Copy failed. Select the text and copy it yourself.",
+        "entryId": "Audit log entry",
+        "userId": "User ID",
+        "boardId": "Board ID",
+        "accountType": "Account type",
+        "deletedAt": "Deleted at",
+        "deletedBy": "Deleted by",
+        "reason": "Reason",
+        "reference": "Reference",
+        "scope": "Scope",
+        "notes_one": "{{count}} note",
+        "notes_other": "{{count}} notes",
+        "votes_one": "{{count}} vote",
+        "votes_other": "{{count}} votes",
+        "reactions_one": "{{count}} reaction",
+        "reactions_other": "{{count}} reactions",
+        "templates_one": "{{count}} template",
+        "templates_other": "{{count}} templates",
+        "foreignVotes_one": "{{count}} vote of others on their notes",
+        "foreignVotes_other": "{{count}} votes of others on their notes",
+        "foreignReactions_one": "{{count}} reaction of others on their notes",
+        "foreignReactions_other": "{{count}} reactions of others on their notes",
+        "participants_one": "{{count}} participant",
+        "participants_other": "{{count}} participants",
+        "boardsDeleted_one": "{{count}} board deleted",
+        "boardsDeleted_other": "{{count}} boards deleted",
+        "boardsTransferred_one": "{{count}} board handed over to a new owner",
+        "boardsTransferred_other": "{{count}} boards handed over to new owners",
+        "boardsLeft_one": "Removed from {{count}} board",
+        "boardsLeft_other": "Removed from {{count}} boards",
+        "backupGeneral": "Backups may still contain the data until they are replaced.",
+        "backupWithDays_one": "Backups may still contain the data for up to {{count}} day.",
+        "backupWithDays_other": "Backups may still contain the data for up to {{count}} days."
+      },
+      "Announce": {
+        "results_one": "{{count}} entry, page {{page}}",
+        "results_other": "{{count}} entries, page {{page}}",
+        "noMatches": "No matching entries found.",
+        "empty": "The audit log has no entries yet.",
+        "loadError": "Loading the audit log failed."
+      }
     }
   }
 }
