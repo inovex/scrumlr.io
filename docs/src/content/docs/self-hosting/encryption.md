@@ -20,7 +20,7 @@ private network. Do not use them as a template for a production setup.
 ## PostgreSQL
 
 The backend connects to PostgreSQL with the URL from `SCRUMLR_SERVER_DATABASE_URL` (`--database`). TLS is configured
-with the standard libpq parameters in this URL, no further option is needed:
+with libpq-style parameters in this URL, interpreted by the Go driver lib/pq. No further option is needed:
 
 ```bash
 SCRUMLR_SERVER_DATABASE_URL='postgres://scrumlr:password@db.example.com:5432/scrumlr?sslmode=verify-full&sslrootcert=/etc/scrumlr/database-ca/ca.crt'
@@ -30,7 +30,8 @@ SCRUMLR_SERVER_DATABASE_URL='postgres://scrumlr:password@db.example.com:5432/scr
   URL matches the server certificate. Use it for every database that is not on the same host.
   `sslmode=require` only encrypts and does not protect against a man in the middle.
 - `sslrootcert` points to the CA certificate (PEM) that issued the server certificate, e.g. the CA of your managed
-  database offering. Without it the system trust store is used.
+  database offering. Without it lib/pq uses the system trust store. This differs from `psql`/libpq, which falls
+  back to `~/.postgresql/root.crt` and fails if it is missing; lib/pq also does not know `sslrootcert=system`.
 - If the password contains special characters, URL-encode it.
 
 ## Redis
@@ -52,13 +53,17 @@ SCRUMLR_SERVER_REDIS_CA_FILE=/etc/scrumlr/redis-ca/ca.crt
 
 The settings apply to both uses of Redis: the message broker and the cache. The backend does not start if the CA file
 cannot be read, contains no certificate, or is set without `SCRUMLR_SERVER_REDIS_TLS=true`.
+If Redis TLS options are set while NATS is used (or the NATS CA file while Redis is used), the backend logs a warning,
+because they have no effect.
 Use the host name of the certificate in `SCRUMLR_SERVER_REDIS_HOST`, not an IP address, unless the certificate
 contains the IP address.
 
 ## NATS
 
 TLS for NATS is enabled with a `tls://` URL in `SCRUMLR_SERVER_NATS_URL` (`--nats`). The server certificate is verified
-against the system trust store. If your NATS server uses its own CA, set `--nats-ca-file`:
+against the system trust store. With a `nats://` URL, a server that offers or requires TLS can still negotiate it, but
+nothing prevents a plain text connection. Only a `tls://` URL or a CA file enforces TLS. If your NATS server uses its
+own CA, set `--nats-ca-file`:
 
 | Flag             | Environment variable          | Description                                                                                        |
 |------------------|-------------------------------|----------------------------------------------------------------------------------------------------|

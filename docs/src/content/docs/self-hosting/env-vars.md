@@ -122,6 +122,13 @@ Only configure one of the two.
 SCRUMLR_SERVER_NATS_URL=''
 ```
 
+Use a `tls://` URL to enforce TLS. If the NATS server certificate is issued by your own CA, set the path to a PEM
+file with that CA. Setting it also enforces TLS. See [Encryption in transit and at rest](/self-hosting/encryption/).
+
+```ini
+SCRUMLR_SERVER_NATS_CA_FILE=''
+```
+
 **Note**: If a redis and nats address are defined, the redis address takes precedence and will be used.
 
 ### Redis Variables
@@ -133,6 +140,15 @@ Only configure one of the two.
 SCRUMLR_SERVER_REDIS_HOST=''
 SCRUMLR_SERVER_REDIS_USERNAME=''
 SCRUMLR_SERVER_REDIS_PASSWORD=''
+```
+
+To connect to Redis with TLS, set `SCRUMLR_SERVER_REDIS_TLS` to `true`. Optionally, set the path to a PEM file with
+the CA certificates to trust instead of the system trust store (only together with `SCRUMLR_SERVER_REDIS_TLS`).
+See [Encryption in transit and at rest](/self-hosting/encryption/).
+
+```ini
+SCRUMLR_SERVER_REDIS_TLS=''
+SCRUMLR_SERVER_REDIS_CA_FILE=''
 ```
 
 **Note**: If a redis and nats address are defined, the redis address takes precedence and will be used.
@@ -160,7 +176,9 @@ SCRUMLR_PRIVATE_KEY=''
 To configure the database you can choose between two options.
 The first option is to configure the URL of the PostgreSQL database.
 Credentials are passed in the URL.
-If you havent configured postgres for TLS, you can use the `?sslmode=disable` parameter.
+Use TLS for every database that is not on the same host, e.g. `?sslmode=verify-full&sslrootcert=/path/to/ca.crt`.
+`?sslmode=disable` is only meant for local development or a database on the same host.
+See [Encryption in transit and at rest](/self-hosting/encryption/).
 
 ```ini
 SCRUMLR_SERVER_DATABASE_URL='postgres://user:password@host:port/database'
@@ -175,7 +193,8 @@ SCRUMLR_SERVER_DATABASE_PASSWORD=password
 ```
 
 From these variables the database url is created. All three variables must be set that this option to be used.
-If you haven't configured postgres for TLS, you can use the `?sslmode=disable` parameter for the database host.
+The same TLS parameters can be appended to the database host. `?sslmode=disable` is only meant for local development
+or a database on the same host, see [Encryption in transit and at rest](/self-hosting/encryption/).
 
 **Note:** If both options are configured, the database url takes precedence and will be used.
 
