@@ -3,6 +3,7 @@ package dataprotection
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"uuid"
@@ -351,4 +352,34 @@ func TestTransferOwnership_FailingEventDoesNotFailTheTransfer(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, s.summary(), summary)
+}
+
+func TestDeleteBoard_CutsLongAdminNamesInsteadOfFailing(t *testing.T) {
+	s := newBoardScenario()
+	f := newFixture(t, nil)
+	f.expectTx()
+	f.tx.EXPECT().GetUser(mock.Anything, s.actor).Return(User{ID: s.actor, Name: strings.Repeat("x", 80), InstanceRole: users.InstanceRoleAdmin}, nil)
+	f.expectBoardDeletion(s, false)
+	f.expectAudit(map[auditlog.Action]uuid.UUID{}, "")
+	f.notifier.EXPECT().BoardDeleted(mock.Anything, s.board).Return(nil)
+
+	receipt, err := f.service.DeleteBoard(context.Background(), s.actor, s.board, BoardDeletion{ReasonCode: auditlog.ReasonOther})
+
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("x", 63)+"…", receipt.ActorLabel)
+	require.Len(t, f.entries, 1)
+	assert.NoError(t, f.entries[0].Validate())
+}
+
+func TestTransferOwnership_ToTheOwnerIsRejectedEvenWithoutPreviousOwnerHandling(t *testing.T) {
+	s := newBoardScenario()
+	f := newFixture(t, nil)
+	f.expectTx()
+	f.tx.EXPECT().LockBoard(mock.Anything, s.board).Return(Board{ID: s.board}, nil)
+	f.tx.EXPECT().GetParticipant(mock.Anything, s.board, s.owner).Return(Participant{UserID: s.owner, Role: role.OwnerRole}, nil)
+	f.tx.EXPECT().BoardOwners(mock.Anything, s.board).Return([]uuid.UUID{s.owner}, nil).Maybe()
+
+	_, err := f.service.TransferOwnership(context.Background(), s.actor, s.board, OwnerTransfer{UserID: s.owner})
+
+	assert.ErrorIs(t, err, ErrAlreadyOwner, "the state is checked before the form of the request")
 }

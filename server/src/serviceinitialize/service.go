@@ -8,6 +8,7 @@ import (
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/cache"
+	"scrumlr.io/server/dataprotection"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/eventfilter"
 	"scrumlr.io/server/events"
@@ -172,6 +173,20 @@ func (init *ServiceInitializer) InitializeAuditLogService(retentionDays int) aud
 // with audit before they are answered.
 func (init *ServiceInitializer) InitializeAdminLookupService(audit auditlog.Writer) adminlookup.Service {
 	return adminlookup.NewService(adminlookup.NewDatabase(init.db), audit)
+}
+
+// InitializeDataProtectionService creates the service that deletes users and boards and transfers boards for
+// admins. Changes are written with their audit entries in one transaction; after the commit the boards are told
+// and the sessions of deleted users are revoked on all replicas. backupRetentionDays nil shows a general notice.
+func (init *ServiceInitializer) InitializeDataProtectionService(audit auditlog.Writer, noteService notes.NotesService, sessionService sessions.SessionService, backupRetentionDays *int) dataprotection.Service {
+	return dataprotection.NewService(
+		dataprotection.NewDatabase(init.db),
+		audit,
+		dataprotection.NewNotifier(init.broker, noteService, sessionService),
+		revocation.NewPublisher(init.broker, init.clock),
+		init.clock,
+		backupRetentionDays,
+	)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {

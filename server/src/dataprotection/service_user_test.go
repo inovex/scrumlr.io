@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -758,4 +759,53 @@ func countOf(values []string, value string) int {
 		}
 	}
 	return count
+}
+
+func TestDeleteUser_TransferDuringTheDeletionRemovesTheDeletedOwner(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+
+	_, err := f.deleteDefault(s)
+
+	require.NoError(t, err)
+	transfers := f.entriesOf(auditlog.ActionBoardOwnerTransferred)
+	require.Len(t, transfers, 1)
+	assert.Equal(t, auditlog.BoardOwnerTransferredDetails{
+		NewOwnerID:      s.late,
+		PreviousOwnerID: &s.user,
+		PreviousOwner:   ptr(auditlog.PreviousOwnerRemove),
+		CausedByUser:    &s.user,
+	}, transfers[0].Details, "the deleted user leaves the board completely")
+}
+
+func TestDeleteUser_CutsLongAdminNamesInsteadOfFailing(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	longName := strings.Repeat("ä", 70)
+	f.tx.EXPECT().GetUser(mock.Anything, s.actor).Return(User{ID: s.actor, Name: longName, AccountType: common.Google, InstanceRole: users.InstanceRoleAdmin}, nil)
+
+	receipt, err := f.deleteDefault(s)
+
+	require.NoError(t, err)
+	expected := strings.Repeat("ä", 63) + "…"
+	assert.Equal(t, expected, receipt.ActorLabel)
+	require.NotEmpty(t, f.entries)
+	for _, entry := range f.entries {
+		if entry.Actor.Label != nil {
+			assert.Equal(t, expected, *entry.Actor.Label, "%s stores the shortened name", entry.Action)
+		}
+		assert.NoError(t, entry.Validate(), "%s is a valid audit entry", entry.Action)
+	}
+}
+
+func TestDeleteUser_KeepsAdminNamesOfSixtyFourCharacters(t *testing.T) {
+	s := newUserScenario()
+	f := newFixture(t, nil)
+	name := strings.Repeat("ä", 64)
+	f.tx.EXPECT().GetUser(mock.Anything, s.actor).Return(User{ID: s.actor, Name: name, AccountType: common.Google, InstanceRole: users.InstanceRoleAdmin}, nil)
+
+	receipt, err := f.deleteDefault(s)
+
+	require.NoError(t, err)
+	assert.Equal(t, name, receipt.ActorLabel)
 }
