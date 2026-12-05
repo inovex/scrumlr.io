@@ -1,6 +1,7 @@
 package serviceinitialize
 
 import (
+	"context"
 	"net/http"
 
 	"scrumlr.io/server/adminlookup"
@@ -8,6 +9,7 @@ import (
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/cache"
+	"scrumlr.io/server/contentkeys"
 	"scrumlr.io/server/dataprotection"
 	"scrumlr.io/server/encoder"
 	"scrumlr.io/server/eventfilter"
@@ -157,6 +159,12 @@ func (init *ServiceInitializer) InitializeUserService(sessionService sessions.Se
 // InitializeInstanceAdminService creates the service that manages the instance admins.
 func (init *ServiceInitializer) InitializeInstanceAdminService() users.InstanceAdminService {
 	return users.NewInstanceAdminService(users.NewUserDatabase(init.db))
+}
+
+// InitializeContentKeyService checks the content encryption configuration against the database, stores a changed
+// mode with an audit entry and starts the service holding the keys of encrypted board contents.
+func (init *ServiceInitializer) InitializeContentKeyService(ctx context.Context, cfg contentkeys.Config, audit auditlog.Writer) (*contentkeys.Service, error) {
+	return contentkeys.Start(ctx, cfg, contentkeys.NewDatabase(init.db), audit)
 }
 
 // InitializeAuditWriter creates the writer that records the changes of instance admins in the audit log.

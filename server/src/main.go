@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"scrumlr.io/server/boardtemplates"
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/common"
+	"scrumlr.io/server/contentkeys"
 	"scrumlr.io/server/crypto"
 	"scrumlr.io/server/dataprotection"
 	"scrumlr.io/server/encoder"
@@ -531,6 +533,53 @@ func main() {
 				Usage:    "number of `days` deleted data remains in backups, shown to instance admins with every deletion (unset: a general notice without a period)",
 				Required: false,
 			},
+			&cli.StringFlag{
+				Name: "content-encryption",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_CONTENT_ENCRYPTION"),
+					toml.TOML("content-encryption", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "`mode` of the encryption of board contents: off (plaintext only), decrypt (read encrypted contents, " +
+					"write plaintext) or on (write encrypted contents). Change it only step by step: off, decrypt, on and back",
+				Value:    string(contentkeys.ModeOff),
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "content-encryption-keys",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_CONTENT_ENCRYPTION_KEYS"),
+					toml.TOML("content-encryption-keys", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "comma separated `keys` (\"<version>:<base64 32 byte key>\") that encrypt the keys of the boards; not together with content-encryption-keys-file",
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "content-encryption-keys-file",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_CONTENT_ENCRYPTION_KEYS_FILE"),
+					toml.TOML("content-encryption-keys-file", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "`file` with the content encryption keys in the format of content-encryption-keys; not together with content-encryption-keys",
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "content-encryption-active-key",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY"),
+					toml.TOML("content-encryption-active-key", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "`version` of the content encryption key used for new boards; required when more than one key is configured",
+				Required: false,
+			},
+			&cli.StringFlag{
+				Name: "content-key-escrow-confirmed",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar("SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED"),
+					toml.TOML("content-key-escrow-confirmed", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage:    "`fingerprint` of the active content encryption key, confirming that the keys are stored safely; required for content-encryption on",
+				Required: false,
+			},
 			&cli.IntFlag{
 				Name: "join-rate-limit",
 				Sources: cli.NewValueSourceChain(
@@ -703,6 +752,18 @@ func run(ctx context.Context, cli *cli.Command) error {
 	if auditRetentionDays < 1 {
 		return fmt.Errorf("audit-retention-days must be at least 1, got %d", auditRetentionDays)
 	}
+	// checks the content encryption configuration before the server accepts requests; not used by the notes yet
+	keyConfig, err := contentKeyConfig(cli)
+	if err != nil {
+		return err
+	}
+	contentKeys, err := initializer.InitializeContentKeyService(ctx, keyConfig, auditWriter)
+	if err != nil {
+		log.Errorw("unable to start the content encryption", "err", err)
+		return fmt.Errorf("unable to start the content encryption: %w", err)
+	}
+	defer contentKeys.Close()
+
 	adminAuditLogRoutes := auditlog.NewRouter(auditlog.NewAPI(initializer.InitializeAuditLogService(auditRetentionDays)))
 	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService, instancesettings.WithAuditWriter(auditWriter)))
 	adminTemplateRoutes := boardtemplates.NewAdminTemplatesRouter(instanceTemplateService, boardtemplates.WithAuditWriter(auditWriter))
@@ -775,6 +836,31 @@ func run(ctx context.Context, cli *cli.Command) error {
 	listen := fmt.Sprintf("%s:%d", cli.String("address"), cli.Int("port"))
 	logger.Get().Infow("starting server", "base-path", basePath, "listen", listen)
 	return http.ListenAndServe(listen, s)
+}
+
+// contentKeyConfig reads the content encryption flags.
+func contentKeyConfig(cli *cli.Command) (contentkeys.Config, error) {
+	mode, err := contentkeys.ParseMode(cli.String("content-encryption"))
+	if err != nil {
+		return contentkeys.Config{}, err
+	}
+	return contentkeys.Config{
+		Mode:            mode,
+		Keys:            cli.String("content-encryption-keys"),
+		KeysFile:        cli.String("content-encryption-keys-file"),
+		ActiveVersion:   cli.String("content-encryption-active-key"),
+		EscrowConfirmed: cli.String("content-key-escrow-confirmed"),
+		Release:         release(),
+	}, nil
+}
+
+// release is the version of the running build as reported by the Go toolchain.
+func release() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return "unknown"
+	}
+	return info.Main.Version
 }
 
 // seedInstanceSettings stores the deprecated anonymous flags as initial instance settings and warns about explicitly
