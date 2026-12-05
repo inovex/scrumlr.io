@@ -1,8 +1,12 @@
 package adminlookup
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"uuid"
 
@@ -28,8 +32,6 @@ var (
 	ErrInvalidFilter     = errors.New("unknown account type")
 	ErrInvalidBoardQuery = errors.New("a board is found by its id or link only")
 	ErrInvalidCursor     = errors.New("invalid cursor")
-
-	errNotImplemented = errors.New("not implemented")
 )
 
 // QueryKind tells how a search term is interpreted.
@@ -62,12 +64,71 @@ type SearchQuery struct {
 // ParseSearchQuery interprets the trimmed term: UUID, board link, "sub:" subject or name prefix of at least
 // MinNameQueryLength characters (ErrQueryTooShort). An unknown account type is ErrInvalidFilter.
 func ParseSearchQuery(query, accountType string) (SearchQuery, error) {
-	return SearchQuery{}, errNotImplemented
+	var filter *common.AccountType
+	if accountType != "" {
+		parsed, err := common.NewAccountType(accountType)
+		if err != nil {
+			return SearchQuery{}, ErrInvalidFilter
+		}
+		filter = &parsed
+	}
+
+	term := strings.TrimSpace(query)
+	if id, err := uuid.Parse(term); err == nil && isPlainUUID(term) {
+		return SearchQuery{Kind: QueryByID, ID: id, AccountType: filter}, nil
+	}
+	if id, ok := boardLinkID(term); ok {
+		return SearchQuery{Kind: QueryByBoardLink, ID: id, AccountType: filter}, nil
+	}
+	if subject, ok := strings.CutPrefix(term, subjectPrefix); ok {
+		return SearchQuery{Kind: QueryBySubject, Subject: strings.TrimSpace(subject), AccountType: filter}, nil
+	}
+	if utf8.RuneCountInString(term) < MinNameQueryLength {
+		return SearchQuery{}, ErrQueryTooShort
+	}
+	return SearchQuery{Kind: QueryByName, NamePrefix: term, AccountType: filter}, nil
+}
+
+// subjectPrefix marks a search for the subject of a login provider.
+const subjectPrefix = "sub:"
+
+// boardLinkPath precedes the board id in a link to a board.
+const boardLinkPath = "/board/"
+
+// isPlainUUID tells whether s is a UUID in its canonical 36 character form (uuid.Parse also accepts other forms).
+func isPlainUUID(s string) bool {
+	return len(s) == 36
+}
+
+// boardLinkID returns the board id of a link like https://host/board/<uuid> or /board/<uuid>.
+func boardLinkID(s string) (uuid.UUID, bool) {
+	index := strings.LastIndex(s, boardLinkPath)
+	if index < 0 {
+		return uuid.UUID{}, false
+	}
+	rest := s[index+len(boardLinkPath):]
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		rest = rest[:end]
+	}
+	if !isPlainUUID(rest) {
+		return uuid.UUID{}, false
+	}
+	id, err := uuid.Parse(rest)
+	return id, err == nil
 }
 
 // ParseBoardQuery returns the board id of a UUID or board link; anything else is ErrInvalidBoardQuery.
 func ParseBoardQuery(query string) (uuid.UUID, error) {
-	return uuid.UUID{}, errNotImplemented
+	term := strings.TrimSpace(query)
+	if isPlainUUID(term) {
+		if id, err := uuid.Parse(term); err == nil {
+			return id, nil
+		}
+	}
+	if id, ok := boardLinkID(term); ok {
+		return id, nil
+	}
+	return uuid.UUID{}, ErrInvalidBoardQuery
 }
 
 // Keyset is the position after which a page continues. Rank orders participants by role (OWNER 0, MODERATOR 1,
@@ -86,10 +147,30 @@ type PageRequest struct {
 
 // EncodeCursor returns the opaque (base64url) cursor of a position.
 func EncodeCursor(position Keyset) string {
-	return ""
+	buf := make([]byte, cursorLength)
+	buf[0] = byte(position.Rank)
+	binary.BigEndian.PutUint64(buf[1:9], uint64(position.At.UnixNano()))
+	copy(buf[9:], position.ID[:])
+	return base64.RawURLEncoding.EncodeToString(buf)
 }
+
+// cursorLength is the size of a decoded cursor: rank, time in unix nanoseconds and id.
+const cursorLength = 1 + 8 + 16
+
+// maxRank is the rank of participants, the last in the order of roles.
+const maxRank = 2
 
 // DecodeCursor returns the position of a cursor created by EncodeCursor, otherwise ErrInvalidCursor.
 func DecodeCursor(cursor string) (Keyset, error) {
-	return Keyset{}, errNotImplemented
+	buf, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil || len(buf) != cursorLength || buf[0] > maxRank {
+		return Keyset{}, ErrInvalidCursor
+	}
+	var id uuid.UUID
+	copy(id[:], buf[9:])
+	return Keyset{
+		Rank: int(buf[0]),
+		At:   time.Unix(0, int64(binary.BigEndian.Uint64(buf[1:9]))).UTC(),
+		ID:   id,
+	}, nil
 }

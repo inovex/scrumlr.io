@@ -196,8 +196,8 @@ func (_c *MockDatabase_FindUsersByNamePrefix_Call) RunAndReturn(run func(ctx con
 }
 
 // FindUsersBySubject provides a mock function for the type MockDatabase
-func (_mock *MockDatabase) FindUsersBySubject(ctx context.Context, subject string, accountType *common.AccountType) ([]DatabaseUser, error) {
-	ret := _mock.Called(ctx, subject, accountType)
+func (_mock *MockDatabase) FindUsersBySubject(ctx context.Context, subject string) ([]DatabaseUser, error) {
+	ret := _mock.Called(ctx, subject)
 
 	if len(ret) == 0 {
 		panic("no return value specified for FindUsersBySubject")
@@ -205,18 +205,18 @@ func (_mock *MockDatabase) FindUsersBySubject(ctx context.Context, subject strin
 
 	var r0 []DatabaseUser
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *common.AccountType) ([]DatabaseUser, error)); ok {
-		return returnFunc(ctx, subject, accountType)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]DatabaseUser, error)); ok {
+		return returnFunc(ctx, subject)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *common.AccountType) []DatabaseUser); ok {
-		r0 = returnFunc(ctx, subject, accountType)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []DatabaseUser); ok {
+		r0 = returnFunc(ctx, subject)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]DatabaseUser)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *common.AccountType) error); ok {
-		r1 = returnFunc(ctx, subject, accountType)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, subject)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -231,12 +231,11 @@ type MockDatabase_FindUsersBySubject_Call struct {
 // FindUsersBySubject is a helper method to define mock.On call
 //   - ctx context.Context
 //   - subject string
-//   - accountType *common.AccountType
-func (_e *MockDatabase_Expecter) FindUsersBySubject(ctx any, subject any, accountType any) *MockDatabase_FindUsersBySubject_Call {
-	return &MockDatabase_FindUsersBySubject_Call{Call: _e.mock.On("FindUsersBySubject", ctx, subject, accountType)}
+func (_e *MockDatabase_Expecter) FindUsersBySubject(ctx any, subject any) *MockDatabase_FindUsersBySubject_Call {
+	return &MockDatabase_FindUsersBySubject_Call{Call: _e.mock.On("FindUsersBySubject", ctx, subject)}
 }
 
-func (_c *MockDatabase_FindUsersBySubject_Call) Run(run func(ctx context.Context, subject string, accountType *common.AccountType)) *MockDatabase_FindUsersBySubject_Call {
+func (_c *MockDatabase_FindUsersBySubject_Call) Run(run func(ctx context.Context, subject string)) *MockDatabase_FindUsersBySubject_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -246,14 +245,9 @@ func (_c *MockDatabase_FindUsersBySubject_Call) Run(run func(ctx context.Context
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 *common.AccountType
-		if args[2] != nil {
-			arg2 = args[2].(*common.AccountType)
-		}
 		run(
 			arg0,
 			arg1,
-			arg2,
 		)
 	})
 	return _c
@@ -264,7 +258,7 @@ func (_c *MockDatabase_FindUsersBySubject_Call) Return(r0 []DatabaseUser, err er
 	return _c
 }
 
-func (_c *MockDatabase_FindUsersBySubject_Call) RunAndReturn(run func(ctx context.Context, subject string, accountType *common.AccountType) ([]DatabaseUser, error)) *MockDatabase_FindUsersBySubject_Call {
+func (_c *MockDatabase_FindUsersBySubject_Call) RunAndReturn(run func(ctx context.Context, subject string) ([]DatabaseUser, error)) *MockDatabase_FindUsersBySubject_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -2,6 +2,7 @@ package adminlookup
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"uuid"
@@ -16,55 +17,55 @@ import (
 // DatabaseUser is a user with the stored instance role, the number of board sessions and, for OIDC users, the
 // provider (slug is nil for the provider of the deployment and for deleted providers).
 type DatabaseUser struct {
-	ID               uuid.UUID
-	Name             string
-	AccountType      common.AccountType
-	CreatedAt        time.Time
-	InstanceRole     users.InstanceRole
-	BoardCount       int
-	OIDCProviderID   *uuid.UUID
-	OIDCProviderSlug *string
+	ID               uuid.UUID          `bun:"id,type:uuid"`
+	Name             string             `bun:"name"`
+	AccountType      common.AccountType `bun:"account_type"`
+	CreatedAt        time.Time          `bun:"created_at"`
+	InstanceRole     users.InstanceRole `bun:"instance_role"`
+	BoardCount       int                `bun:"board_count"`
+	OIDCProviderID   *uuid.UUID         `bun:"oidc_provider_id,type:uuid"`
+	OIDCProviderSlug *string            `bun:"oidc_provider_slug"`
 }
 
 // DatabaseIdentity is a row of one of the provider tables (github_users, …, oidc_users) with its full subject.
 type DatabaseIdentity struct {
-	ProviderType     common.AccountType
-	OIDCProviderID   *uuid.UUID
-	OIDCProviderSlug *string
-	Subject          string
+	ProviderType     common.AccountType `bun:"provider_type"`
+	OIDCProviderID   *uuid.UUID         `bun:"oidc_provider_id,type:uuid"`
+	OIDCProviderSlug *string            `bun:"oidc_provider_slug"`
+	Subject          string             `bun:"subject"`
 }
 
 // DatabaseUserBoard is a board session of a user with the number of OWNER sessions on that board.
 type DatabaseUserBoard struct {
-	ID               uuid.UUID
-	Name             *string
-	Role             role.Role
-	JoinedAt         time.Time
-	OwnerCount       int
-	ParticipantCount int
+	ID               uuid.UUID `bun:"id,type:uuid"`
+	Name             *string   `bun:"name"`
+	Role             role.Role `bun:"role"`
+	JoinedAt         time.Time `bun:"joined_at"`
+	OwnerCount       int       `bun:"owner_count"`
+	ParticipantCount int       `bun:"participant_count"`
 }
 
 // DatabaseBoard is a board with its first OWNER (by joinedAt), if any.
 type DatabaseBoard struct {
-	ID               uuid.UUID
-	Name             *string
-	CreatedAt        time.Time
-	LastModifiedAt   time.Time
-	AccessPolicy     boards.AccessPolicy
-	ParticipantCount int
-	OwnerID          *uuid.UUID
-	OwnerName        *string
-	OwnerAccountType *common.AccountType
+	ID               uuid.UUID           `bun:"id,type:uuid"`
+	Name             *string             `bun:"name"`
+	CreatedAt        time.Time           `bun:"created_at"`
+	LastModifiedAt   time.Time           `bun:"last_modified_at"`
+	AccessPolicy     boards.AccessPolicy `bun:"access_policy"`
+	ParticipantCount int                 `bun:"participant_count"`
+	OwnerID          *uuid.UUID          `bun:"owner_id,type:uuid"`
+	OwnerName        *string             `bun:"owner_name"`
+	OwnerAccountType *common.AccountType `bun:"owner_account_type"`
 }
 
 // DatabaseParticipant is a board session with the user's name and account type.
 type DatabaseParticipant struct {
-	UserID      uuid.UUID
-	Name        string
-	Role        role.Role
-	AccountType common.AccountType
-	Banned      bool
-	JoinedAt    time.Time
+	UserID      uuid.UUID          `bun:"user_id,type:uuid"`
+	Name        string             `bun:"name"`
+	Role        role.Role          `bun:"role"`
+	AccountType common.AccountType `bun:"account_type"`
+	Banned      bool               `bun:"banned"`
+	JoinedAt    time.Time          `bun:"joined_at"`
 }
 
 // Database reads users and boards for admins. Single lookups return sql.ErrNoRows if nothing exists.
@@ -74,7 +75,7 @@ type Database interface {
 	// literal. Sorted by name, createdAt; at most limit users.
 	FindUsersByNamePrefix(ctx context.Context, prefix string, accountType *common.AccountType, limit int) ([]DatabaseUser, error)
 	// FindUsersBySubject finds users whose subject in any provider table equals subject.
-	FindUsersBySubject(ctx context.Context, subject string, accountType *common.AccountType) ([]DatabaseUser, error)
+	FindUsersBySubject(ctx context.Context, subject string) ([]DatabaseUser, error)
 	GetIdentities(ctx context.Context, userID uuid.UUID) ([]DatabaseIdentity, error)
 	GetUserCounts(ctx context.Context, userID uuid.UUID) (UserCounts, error)
 	// ListUserBoards lists the board sessions of a user sorted by joinedAt DESC, board id, after the keyset.
@@ -99,45 +100,175 @@ func NewDatabase(db *bun.DB) Database {
 
 // escapeLike escapes \, % and _ so they match literally in a LIKE pattern (escape character \).
 func escapeLike(s string) string {
-	return ""
+	return likeEscaper.Replace(s)
 }
 
-func (d *database) GetUser(context.Context, uuid.UUID) (DatabaseUser, error) {
-	return DatabaseUser{}, errNotImplemented
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// selectUsers selects users with their stored instance role, the number of board sessions and their OIDC provider.
+const selectUsers = `
+select u.id, u.name, u.account_type, u.created_at, u.instance_role,
+       (select count(*) from board_sessions bs where bs."user" = u.id) as board_count,
+       o.provider_id as oidc_provider_id,
+       p.slug as oidc_provider_slug
+from users u
+left join lateral (select ou.provider_id from oidc_users ou where ou."user" = u.id limit 1) o on true
+left join auth_providers p on p.id = o.provider_id`
+
+// withIdentities names the rows of all provider tables "identities" (user, provider_type, subject, provider_id).
+const withIdentities = `
+with identities as (
+    select "user", 'GOOGLE' as provider_type, id as subject, null::uuid as provider_id from google_users
+    union all select "user", 'GITHUB', id, null from github_users
+    union all select "user", 'MICROSOFT', id, null from microsoft_users
+    union all select "user", 'AZURE_AD', id, null from azure_ad_users
+    union all select "user", 'APPLE', id, null from apple_users
+    union all select "user", 'OIDC', id, provider_id from oidc_users
+)`
+
+// selectBoards selects boards with the number of sessions and their first OWNER (by joinedAt), if any.
+const selectBoards = `
+select b.id, b.name, b.created_at, b.last_modified_at, b.access_policy,
+       (select count(*) from board_sessions ps where ps.board = b.id) as participant_count,
+       o."user" as owner_id, o.name as owner_name, o.account_type as owner_account_type
+from boards b
+left join lateral (
+    select s."user", u.name, u.account_type
+    from board_sessions s
+    join users u on u.id = s."user"
+    where s.board = b.id and s.role = 'OWNER'
+    order by s.created_at, s."user"
+    limit 1
+) o on true`
+
+// participantRank orders the sessions of a board by role: OWNER 0, MODERATOR 1, PARTICIPANT 2.
+const participantRank = `case s.role when 'OWNER' then 0 when 'MODERATOR' then 1 else 2 end`
+
+func (d *database) GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, error) {
+	var user DatabaseUser
+	err := d.db.NewRaw(selectUsers+` where u.id = ?`, id).Scan(ctx, &user)
+	return user, err
 }
 
-func (d *database) FindUsersByNamePrefix(context.Context, string, *common.AccountType, int) ([]DatabaseUser, error) {
-	return nil, errNotImplemented
+// FindUsersByNamePrefix compares lower(name) with the lower case prefix, so the index on
+// lower(name) text_pattern_ops serves the search. Case folding of non-ASCII letters (Ä, ä) depends on the collation
+// of the database: en_US.utf8 folds them, the C collation does not.
+func (d *database) FindUsersByNamePrefix(ctx context.Context, prefix string, accountType *common.AccountType, limit int) ([]DatabaseUser, error) {
+	query := selectUsers + ` where lower(u.name) like lower(?) || '%' escape '\'`
+	args := []any{escapeLike(prefix)}
+	if accountType != nil {
+		query += ` and u.account_type = ?`
+		args = append(args, string(*accountType))
+	}
+	query += ` order by lower(u.name), u.name, u.created_at, u.id limit ?`
+	args = append(args, limit)
+
+	found := []DatabaseUser{}
+	err := d.db.NewRaw(query, args...).Scan(ctx, &found)
+	return found, err
 }
 
-func (d *database) FindUsersBySubject(context.Context, string, *common.AccountType) ([]DatabaseUser, error) {
-	return nil, errNotImplemented
+func (d *database) FindUsersBySubject(ctx context.Context, subject string) ([]DatabaseUser, error) {
+	found := []DatabaseUser{}
+	err := d.db.NewRaw(withIdentities+selectUsers+`
+where u.id in (select i."user" from identities i where i.subject = ?)
+order by lower(u.name), u.name, u.created_at, u.id`, subject).Scan(ctx, &found)
+	return found, err
 }
 
-func (d *database) GetIdentities(context.Context, uuid.UUID) ([]DatabaseIdentity, error) {
-	return nil, errNotImplemented
+func (d *database) GetIdentities(ctx context.Context, userID uuid.UUID) ([]DatabaseIdentity, error) {
+	identities := []DatabaseIdentity{}
+	err := d.db.NewRaw(withIdentities+`
+select i.provider_type, i.provider_id as oidc_provider_id, p.slug as oidc_provider_slug, i.subject
+from identities i
+left join auth_providers p on p.id = i.provider_id
+where i."user" = ?
+order by i.provider_type, i.subject`, userID).Scan(ctx, &identities)
+	return identities, err
 }
 
-func (d *database) GetUserCounts(context.Context, uuid.UUID) (UserCounts, error) {
-	return UserCounts{}, errNotImplemented
+func (d *database) GetUserCounts(ctx context.Context, userID uuid.UUID) (UserCounts, error) {
+	var counts UserCounts
+	err := d.db.NewRaw(`
+select (select count(*) from notes where author = ?0) as notes,
+       (select count(*) from votes where "user" = ?0) as votes,
+       (select count(*) from reactions where "user" = ?0) as reactions,
+       (select count(*) from board_templates where creator = ?0) as templates,
+       (select count(*)
+        from board_sessions s
+        where s."user" = ?0 and s.role = 'OWNER'
+          and not exists (select 1 from board_sessions o where o.board = s.board and o.role = 'OWNER' and o."user" <> s."user")
+       ) as sole_owner_boards`, userID).Scan(ctx, &counts)
+	return counts, err
 }
 
-func (d *database) ListUserBoards(context.Context, uuid.UUID, *Keyset, int) ([]DatabaseUserBoard, error) {
-	return nil, errNotImplemented
+func (d *database) ListUserBoards(ctx context.Context, userID uuid.UUID, after *Keyset, limit int) ([]DatabaseUserBoard, error) {
+	query := `
+select b.id, b.name, s.role, s.created_at as joined_at,
+       (select count(*) from board_sessions os where os.board = b.id and os.role = 'OWNER') as owner_count,
+       (select count(*) from board_sessions ps where ps.board = b.id) as participant_count
+from board_sessions s
+join boards b on b.id = s.board
+where s."user" = ?`
+	args := []any{userID}
+	if after != nil {
+		query += ` and (s.created_at, s.board) < (?, ?)`
+		args = append(args, after.At, after.ID)
+	}
+	query += ` order by s.created_at desc, s.board desc limit ?`
+	args = append(args, limit)
+
+	found := []DatabaseUserBoard{}
+	err := d.db.NewRaw(query, args...).Scan(ctx, &found)
+	return found, err
 }
 
-func (d *database) GetBoard(context.Context, uuid.UUID) (DatabaseBoard, error) {
-	return DatabaseBoard{}, errNotImplemented
+func (d *database) GetBoard(ctx context.Context, id uuid.UUID) (DatabaseBoard, error) {
+	var board DatabaseBoard
+	err := d.db.NewRaw(selectBoards+` where b.id = ?`, id).Scan(ctx, &board)
+	return board, err
 }
 
-func (d *database) ListOrphanedBoards(context.Context, *Keyset, int) ([]DatabaseBoard, error) {
-	return nil, errNotImplemented
+func (d *database) ListOrphanedBoards(ctx context.Context, after *Keyset, limit int) ([]DatabaseBoard, error) {
+	query := selectBoards + `
+where not exists (select 1 from board_sessions os where os.board = b.id and os.role = 'OWNER')`
+	var args []any
+	if after != nil {
+		query += ` and (b.last_modified_at, b.id) < (?, ?)`
+		args = append(args, after.At, after.ID)
+	}
+	query += ` order by b.last_modified_at desc, b.id desc limit ?`
+	args = append(args, limit)
+
+	found := []DatabaseBoard{}
+	err := d.db.NewRaw(query, args...).Scan(ctx, &found)
+	return found, err
 }
 
-func (d *database) GetBoardCounts(context.Context, uuid.UUID) (BoardCounts, error) {
-	return BoardCounts{}, errNotImplemented
+func (d *database) GetBoardCounts(ctx context.Context, boardID uuid.UUID) (BoardCounts, error) {
+	var counts BoardCounts
+	err := d.db.NewRaw(`
+select (select count(*) from columns where board = ?0) as columns,
+       (select count(*) from notes where board = ?0) as notes,
+       (select count(*) from votings where board = ?0) as votings`, boardID).Scan(ctx, &counts)
+	return counts, err
 }
 
-func (d *database) ListParticipants(context.Context, uuid.UUID, *Keyset, int) ([]DatabaseParticipant, error) {
-	return nil, errNotImplemented
+func (d *database) ListParticipants(ctx context.Context, boardID uuid.UUID, after *Keyset, limit int) ([]DatabaseParticipant, error) {
+	query := `
+select s."user" as user_id, u.name, s.role, u.account_type, s.banned, s.created_at as joined_at
+from board_sessions s
+join users u on u.id = s."user"
+where s.board = ?`
+	args := []any{boardID}
+	if after != nil {
+		query += ` and (` + participantRank + `, s.created_at, s."user") > (?, ?, ?)`
+		args = append(args, after.Rank, after.At, after.ID)
+	}
+	query += ` order by ` + participantRank + `, s.created_at, s."user" limit ?`
+	args = append(args, limit)
+
+	found := []DatabaseParticipant{}
+	err := d.db.NewRaw(query, args...).Scan(ctx, &found)
+	return found, err
 }

@@ -148,7 +148,7 @@ func TestService_SearchByBoardLinkToUnknownBoardFindsNothing(t *testing.T) {
 	assert.Nil(t, result.BoardMatch)
 }
 
-func TestService_SearchByIDRespectsTheAccountTypeFilter(t *testing.T) {
+func TestService_SearchByIDIgnoresTheAccountTypeFilter(t *testing.T) {
 	service, db, writer := newTestService(t)
 	recordSearches(writer)
 	user := someUser("Ada", common.GitHub)
@@ -158,7 +158,8 @@ func TestService_SearchByIDRespectsTheAccountTypeFilter(t *testing.T) {
 	result, err := service.SearchUsers(context.Background(), uuid.New(), SearchQuery{Kind: QueryByID, ID: user.ID, AccountType: ptr(common.Google)})
 
 	require.NoError(t, err)
-	assert.Empty(t, result.Users)
+	require.Len(t, result.Users, 1, "an id always finds its user")
+	assert.Equal(t, user.ID, result.Users[0].ID)
 }
 
 func TestService_SearchFailureOfTheDatabaseIsAnError(t *testing.T) {
@@ -182,7 +183,7 @@ func TestService_SearchBySubjectFindsUsersOfAllProviders(t *testing.T) {
 	oidc := someUser("Ada L.", common.TypeOIDC)
 	oidc.OIDCProviderID = ptr(uuid.New())
 	oidc.OIDCProviderSlug = ptr("company-sso")
-	db.EXPECT().FindUsersBySubject(mock.Anything, "4711", (*common.AccountType)(nil)).Return([]DatabaseUser{google, oidc}, nil)
+	db.EXPECT().FindUsersBySubject(mock.Anything, "4711").Return([]DatabaseUser{google, oidc}, nil)
 
 	result, err := service.SearchUsers(context.Background(), uuid.New(), SearchQuery{Kind: QueryBySubject, Subject: "4711"})
 
@@ -195,16 +196,30 @@ func TestService_SearchBySubjectFindsUsersOfAllProviders(t *testing.T) {
 	assert.Equal(t, ptr("company-sso"), result.Users[1].ProviderName)
 }
 
-func TestService_SearchBySubjectPassesTheAccountTypeFilter(t *testing.T) {
+func TestService_SearchBySubjectIgnoresTheAccountTypeFilter(t *testing.T) {
 	service, db, writer := newTestService(t)
 	recordSearches(writer)
-	db.EXPECT().FindUsersBySubject(mock.Anything, "4711", ptr(common.GitHub)).Return([]DatabaseUser{}, nil)
+	google := someUser("Ada", common.Google)
+	db.EXPECT().FindUsersBySubject(mock.Anything, "4711").Return([]DatabaseUser{google}, nil)
 
 	result, err := service.SearchUsers(context.Background(), uuid.New(), SearchQuery{Kind: QueryBySubject, Subject: "4711", AccountType: ptr(common.GitHub)})
 
 	require.NoError(t, err)
-	assert.NotNil(t, result.Users)
-	assert.Empty(t, result.Users)
+	require.Len(t, result.Users, 1, "a subject always finds its user")
+	assert.Equal(t, google.ID, result.Users[0].ID)
+}
+
+func TestService_SearchByBoardLinkIgnoresTheAccountTypeFilter(t *testing.T) {
+	service, db, writer := newTestService(t)
+	recordSearches(writer)
+	boardID := uuid.New()
+	db.EXPECT().GetBoard(mock.Anything, boardID).Return(DatabaseBoard{ID: boardID}, nil)
+
+	result, err := service.SearchUsers(context.Background(), uuid.New(), SearchQuery{Kind: QueryByBoardLink, ID: boardID, AccountType: ptr(common.GitHub)})
+
+	require.NoError(t, err)
+	require.NotNil(t, result.BoardMatch)
+	assert.Equal(t, boardID, result.BoardMatch.ID)
 }
 
 // Search by name
@@ -375,7 +390,7 @@ func TestService_SearchAuditNeverContainsTheTerm(t *testing.T) {
 			db.EXPECT().GetBoard(mock.Anything, boardID).Return(DatabaseBoard{ID: boardID, Name: ptr("Retro")}, nil)
 		}},
 		{name: "subject", query: SearchQuery{Kind: QueryBySubject, Subject: "subject-4711"}, term: "subject-4711", expect: func(db *MockDatabase) {
-			db.EXPECT().FindUsersBySubject(mock.Anything, "subject-4711", (*common.AccountType)(nil)).Return([]DatabaseUser{someUser("Ada", common.Google)}, nil)
+			db.EXPECT().FindUsersBySubject(mock.Anything, "subject-4711").Return([]DatabaseUser{someUser("Ada", common.Google)}, nil)
 		}},
 	}
 	for _, tt := range tests {
@@ -416,7 +431,7 @@ func TestService_SearchAuditNamesHowUsersWereFound(t *testing.T) {
 			db.EXPECT().GetBoard(mock.Anything, boardID).Return(DatabaseBoard{ID: boardID}, nil)
 		}, expectedMatchedBy: []string{"board"}, expectedCount: 0},
 		{name: "subject", query: SearchQuery{Kind: QueryBySubject, Subject: "4711"}, expect: func(db *MockDatabase) {
-			db.EXPECT().FindUsersBySubject(mock.Anything, "4711", (*common.AccountType)(nil)).Return([]DatabaseUser{someUser("Ada", common.Google)}, nil)
+			db.EXPECT().FindUsersBySubject(mock.Anything, "4711").Return([]DatabaseUser{someUser("Ada", common.Google)}, nil)
 		}, expectedMatchedBy: []string{"providerSubject"}, expectedCount: 1},
 		{name: "nothing found", query: SearchQuery{Kind: QueryByName, NamePrefix: "Zyx"}, expect: func(db *MockDatabase) {
 			db.EXPECT().FindUsersByNamePrefix(mock.Anything, "Zyx", (*common.AccountType)(nil), MaxSearchResults+1).Return([]DatabaseUser{}, nil)

@@ -3,6 +3,7 @@ package serviceinitialize
 import (
 	"net/http"
 
+	"scrumlr.io/server/adminlookup"
 	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
 	"scrumlr.io/server/boards"
@@ -165,6 +166,12 @@ func (init *ServiceInitializer) InitializeAuditWriter() auditlog.Writer {
 // InitializeAuditLogService creates the service that reads the audit log; retentionDays is only shown to admins.
 func (init *ServiceInitializer) InitializeAuditLogService(retentionDays int) auditlog.Service {
 	return auditlog.NewService(auditlog.NewDatabase(init.db), retentionDays)
+}
+
+// InitializeAdminLookupService creates the service that finds users and boards for admins; searches are recorded
+// with audit before they are answered.
+func (init *ServiceInitializer) InitializeAdminLookupService(audit auditlog.Writer) adminlookup.Service {
+	return adminlookup.NewService(adminlookup.NewDatabase(init.db), audit)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {

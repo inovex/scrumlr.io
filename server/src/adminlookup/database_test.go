@@ -176,7 +176,7 @@ func (s *DatabaseAdminLookupTestSuite) Test_Database_FoundUsersCarryRoleBoardCou
 // Subject search
 
 func (s *DatabaseAdminLookupTestSuite) Test_Database_SubjectIsSearchedInAllProviderTables() {
-	found, err := s.database.FindUsersBySubject(context.Background(), "shared-subject", nil)
+	found, err := s.database.FindUsersBySubject(context.Background(), "shared-subject")
 
 	s.Require().NoError(err)
 	s.ElementsMatch([]uuid.UUID{s.aerger, s.oidcUser}, s.idsOf(found))
@@ -190,21 +190,13 @@ func (s *DatabaseAdminLookupTestSuite) Test_Database_SubjectIsSearchedInAllProvi
 
 func (s *DatabaseAdminLookupTestSuite) Test_Database_SubjectMatchesExactly() {
 	for _, subject := range []string{"108234567890123456789", "gh-4711", "apple-1", "azure-1", "deployment-1"} {
-		found, err := s.database.FindUsersBySubject(context.Background(), subject, nil)
+		found, err := s.database.FindUsersBySubject(context.Background(), subject)
 		s.Require().NoError(err)
 		s.Len(found, 1, subject)
 	}
-	partial, err := s.database.FindUsersBySubject(context.Background(), "gh-", nil)
+	partial, err := s.database.FindUsersBySubject(context.Background(), "gh-")
 	s.Require().NoError(err)
 	s.Empty(partial)
-}
-
-func (s *DatabaseAdminLookupTestSuite) Test_Database_SubjectRespectsAccountType() {
-	oidc := common.TypeOIDC
-	found, err := s.database.FindUsersBySubject(context.Background(), "shared-subject", &oidc)
-
-	s.Require().NoError(err)
-	s.Equal([]uuid.UUID{s.oidcUser}, s.idsOf(found))
 }
 
 // Single user

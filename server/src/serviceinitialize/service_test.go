@@ -258,3 +258,9 @@ func TestInitializeAuditLogService(t *testing.T) {
 
 	assert.NotNil(t, initializer.InitializeAuditLogService(auditlog.DefaultRetentionDays))
 }
+
+func TestInitializeAdminLookupService(t *testing.T) {
+	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+	assert.NotNil(t, initializer.InitializeAdminLookupService(auditlog.NewMockWriter(t)))
+}
