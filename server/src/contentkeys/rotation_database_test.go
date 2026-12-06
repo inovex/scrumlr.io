@@ -118,7 +118,9 @@ func (s *DatabaseContentKeyRotationTestSuite) Test_Database_UpdateBoardKeyWrapRe
 		CreatedAt   time.Time  `bun:"created_at"`
 		RewrappedAt *time.Time `bun:"rewrapped_at"`
 	}
-	s.Require().NoError(s.db.NewSelect().Table("board_keys").Where("board = ?", s.boards[0]).Scan(context.Background(), &row))
+	s.Require().NoError(s.db.NewSelect().Table("board_keys").
+		Column("kek_version", "dek_version", "wrapped_key", "created_at", "rewrapped_at").
+		Where("board = ?", s.boards[0]).Scan(context.Background(), &row))
 	s.Equal(uint32(2), row.KEKVersion)
 	s.Equal(uint32(1), row.DEKVersion, "the data key version stays")
 	s.Equal([]byte("new"), row.WrappedKey)
