@@ -13,8 +13,10 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -64,7 +66,7 @@ func jsonFlag() cli.Flag {
 func lockTimeoutFlag() cli.Flag {
 	return &cli.DurationFlag{
 		Name:  "lock-timeout",
-		Usage: "the longest `duration` to wait for the lock on the notes table",
+		Usage: "the longest `duration` to wait for each lock on the notes and board keys tables",
 		Value: notes.DefaultLockTimeout,
 	}
 }
@@ -74,7 +76,7 @@ func conversionFlags() []cli.Flag {
 		&cli.BoolFlag{Name: "dry-run", Usage: "only count what would be converted, change nothing"},
 		&cli.IntFlag{Name: "batch-size", Usage: fmt.Sprintf("`notes` per transaction (1 to %d)", notes.MaxConversionBatchSize), Value: notes.MaxConversionBatchSize},
 		&cli.IntFlag{Name: "max-rows-per-sec", Usage: "converted `notes` per second over all workers, 0 for no limit"},
-		&cli.IntFlag{Name: "workers", Usage: "`number` of boards converted at the same time", Value: 1},
+		&cli.IntFlag{Name: "workers", Usage: fmt.Sprintf("`number` of boards converted at the same time (1 to %d)", notes.MaxConversionWorkers), Value: 1},
 		jsonFlag(),
 	}
 }
@@ -92,7 +94,7 @@ func Command() *cli.Command {
 				Name:      "keygen",
 				Usage:     "Create a new content encryption key and print it with its fingerprint (needs no database)",
 				UsageText: "scrumlr encryption keygen [--version N] [--json]",
-				Action:    keygen,
+				Action:    interruptible(keygen),
 				Flags: []cli.Flag{
 					&cli.UintFlag{Name: "version", Usage: "also print the key as keyring entry of this `version`"},
 					jsonFlag(),
@@ -102,31 +104,32 @@ func Command() *cli.Command {
 				Name:      "status",
 				Usage:     "Report the mode, the keys, the board keys, the notes per form, the replicas and the plaintext lock",
 				UsageText: "scrumlr encryption status [--json]",
-				Action:    status,
+				Action:    interruptible(status),
 				Flags:     []cli.Flag{jsonFlag()},
 			},
 			{
 				Name:      "migrate",
 				Usage:     "Encrypt the notes stored as plaintext (needs the stored mode on)",
 				UsageText: "scrumlr encryption migrate [--dry-run] [--batch-size N] [--max-rows-per-sec N] [--workers N] [--json]",
-				Action:    migrate,
+				Action:    interruptible(migrate),
 				Flags:     conversionFlags(),
 			},
 			{
 				Name:      "decrypt",
 				Usage:     "Store the encrypted notes as plaintext again (needs the stored mode decrypt)",
-				UsageText: "scrumlr encryption decrypt [--delete-board-keys] [--dry-run] [--batch-size N] [--max-rows-per-sec N] [--workers N] [--json]",
-				Action:    decrypt,
+				UsageText: "scrumlr encryption decrypt [--delete-board-keys [--lock-timeout 5s]] [--dry-run] [--batch-size N] [--max-rows-per-sec N] [--workers N] [--json]",
+				Action:    interruptible(decrypt),
 				Flags: append(conversionFlags(), &cli.BoolFlag{
-					Name:  "delete-board-keys",
-					Usage: "delete all board keys afterwards when no note is encrypted any more, so the mode can be set to off",
-				}),
+					Name: "delete-board-keys",
+					Usage: "delete all board keys afterwards when no note is encrypted any more, the stored mode is decrypt " +
+						"and no replica reported mode on recently, so the mode can be set to off",
+				}, lockTimeoutFlag()),
 			},
 			{
 				Name:      "rewrap",
 				Usage:     "Wrap the board keys anew with the active key, e.g. after a rotation",
 				UsageText: "scrumlr encryption rewrap [--dry-run] [--batch-size N] [--max-rows-per-sec N] [--json]",
-				Action:    rewrap,
+				Action:    interruptible(rewrap),
 				Flags: []cli.Flag{
 					&cli.BoolFlag{Name: "dry-run", Usage: "only count and check the board keys that would be rewrapped"},
 					&cli.IntFlag{Name: "batch-size", Usage: "board `keys` read per batch", Value: contentkeys.DefaultRewrapBatchSize},
@@ -138,14 +141,14 @@ func Command() *cli.Command {
 				Name:      "lock",
 				Usage:     "Refuse plaintext note texts in the database once all notes are encrypted (needs the stored mode on)",
 				UsageText: "scrumlr encryption lock [--lock-timeout 5s] [--json]",
-				Action:    lock,
+				Action:    interruptible(lock),
 				Flags:     []cli.Flag{lockTimeoutFlag(), jsonFlag()},
 			},
 			{
 				Name:      "unlock",
 				Usage:     "Allow plaintext note texts again; needed before the mode decrypt",
 				UsageText: "scrumlr encryption unlock [--lock-timeout 5s] [--json]",
-				Action:    unlock,
+				Action:    interruptible(unlock),
 				Flags:     []cli.Flag{lockTimeoutFlag(), jsonFlag()},
 			},
 		},
@@ -192,6 +195,16 @@ func requireKeyring(cmd *cli.Command) (*contentcrypto.Keyring, error) {
 	return ring, nil
 }
 
+// interruptible runs action with a context that is cancelled by SIGINT or SIGTERM, so a conversion stops after its
+// current batch and still records how far it got.
+func interruptible(action cli.ActionFunc) cli.ActionFunc {
+	return func(ctx context.Context, cmd *cli.Command) error {
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return action(ctx, cmd)
+	}
+}
+
 // withBackend opens the backend, runs fn and closes the backend.
 func withBackend(ctx context.Context, cmd *cli.Command, fn func(Backend) error) error {
 	backend, err := newBackend(ctx, cmd)
@@ -203,9 +216,10 @@ func withBackend(ctx context.Context, cmd *cli.Command, fn func(Backend) error) 
 }
 
 // record writes an audit entry after the change was made. If it cannot be recorded, the operator is told on the error
-// output and the change still succeeds.
+// output and the change still succeeds. It is written even when ctx was cancelled by an interrupt, because it records
+// what was changed until then.
 func record(ctx context.Context, cmd *cli.Command, backend Backend, entry auditlog.Entry) {
-	if err := backend.WriteAudit(ctx, entry); err != nil {
+	if err := backend.WriteAudit(context.WithoutCancel(ctx), entry); err != nil {
 		_, _ = fmt.Fprintf(errOut(cmd), "warning: the change was made but could not be recorded in the audit log: %v\n", err)
 	}
 }
@@ -466,8 +480,8 @@ func conversionOptions(cmd *cli.Command) (notes.ConversionOptions, error) {
 	switch {
 	case opts.BatchSize < 1 || opts.BatchSize > notes.MaxConversionBatchSize:
 		return opts, fmt.Errorf("--batch-size must be between 1 and %d", notes.MaxConversionBatchSize)
-	case opts.Workers < 1:
-		return opts, errors.New("--workers must be at least 1")
+	case opts.Workers < 1 || opts.Workers > notes.MaxConversionWorkers:
+		return opts, fmt.Errorf("--workers must be between 1 and %d", notes.MaxConversionWorkers)
 	case opts.MaxRowsPerSecond < 0:
 		return opts, errors.New("--max-rows-per-sec cannot be negative")
 	}
@@ -475,14 +489,18 @@ func conversionOptions(cmd *cli.Command) (notes.ConversionOptions, error) {
 }
 
 // conversionOutput is the result of migrate and decrypt.
+// Completed is false when the run stopped early (StoppedBy says why) or notes could not be converted (Failed).
 type conversionOutput struct {
 	Direction        string `json:"direction"`
 	DryRun           bool   `json:"dryRun"`
 	Completed        bool   `json:"completed"`
+	StoppedBy        string `json:"stoppedBy,omitempty"`
 	Boards           int    `json:"boards"`
 	LockedBoards     int    `json:"lockedBoards"`
+	DeletedBoards    int    `json:"deletedBoards"`
 	Notes            int    `json:"notes"`
 	Changed          int    `json:"changed"`
+	Failed           int    `json:"failed"`
 	Remaining        int    `json:"remaining"`
 	BoardKeysDeleted int    `json:"boardKeysDeleted"`
 }
@@ -541,6 +559,10 @@ func convert(ctx context.Context, cmd *cli.Command, encrypt bool) error {
 		opts.Progress = func(p notes.ConversionProgress) {
 			_, _ = fmt.Fprintf(progress, "%s %d notes on %d boards so far\n", verb, p.Notes, p.Boards)
 		}
+		opts.Failure = func(f notes.ConversionFailure) {
+			// the error names the note, never its text
+			_, _ = fmt.Fprintf(progress, "note %s on board %s could not be %s: %v\n", f.Note, f.Board, verb, f.Err)
+		}
 
 		if !opts.DryRun {
 			if err := backend.WriteAudit(ctx, auditlog.EncryptionMigrationStarted(direction, opts.Workers, opts.MaxRowsPerSecond)); err != nil {
@@ -555,57 +577,62 @@ func convert(ctx context.Context, cmd *cli.Command, encrypt bool) error {
 		} else {
 			result, runErr = backend.DecryptNotes(ctx, keys, opts)
 		}
+		stoppedBy := ""
+		if runErr != nil {
+			stoppedBy = auditlog.EncryptionStoppedByError
+			if ctx.Err() != nil {
+				stoppedBy = auditlog.EncryptionStoppedByInterrupt
+			}
+		}
 
 		deleted := 0
-		deleteKeys := !encrypt && cmd.Bool("delete-board-keys") && !opts.DryRun && runErr == nil && result.Remaining == 0
+		var deleteErr error
+		deleteKeys := !encrypt && cmd.Bool("delete-board-keys") && !opts.DryRun && runErr == nil &&
+			result.Failed == 0 && result.Remaining == 0
 		if deleteKeys {
-			deleted, runErr = deleteBoardKeys(ctx, backend)
+			deleted, deleteErr = backend.DeleteBoardKeys(ctx, cmd.Duration("lock-timeout"))
 		}
 
 		output := conversionOutput{
-			Direction: direction, DryRun: opts.DryRun, Completed: runErr == nil, Boards: result.Boards,
-			LockedBoards: result.LockedBoards, Notes: result.Notes, Changed: result.Changed, Remaining: result.Remaining,
-			BoardKeysDeleted: deleted,
+			Direction: direction, DryRun: opts.DryRun, Completed: runErr == nil && result.Failed == 0, StoppedBy: stoppedBy,
+			Boards: result.Boards, LockedBoards: result.LockedBoards, DeletedBoards: result.DeletedBoards, Notes: result.Notes,
+			Changed: result.Changed, Failed: result.Failed, Remaining: result.Remaining, BoardKeysDeleted: deleted,
 		}
 		if !opts.DryRun {
 			record(ctx, cmd, backend, auditlog.EncryptionMigrationFinished(auditlog.EncryptionMigrationFinishedDetails{
-				Direction: direction, Completed: output.Completed, Boards: output.Boards, LockedBoards: output.LockedBoards,
-				Notes: output.Notes, Changed: output.Changed, Remaining: output.Remaining, BoardKeysDeleted: deleted,
+				Direction: direction, Completed: output.Completed, StoppedBy: stoppedBy, Boards: output.Boards,
+				LockedBoards: output.LockedBoards, DeletedBoards: output.DeletedBoards, Notes: output.Notes,
+				Changed: output.Changed, Failed: output.Failed, Remaining: output.Remaining, BoardKeysDeleted: deleted,
 			}))
 		}
 
+		err = runErr
+		switch {
+		case err != nil:
+		case result.Failed > 0:
+			command := "migrate"
+			if !encrypt {
+				command = "decrypt"
+			}
+			err = fmt.Errorf("%d notes could not be %s, their ids are on the error output; fix the cause and run "+
+				"`scrumlr encryption %s` again", result.Failed, verb, command)
+		case deleteErr != nil:
+			err = fmt.Errorf("all notes are decrypted, but the board keys were not deleted: %w; once the cause is resolved, "+
+				"`scrumlr encryption decrypt --delete-board-keys` deletes them", deleteErr)
+		}
+
 		if cmd.Bool("json") {
-			if err := writeJSON(cmd, output); err != nil {
-				return errors.Join(runErr, err)
+			if jsonErr := writeJSON(cmd, output); jsonErr != nil {
+				return errors.Join(err, jsonErr)
 			}
 		} else {
-			printConversion(out(cmd), output, encrypt, cmd.Bool("delete-board-keys"))
+			printConversion(out(cmd), output, encrypt, cmd.Bool("delete-board-keys"), deleteErr != nil)
 		}
-		return runErr
+		return err
 	})
 }
 
-// deleteBoardKeys deletes the board keys unless a live replica still runs in mode on: it could still write notes
-// with a cached board key, which would then be unreadable.
-func deleteBoardKeys(ctx context.Context, backend Backend) (int, error) {
-	report, err := backend.Status(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("unable to check the replicas before deleting the board keys: %w", err)
-	}
-	if i := slices.IndexFunc(report.Replicas, func(r contentkeys.ReplicaStatus) bool {
-		return !r.Stale && r.Mode == contentkeys.ModeOn
-	}); i >= 0 {
-		return 0, fmt.Errorf("the board keys are kept: replica %s still runs in mode on; roll out mode decrypt to all "+
-			"servers and run decrypt --delete-board-keys again", report.Replicas[i].InstanceID)
-	}
-	deleted, err := backend.DeleteBoardKeys(ctx, 0)
-	if err != nil {
-		return 0, fmt.Errorf("unable to delete the board keys: %w", err)
-	}
-	return deleted, nil
-}
-
-func printConversion(w io.Writer, o conversionOutput, encrypt, deleteKeysRequested bool) {
+func printConversion(w io.Writer, o conversionOutput, encrypt, deleteKeysRequested, deleteFailed bool) {
 	p := func(format string, args ...any) { _, _ = fmt.Fprintf(w, format, args...) }
 	verb, form, command := "encrypted", "plaintext", "migrate"
 	if !encrypt {
@@ -615,7 +642,7 @@ func printConversion(w io.Writer, o conversionOutput, encrypt, deleteKeysRequest
 		p("dry run: %d notes on %d boards would be %s, nothing was changed\n", o.Notes, o.Boards, verb)
 		return
 	}
-	if !o.Completed {
+	if o.StoppedBy != "" {
 		p("stopped after %d %s notes on %d boards\n", o.Notes, verb, o.Boards)
 	} else {
 		p("%s %d notes on %d boards\n", verb, o.Notes, o.Boards)
@@ -626,7 +653,13 @@ func printConversion(w io.Writer, o conversionOutput, encrypt, deleteKeysRequest
 	if o.LockedBoards > 0 {
 		p("%d boards were held by another run and skipped\n", o.LockedBoards)
 	}
-	if !o.Completed {
+	if o.DeletedBoards > 0 {
+		p("%d boards were deleted meanwhile and skipped\n", o.DeletedBoards)
+	}
+	if o.Failed > 0 {
+		p("%d notes could not be %s, their ids are on the error output\n", o.Failed, verb)
+	}
+	if o.StoppedBy != "" {
 		p("run `scrumlr encryption %s` again to continue\n", command)
 		return
 	}
@@ -637,6 +670,8 @@ func printConversion(w io.Writer, o conversionOutput, encrypt, deleteKeysRequest
 	case encrypt:
 		p("all notes are encrypted. Optionally refuse plaintext from now on with `scrumlr encryption lock`. Old plaintext " +
 			"stays in dead tuples until VACUUM and in WAL archives and backups until their retention ends.\n")
+	case deleteFailed:
+		p("all notes are decrypted, but the board keys were not deleted; the reason follows as error\n")
 	case o.BoardKeysDeleted > 0:
 		p("deleted %d board keys; the servers can now be switched to mode off\n", o.BoardKeysDeleted)
 	case !deleteKeysRequested:
@@ -670,6 +705,13 @@ func rewrap(ctx context.Context, cmd *cli.Command) error {
 	return withBackend(ctx, cmd, func(backend Backend) error {
 		dryRun := cmd.Bool("dry-run")
 		result, err := backend.Rewrap(ctx, ring, contentkeys.RewrapOptions{BatchSize: batchSize, DryRun: dryRun, MaxPerSecond: maxPerSecond})
+		// a dry run changes nothing; a stopped run is recorded when it wrapped board keys anew
+		if !dryRun && (err == nil || result.Rewrapped > 0) {
+			record(ctx, cmd, backend, auditlog.EncryptionRewrapped(auditlog.EncryptionRewrappedDetails{
+				ActiveVersion: ring.ActiveVersion(), Completed: err == nil, Rewrapped: result.Rewrapped,
+				Skipped: result.Skipped, Remaining: result.Remaining,
+			}))
+		}
 		if err != nil {
 			if result.Rewrapped > 0 || result.Skipped > 0 {
 				_, _ = fmt.Fprintf(errOut(cmd), "stopped after %d rewrapped and %d skipped board keys; run rewrap again to continue\n",
@@ -734,6 +776,17 @@ func lock(ctx context.Context, cmd *cli.Command) error {
 		if stored != contentkeys.ModeOn {
 			return fmt.Errorf("the stored content encryption mode is %s, but the plaintext lock needs mode on: servers in "+
 				"other modes write plaintext notes", stored)
+		}
+		replicas, err := backend.Replicas(ctx)
+		if err != nil {
+			return err
+		}
+		// a replica that still runs in mode off or decrypt would fail on every write of a note once the lock is set
+		if i := slices.IndexFunc(replicas, func(r contentkeys.ReplicaStatus) bool {
+			return !r.Stale && r.Mode != contentkeys.ModeOn
+		}); i >= 0 {
+			return fmt.Errorf("replica %s still runs in mode %s and writes plaintext notes; roll out mode on to all servers "+
+				"before setting the plaintext lock", replicas[i].InstanceID, replicas[i].Mode)
 		}
 		changed, err := backend.LockPlaintext(ctx, cmd.Duration("lock-timeout"))
 		if errors.Is(err, notes.ErrPlaintextNotesRemain) {

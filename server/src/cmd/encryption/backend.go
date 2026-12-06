@@ -65,6 +65,7 @@ func (b *databaseBackend) Rewrap(ctx context.Context, keyring *contentcrypto.Key
 }
 
 func (b *databaseBackend) EncryptNotes(ctx context.Context, keys contentkeys.Config, opts notes.ConversionOptions) (notes.ConversionResult, error) {
+	b.limitConnections(opts.Workers)
 	cipher, err := contentkeys.OpenForMaintenance(ctx, keys, b.keys, contentkeys.ModeOn)
 	if err != nil {
 		return notes.ConversionResult{}, err
@@ -74,6 +75,7 @@ func (b *databaseBackend) EncryptNotes(ctx context.Context, keys contentkeys.Con
 }
 
 func (b *databaseBackend) DecryptNotes(ctx context.Context, keys contentkeys.Config, opts notes.ConversionOptions) (notes.ConversionResult, error) {
+	b.limitConnections(opts.Workers)
 	cipher, err := contentkeys.OpenForMaintenance(ctx, keys, b.keys, contentkeys.ModeDecrypt)
 	if err != nil {
 		return notes.ConversionResult{}, err
@@ -87,7 +89,13 @@ func (b *databaseBackend) DeleteBoardKeys(ctx context.Context, lockTimeout time.
 }
 
 func (b *databaseBackend) Replicas(ctx context.Context) ([]contentkeys.ReplicaStatus, error) {
-	panic("not implemented")
+	return contentkeys.Replicas(ctx, b.keys, 0)
+}
+
+// limitConnections caps the open connections of a conversion: per worker one for its transaction and one for the
+// board keys of the cipher, and two for reading the boards and the counts.
+func (b *databaseBackend) limitConnections(workers int) {
+	b.db.SetMaxOpenConns(max(workers, 1)*2 + 2)
 }
 
 func (b *databaseBackend) LockPlaintext(ctx context.Context, lockTimeout time.Duration) (bool, error) {
