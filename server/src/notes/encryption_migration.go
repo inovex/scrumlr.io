@@ -293,13 +293,19 @@ type conversionRow struct {
 	TextEnc []byte    `bun:"text_enc"`
 }
 
-// board converts the pending notes of the board in batches, each in its own transaction.
+// errBoardDeleted stops the conversion of a board that was deleted while the conversion handled it.
+var errBoardDeleted = errors.New("the board was deleted")
+
+// board converts the pending notes of the board in batches, each in its own transaction. A note that cannot be
+// converted is counted as failed and reported to opts.Failure; it stays in the old form and the board goes on. A
+// board deleted in the meantime is counted and skipped.
 func (c *conversion) board(ctx context.Context, board uuid.UUID) error {
 	after := uuid.Nil()
-	converted, locked := 0, false
+	converted, locked, deleted := 0, false, false
 	for {
 		var rows []conversionRow
 		batchConverted, batchChanged := 0, 0
+		var batchFailures []ConversionFailure
 		err := c.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 			got, err := lockBoardForConversion(ctx, tx, board)
 			if err != nil {
@@ -323,12 +329,18 @@ func (c *conversion) board(ctx context.Context, board uuid.UUID) error {
 			}
 			for _, row := range rows {
 				updated, err := c.convert(ctx, tx, board, row)
-				if err != nil {
+				var failure *noteFailure
+				switch {
+				case errors.Is(err, errBoardDeleted):
+					deleted = true
+					return nil
+				case errors.As(err, &failure):
+					batchFailures = append(batchFailures, ConversionFailure{Board: board, Note: row.ID, Err: failure.err})
+				case err != nil:
 					return err
-				}
-				if updated {
+				case updated:
 					batchConverted++
-				} else {
+				default:
 					batchChanged++
 				}
 			}
@@ -344,7 +356,16 @@ func (c *conversion) board(ctx context.Context, board uuid.UUID) error {
 		c.mu.Lock()
 		c.result.Notes += batchConverted
 		c.result.Changed += batchChanged
+		c.result.Failed += len(batchFailures)
+		if c.opts.Failure != nil {
+			for _, f := range batchFailures {
+				c.opts.Failure(f)
+			}
+		}
 		c.mu.Unlock()
+		if deleted {
+			break
+		}
 		if err := c.pacer.wait(ctx, len(rows)); err != nil {
 			return err
 		}
@@ -362,23 +383,50 @@ func (c *conversion) board(ctx context.Context, board uuid.UUID) error {
 	if locked {
 		c.result.LockedBoards++
 	}
+	if deleted {
+		c.result.DeletedBoards++
+	}
 	if c.opts.Progress != nil {
 		c.opts.Progress(ConversionProgress{Boards: c.result.Boards, Notes: c.result.Notes})
 	}
 	return nil
 }
 
+// noteFailure is a note the cipher could not convert; the conversion counts it and goes on.
+type noteFailure struct {
+	err error
+}
+
+func (f *noteFailure) Error() string { return f.err.Error() }
+func (f *noteFailure) Unwrap() error { return f.err }
+
+// cipherFailure classifies an error of the cipher: a stopped context stops the run, a missing board (the board key
+// cannot be stored for a deleted board) skips the board, every other error is a failure of the note.
+func cipherFailure(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if sqlState(err) == "23503" {
+		return errBoardDeleted
+	}
+	return &noteFailure{err: err}
+}
+
 // convert converts one note and updates it only while it still has the text that was read. It reports whether the
-// note was updated. Errors name the note, never its text.
+// note was updated. Errors name the note, never its text. An error of the cipher is errBoardDeleted, a
+// *noteFailure or the error of the stopped context.
 func (c *conversion) convert(ctx context.Context, tx bun.Tx, board uuid.UUID, row conversionRow) (bool, error) {
 	update := tx.NewUpdate().Table("notes").Where("id = ?", row.ID)
 	if c.encrypt {
 		if row.Text == nil {
 			return false, nil
 		}
+		if c.hooks.beforeConvert != nil {
+			c.hooks.beforeConvert(ctx, row.ID)
+		}
 		sealed, err := c.cipher.Seal(ctx, contentcrypto.FieldNoteText, board, row.ID, *row.Text)
 		if err != nil {
-			return false, fmt.Errorf("unable to encrypt the text of note %s: %w", row.ID, err)
+			return false, cipherFailure(ctx, fmt.Errorf("unable to encrypt the text of note %s: %w", row.ID, err))
 		}
 		update = update.
 			Set("text = NULL").
@@ -387,9 +435,12 @@ func (c *conversion) convert(ctx context.Context, tx bun.Tx, board uuid.UUID, ro
 			Where("text_enc IS NULL").
 			Where("text = ?", *row.Text)
 	} else {
+		if c.hooks.beforeConvert != nil {
+			c.hooks.beforeConvert(ctx, row.ID)
+		}
 		text, err := c.cipher.Open(ctx, contentcrypto.FieldNoteText, board, row.ID, row.TextEnc)
 		if err != nil {
-			return false, fmt.Errorf("unable to decrypt the text of note %s: %w", row.ID, err)
+			return false, cipherFailure(ctx, fmt.Errorf("unable to decrypt the text of note %s: %w", row.ID, err))
 		}
 		update = update.
 			Set("text = ?", text).
@@ -427,8 +478,8 @@ func (o ConversionOptions) normalized() (ConversionOptions, error) {
 	if o.BatchSize < 0 || o.BatchSize > MaxConversionBatchSize {
 		return o, fmt.Errorf("%w: the batch size must be between 1 and %d", ErrInvalidConversionOptions, MaxConversionBatchSize)
 	}
-	if o.Workers < 0 {
-		return o, fmt.Errorf("%w: the number of workers cannot be negative", ErrInvalidConversionOptions)
+	if o.Workers < 0 || o.Workers > MaxConversionWorkers {
+		return o, fmt.Errorf("%w: the number of workers must be between 1 and %d", ErrInvalidConversionOptions, MaxConversionWorkers)
 	}
 	if o.MaxRowsPerSecond < 0 {
 		return o, fmt.Errorf("%w: the rate limit cannot be negative", ErrInvalidConversionOptions)
@@ -445,9 +496,81 @@ func (o ConversionOptions) normalized() (ConversionOptions, error) {
 	return o, nil
 }
 
-// DeleteBoardKeys deletes all board keys and returns their number.
+// DeleteBoardKeys deletes all board keys and returns their number. It checks and deletes in one transaction that
+// waits at most opts.LockTimeout (DefaultLockTimeout when zero or less) for each lock:
+//
+//   - notes are locked in SHARE mode, so no note can be written until the transaction ends;
+//   - the stored mode is read FOR SHARE and must be decrypt (ErrModeNotDecrypt), so no server switches to mode on
+//     meanwhile;
+//   - board_keys are locked in SHARE ROW EXCLUSIVE mode, so no board key is created meanwhile;
+//   - no note may have an encrypted text (ErrEncryptedNotesRemain);
+//   - no replica may have reported mode on within opts.ReplicaWindow (DefaultReplicaWindow when zero or less), by
+//     the clock of the database (ErrReplicaInModeOn).
 func DeleteBoardKeys(ctx context.Context, db *bun.DB, opts DeleteBoardKeysOptions) (int, error) {
-	panic("not implemented")
+	window := opts.ReplicaWindow
+	if window <= 0 {
+		window = DefaultReplicaWindow
+	}
+	deleted := 0
+	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := setLockTimeout(ctx, tx, opts.LockTimeout); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "LOCK TABLE notes IN SHARE MODE"); err != nil {
+			return fmt.Errorf("unable to lock the notes: %w", err)
+		}
+		var mode []string
+		if err := tx.NewRaw("SELECT mode FROM encryption_settings WHERE id FOR SHARE").Scan(ctx, &mode); err != nil {
+			return fmt.Errorf("unable to read the content encryption mode: %w", err)
+		}
+		if len(mode) != 1 || contentkeys.Mode(mode[0]) != contentkeys.ModeDecrypt {
+			stored := contentkeys.ModeOff
+			if len(mode) == 1 && mode[0] != "" {
+				stored = contentkeys.Mode(mode[0])
+			}
+			return fmt.Errorf("%w: mode %s is stored; roll out mode decrypt first", ErrModeNotDecrypt, stored)
+		}
+		if _, err := tx.ExecContext(ctx, "LOCK TABLE board_keys IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+			return fmt.Errorf("unable to lock the board keys: %w", err)
+		}
+		encrypted, err := tx.NewSelect().TableExpr("notes AS n").Where("n.text_enc IS NOT NULL").Exists(ctx)
+		if err != nil {
+			return fmt.Errorf("unable to check for encrypted notes: %w", err)
+		}
+		if encrypted {
+			return ErrEncryptedNotesRemain
+		}
+		var replicas []struct {
+			InstanceID string  `bun:"instance_id"`
+			AgeSeconds float64 `bun:"age_seconds"`
+		}
+		err = tx.NewRaw("SELECT instance_id, extract(epoch FROM now() - last_seen)::float8 AS age_seconds "+
+			"FROM encryption_replicas WHERE mode = ? AND last_seen > now() - ?::interval ORDER BY instance_id",
+			string(contentkeys.ModeOn), fmt.Sprintf("%d milliseconds", window.Milliseconds())).Scan(ctx, &replicas)
+		if err != nil {
+			return fmt.Errorf("unable to read the replicas: %w", err)
+		}
+		if len(replicas) > 0 {
+			r := replicas[0]
+			return fmt.Errorf("%w: replica %s reported mode on %s ago; stop it or wait until its last heartbeat is "+
+				"older than %s", ErrReplicaInModeOn, r.InstanceID,
+				(time.Duration(r.AgeSeconds) * time.Second).String(), window)
+		}
+		res, err := tx.NewDelete().TableExpr("board_keys").Where("TRUE").Exec(ctx)
+		if err != nil {
+			return fmt.Errorf("unable to delete the board keys: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		deleted = int(n)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deleted, nil
 }
 
 // GetPlaintextLock returns the state of the constraint PlaintextLockConstraint.
@@ -477,10 +600,6 @@ func LockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (
 }
 
 func lockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration, hooks lockHooks) (bool, error) {
-	panic("not implemented")
-}
-
-func oldLockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (bool, error) {
 	state, err := GetPlaintextLock(ctx, db)
 	if err != nil {
 		return false, err
@@ -494,6 +613,9 @@ func oldLockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration
 	}
 	if plaintext {
 		return false, ErrPlaintextNotesRemain
+	}
+	if hooks.afterCheck != nil {
+		hooks.afterCheck(ctx)
 	}
 
 	if !state.Present {
