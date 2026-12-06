@@ -26,11 +26,9 @@ type statusData struct {
 func newStatusDB(t *testing.T, d statusData) *MockDatabase {
 	t.Helper()
 	db := NewMockDatabase(t)
-	db.EXPECT().GetMode(mock.Anything).Return(d.mode, nil).Maybe()
-	db.EXPECT().BoardKeyStats(mock.Anything).Return(d.stats, nil).Maybe()
-	db.EXPECT().GetKeyChecks(mock.Anything).Return(d.checks, nil).Maybe()
-	db.EXPECT().CountNotes(mock.Anything).Return(d.notes, nil).Maybe()
-	db.EXPECT().GetReplicaHeartbeats(mock.Anything).Return(d.heartbeats, nil).Maybe()
+	db.EXPECT().StatusSnapshot(mock.Anything).Return(DatabaseStatusSnapshot{
+		Mode: d.mode, BoardKeys: d.stats, KeyChecks: d.checks, Notes: d.notes, Heartbeats: d.heartbeats,
+	}, nil).Once()
 	return db
 }
 
@@ -93,6 +91,7 @@ func TestStatusReportsEveryPart(t *testing.T) {
 	assert.Equal(t, ReplicaStatus{InstanceID: "a", Release: "2.0.0", Mode: ModeOn, Fingerprint: &fp2, ActiveVersion: ptr(uint32(2)), LastSeen: created}, report.Replicas[0])
 	assert.False(t, report.Replicas[1].Stale)
 	assert.True(t, report.Replicas[2].Stale, "a heartbeat older than two intervals is stale")
+	assert.Equal(t, 2, report.LiveReplicas)
 	assert.True(t, report.ReplicasAgree, "a stale replica with another keyring does not count")
 }
 
@@ -131,6 +130,29 @@ func TestStatusDetectsReplicasWithDifferentKeyrings(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tt.agree, report.ReplicasAgree)
+		})
+	}
+}
+
+func TestStatusDoesNotReportAgreementWithoutLiveReplicas(t *testing.T) {
+	tests := []struct {
+		name       string
+		heartbeats []DatabaseReplicaHeartbeat
+	}{
+		{name: "no replica reported", heartbeats: nil},
+		{name: "only stale replicas", heartbeats: []DatabaseReplicaHeartbeat{
+			{InstanceID: "a", Mode: ModeOn, KeyringFingerprint: ptr("0123456789abcdef0123456789abcdef"), Age: time.Hour},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newStatusDB(t, statusData{mode: ModeOn, heartbeats: tt.heartbeats})
+
+			report, err := Status(context.Background(), db, nil, 0)
+
+			require.NoError(t, err)
+			assert.Equal(t, 0, report.LiveReplicas)
+			assert.False(t, report.ReplicasAgree)
 		})
 	}
 }
@@ -199,11 +221,7 @@ func TestStatusNeverContainsKeyMaterial(t *testing.T) {
 func TestStatusReportsDatabaseErrors(t *testing.T) {
 	failure := errors.New("connection lost")
 	db := NewMockDatabase(t)
-	db.EXPECT().GetMode(mock.Anything).Return("", failure).Maybe()
-	db.EXPECT().BoardKeyStats(mock.Anything).Return(nil, failure).Maybe()
-	db.EXPECT().GetKeyChecks(mock.Anything).Return(nil, failure).Maybe()
-	db.EXPECT().CountNotes(mock.Anything).Return(DatabaseNoteCounts{}, failure).Maybe()
-	db.EXPECT().GetReplicaHeartbeats(mock.Anything).Return(nil, failure).Maybe()
+	db.EXPECT().StatusSnapshot(mock.Anything).Return(DatabaseStatusSnapshot{}, failure)
 
 	_, err := Status(context.Background(), db, nil, 0)
 
@@ -225,23 +243,28 @@ func TestCanRetireVersion(t *testing.T) {
 		},
 	}
 	tests := []struct {
-		name    string
-		version uint32
-		want    error
+		name     string
+		version  uint32
+		want     error
+		warnings []string
 	}{
 		{name: "active in the keyring", version: 3, want: ErrVersionActive},
 		{name: "active in a running replica", version: 4, want: ErrVersionActive},
 		{name: "still used by board keys", version: 2, want: ErrVersionInUse},
 		{name: "neither active nor used", version: 1, want: nil},
-		{name: "only active in a stale replica", version: 5, want: nil},
+		{name: "only active in a stale replica", version: 5, want: nil, warnings: []string{"gone"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CanRetireVersion(report, tt.version)
-			if tt.want == nil {
-				assert.NoError(t, err)
-			} else {
+			check, err := CanRetireVersion(report, tt.version)
+			if tt.want != nil {
 				assert.ErrorIs(t, err, tt.want)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, check.Warnings, len(tt.warnings))
+			for i, w := range tt.warnings {
+				assert.Contains(t, check.Warnings[i], w, "the warning names the stale replica")
 			}
 		})
 	}
@@ -250,6 +273,8 @@ func TestCanRetireVersion(t *testing.T) {
 func TestCanRetireVersionWithoutKeyringStillProtectsUsedVersions(t *testing.T) {
 	report := StatusReport{BoardKeys: []KEKVersionStatus{{Version: 1, BoardKeys: 1}}}
 
-	assert.ErrorIs(t, CanRetireVersion(report, 1), ErrVersionInUse)
-	assert.NoError(t, CanRetireVersion(report, 2))
+	_, err := CanRetireVersion(report, 1)
+	assert.ErrorIs(t, err, ErrVersionInUse)
+	_, err = CanRetireVersion(report, 2)
+	assert.NoError(t, err)
 }

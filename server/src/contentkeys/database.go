@@ -64,6 +64,15 @@ type DatabaseReplicaHeartbeat struct {
 	Age                time.Duration
 }
 
+// DatabaseStatusSnapshot is everything Status reads from the database, taken at one moment.
+type DatabaseStatusSnapshot struct {
+	Mode       Mode
+	BoardKeys  []DatabaseKEKVersionStats
+	KeyChecks  []DatabaseKeyCheck
+	Notes      DatabaseNoteCounts
+	Heartbeats []DatabaseReplicaHeartbeat
+}
+
 // Database stores board keys, key check values, the encryption mode and replica heartbeats.
 type Database interface {
 	// GetBoardKey returns the key of the board or sql.ErrNoRows when the board has none.
@@ -89,8 +98,6 @@ type Database interface {
 	// heartbeats of instances not seen for a day.
 	UpsertReplica(ctx context.Context, replica DatabaseReplica) error
 
-	// GetMode returns the stored mode without locking it.
-	GetMode(ctx context.Context) (Mode, error)
 	// BoardKeyStats returns the number of board keys, the oldest created_at and the oldest rewrapped_at per key
 	// encryption key version, in ascending order of the version.
 	BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error)
@@ -101,10 +108,12 @@ type Database interface {
 	// rewrapped_at to now, but only while the stored row still has the kek_version, dek_version and wrapped_key of
 	// old. It reports whether the row was updated; false means it was changed or deleted in the meantime.
 	UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error)
-	// CountNotes returns the number of notes stored as plaintext and as ciphertext.
-	CountNotes(ctx context.Context) (DatabaseNoteCounts, error)
 	// GetReplicaHeartbeats returns all heartbeats ordered by instance id.
 	GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error)
+	// StatusSnapshot reads the stored mode, the board key stats, the check values, the note counts (a count over
+	// the whole notes table) and the heartbeats in one read-only REPEATABLE READ transaction, so all parts describe
+	// the same moment.
+	StatusSnapshot(ctx context.Context) (DatabaseStatusSnapshot, error)
 }
 
 type database struct {
@@ -301,4 +310,8 @@ func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaH
 		})
 	}
 	return heartbeats, nil
+}
+
+func (d *database) StatusSnapshot(ctx context.Context) (DatabaseStatusSnapshot, error) {
+	panic("not implemented")
 }

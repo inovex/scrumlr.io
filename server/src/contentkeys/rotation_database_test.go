@@ -64,20 +64,6 @@ func (s *DatabaseContentKeyRotationTestSuite) insertKey(board uuid.UUID, kek uin
 	return key
 }
 
-func (s *DatabaseContentKeyRotationTestSuite) Test_Database_GetModeReturnsTheStoredMode() {
-	database := NewDatabase(s.db)
-	mode, err := database.GetMode(context.Background())
-	s.Require().NoError(err)
-	s.Equal(ModeOff, mode)
-
-	_, err = s.db.ExecContext(context.Background(), `update encryption_settings set mode = 'decrypt'`)
-	s.Require().NoError(err)
-	mode, err = database.GetMode(context.Background())
-
-	s.Require().NoError(err)
-	s.Equal(ModeDecrypt, mode)
-}
-
 func (s *DatabaseContentKeyRotationTestSuite) Test_Database_ListBoardKeysToRewrapSkipsTheActiveVersionAndPagesByBoard() {
 	database := NewDatabase(s.db)
 	s.insertKey(s.boards[0], 1, "a")
@@ -144,6 +130,22 @@ func (s *DatabaseContentKeyRotationTestSuite) Test_Database_UpdateBoardKeyWrapLe
 	s.Equal(uint32(2), stored.KEKVersion)
 }
 
+func (s *DatabaseContentKeyRotationTestSuite) Test_Database_UpdateBoardKeyWrapLeavesARowWhoseWrappedKeyAloneChanged() {
+	database := NewDatabase(s.db)
+	old := s.insertKey(s.boards[0], 1, "old")
+	_, err := s.db.ExecContext(context.Background(), `update board_keys set wrapped_key = 'concurrent' where board = ?`, s.boards[0])
+	s.Require().NoError(err)
+
+	updated, err := database.UpdateBoardKeyWrap(context.Background(), old, 2, []byte("new"))
+
+	s.Require().NoError(err)
+	s.False(updated, "the same key version with another wrapped key is a concurrent change")
+	stored, err := database.GetBoardKey(context.Background(), s.boards[0])
+	s.Require().NoError(err)
+	s.Equal([]byte("concurrent"), stored.WrappedKey)
+	s.Equal(uint32(1), stored.KEKVersion)
+}
+
 func (s *DatabaseContentKeyRotationTestSuite) Test_Database_UpdateBoardKeyWrapReportsADeletedRow() {
 	database := NewDatabase(s.db)
 	old := s.insertKey(s.boards[0], 1, "old")
@@ -188,26 +190,45 @@ func (s *DatabaseContentKeyRotationTestSuite) Test_Database_BoardKeyStatsSummari
 	s.True(stats[1].OldestRewrappedAt.Equal(time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)))
 }
 
-func (s *DatabaseContentKeyRotationTestSuite) Test_Database_CountNotesByStoredForm() {
+func (s *DatabaseContentKeyRotationTestSuite) Test_Database_StatusSnapshotReadsEveryPart() {
 	database := NewDatabase(s.db)
-	counts, err := database.CountNotes(context.Background())
+	snapshot, err := database.StatusSnapshot(context.Background())
 	s.Require().NoError(err)
-	s.Equal(DatabaseNoteCounts{}, counts)
+	s.Equal(ModeOff, snapshot.Mode)
+	s.Empty(snapshot.BoardKeys)
+	s.Empty(snapshot.KeyChecks)
+	s.Equal(DatabaseNoteCounts{}, snapshot.Notes)
+	s.Empty(snapshot.Heartbeats)
 
-	for range 2 {
-		_, err = s.db.ExecContext(context.Background(),
-			`insert into notes (id, author, board, "column", text) values (?, ?, ?, ?, 'plain')`, uuid.New(), s.user, s.boards[0], s.column)
+	ctx := context.Background()
+	exec := func(query string, args ...any) {
+		_, err := s.db.ExecContext(ctx, query, args...)
 		s.Require().NoError(err)
 	}
-	_, err = s.db.ExecContext(context.Background(),
-		`insert into notes (id, author, board, "column", text, text_enc, text_length) values (?, ?, ?, ?, null, '\x01', 5)`,
+	exec(`update encryption_settings set mode = 'decrypt'`)
+	exec(`insert into board_keys (board, kek_version, wrapped_key) values (?, 1, 'a'), (?, 2, 'b'), (?, 2, 'c')`, s.boards[0], s.boards[1], s.boards[2])
+	exec(`insert into encryption_key_checks (kek_version, check_value) values (2, '0123456789abcdef0123456789abcdef')`)
+	for range 2 {
+		exec(`insert into notes (id, author, board, "column", text) values (?, ?, ?, ?, 'plain')`, uuid.New(), s.user, s.boards[0], s.column)
+	}
+	exec(`insert into notes (id, author, board, "column", text, text_enc, text_length) values (?, ?, ?, ?, null, '\x01', 5)`,
 		uuid.New(), s.user, s.boards[0], s.column)
-	s.Require().NoError(err)
+	exec(`insert into encryption_replicas (instance_id, release, mode, last_seen) values ('a', '2.0.0', 'decrypt', now() - interval '90 seconds')`)
 
-	counts, err = database.CountNotes(context.Background())
+	snapshot, err = database.StatusSnapshot(ctx)
 
 	s.Require().NoError(err)
-	s.Equal(DatabaseNoteCounts{Plaintext: 2, Encrypted: 1}, counts)
+	s.Equal(ModeDecrypt, snapshot.Mode)
+	s.Require().Len(snapshot.BoardKeys, 2)
+	s.Equal(uint32(1), snapshot.BoardKeys[0].KEKVersion)
+	s.Equal(1, snapshot.BoardKeys[0].BoardKeys)
+	s.Equal(uint32(2), snapshot.BoardKeys[1].KEKVersion)
+	s.Equal(2, snapshot.BoardKeys[1].BoardKeys)
+	s.Equal([]DatabaseKeyCheck{{KEKVersion: 2, CheckValue: "0123456789abcdef0123456789abcdef"}}, snapshot.KeyChecks)
+	s.Equal(DatabaseNoteCounts{Plaintext: 2, Encrypted: 1}, snapshot.Notes)
+	s.Require().Len(snapshot.Heartbeats, 1)
+	s.Equal("a", snapshot.Heartbeats[0].InstanceID)
+	s.GreaterOrEqual(snapshot.Heartbeats[0].Age, 90*time.Second)
 }
 
 func (s *DatabaseContentKeyRotationTestSuite) Test_Database_GetReplicaHeartbeatsReportTheAgeByTheDatabaseClock() {

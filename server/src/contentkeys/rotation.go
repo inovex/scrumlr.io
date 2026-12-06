@@ -2,6 +2,7 @@ package contentkeys
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -9,6 +10,13 @@ import (
 	"uuid"
 
 	"scrumlr.io/server/contentcrypto"
+)
+
+var (
+	// ErrActiveKeyNotConfirmed is returned by Rewrap when no check value is stored for the active key version.
+	ErrActiveKeyNotConfirmed = errors.New("active content encryption key is not confirmed")
+	// ErrRolloutIncomplete is returned by Rewrap while a live replica runs with another active key.
+	ErrRolloutIncomplete = errors.New("content encryption key rollout is incomplete")
 )
 
 // DefaultRewrapBatchSize is the number of board keys Rewrap reads per batch when RewrapOptions.BatchSize is zero.
@@ -22,6 +30,9 @@ type RewrapOptions struct {
 	DryRun bool
 	// MaxPerSecond limits the rewrapped board keys per second; zero or less means no limit.
 	MaxPerSecond int
+	// HeartbeatInterval is the heartbeat interval of the replicas; a replica whose last heartbeat is older than two
+	// intervals is stale and not checked. Zero or less uses DefaultHeartbeatInterval.
+	HeartbeatInterval time.Duration
 }
 
 // RewrapResult reports a run of Rewrap.
@@ -53,11 +64,12 @@ type pacer struct {
 // its own, so a run stopped by an error or by ctx leaves only valid board keys and can simply be repeated.
 // Unwrapped data keys are overwritten with zeros after use. On an error the result counts the work done so far,
 // Remaining is then not determined.
-func Rewrap(ctx context.Context, db Database, wrapper contentcrypto.KeyWrapper, opts RewrapOptions) (RewrapResult, error) {
-	return rewrap(ctx, db, wrapper, opts, pacer{now: time.Now, sleep: sleepContext})
+func Rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, opts RewrapOptions) (RewrapResult, error) {
+	return rewrap(ctx, db, keyring, contentcrypto.NewLocalKeyWrapper(keyring), opts, pacer{now: time.Now, sleep: sleepContext})
 }
 
-func rewrap(ctx context.Context, db Database, wrapper contentcrypto.KeyWrapper, opts RewrapOptions, pace pacer) (RewrapResult, error) {
+// rewrap uses wrapper, which wraps with the keys of keyring.
+func rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, wrapper contentcrypto.KeyWrapper, opts RewrapOptions, pace pacer) (RewrapResult, error) {
 	result := RewrapResult{ByVersion: map[uint32]int{}}
 	batchSize := opts.BatchSize
 	if batchSize <= 0 {

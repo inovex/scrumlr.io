@@ -28,6 +28,10 @@ type rewrapStore struct {
 	listLimits  []int
 	updateCalls int
 
+	// checks are the stored check values, heartbeats the replica heartbeats.
+	checks     map[uint32]string
+	heartbeats []DatabaseReplicaHeartbeat
+
 	// beforeUpdate runs before the optimistic update of a row is applied, e.g. to change the row concurrently.
 	beforeUpdate func(old DatabaseBoardKey)
 }
@@ -35,7 +39,23 @@ type rewrapStore struct {
 func newRewrapDB(t *testing.T) (*MockDatabase, *rewrapStore) {
 	t.Helper()
 	db := NewMockDatabase(t)
-	s := &rewrapStore{keys: map[uuid.UUID]DatabaseBoardKey{}, rewrapped: map[uuid.UUID]bool{}}
+	s := &rewrapStore{keys: map[uuid.UUID]DatabaseBoardKey{}, rewrapped: map[uuid.UUID]bool{}, checks: map[uint32]string{}}
+
+	db.EXPECT().GetKeyChecks(mock.Anything).RunAndReturn(func(context.Context) ([]DatabaseKeyCheck, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		checks := []DatabaseKeyCheck{}
+		for v, c := range s.checks {
+			checks = append(checks, DatabaseKeyCheck{KEKVersion: v, CheckValue: c})
+		}
+		slices.SortFunc(checks, func(a, b DatabaseKeyCheck) int { return int(a.KEKVersion) - int(b.KEKVersion) })
+		return checks, nil
+	}).Maybe()
+	db.EXPECT().GetReplicaHeartbeats(mock.Anything).RunAndReturn(func(context.Context) ([]DatabaseReplicaHeartbeat, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return slices.Clone(s.heartbeats), nil
+	}).Maybe()
 
 	db.EXPECT().KEKVersionsInUse(mock.Anything).RunAndReturn(func(context.Context) ([]uint32, error) {
 		s.mu.Lock()
@@ -121,6 +141,15 @@ func (s *rewrapStore) sortedLocked() []DatabaseBoardKey {
 	}
 	slices.SortFunc(keys, func(a, b DatabaseBoardKey) int { return a.Board.Compare(b.Board) })
 	return keys
+}
+
+// confirm stores the matching check values of the versions, as a server started with these keys does.
+func (s *rewrapStore) confirm(keys testKeys, versions ...uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range versions {
+		s.checks[v] = keys.fingerprints[v]
+	}
 }
 
 func (s *rewrapStore) put(k DatabaseBoardKey) {
@@ -211,6 +240,12 @@ func (f *rotationFixture) unwrap(ring *contentcrypto.Keyring, k DatabaseBoardKey
 		contentcrypto.WrappedKey{KEKVersion: k.KEKVersion, DEKVersion: k.DEKVersion, Ciphertext: k.WrappedKey})
 }
 
+// run rewraps with the keyring after storing the check values a server started with it would have stored.
+func (f *rotationFixture) run(ctx context.Context, db Database, store *rewrapStore, ring *contentcrypto.Keyring, opts RewrapOptions, pace pacer) (RewrapResult, error) {
+	store.confirm(f.keys, ring.Versions()...)
+	return rewrap(ctx, db, ring, contentcrypto.NewLocalKeyWrapper(ring), opts, pace)
+}
+
 // noPacing is a time source whose sleeps return at once.
 func noPacing() pacer {
 	return pacer{now: time.Now, sleep: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }}
@@ -232,7 +267,7 @@ func TestRewrapMovesOnlyOldBoardKeysToTheActiveVersion(t *testing.T) {
 	}
 	ring := f.ring(2, 1, 2)
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(ring), RewrapOptions{}, noPacing())
+	result, err := f.run(context.Background(), db, store, ring, RewrapOptions{}, noPacing())
 
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.Rewrapped)
@@ -268,7 +303,7 @@ func TestRewrapKeepsEncryptedContentReadable(t *testing.T) {
 	sealed, err := contentcrypto.Seal(f.deks[k.Board], k.DEKVersion, contentcrypto.FieldNoteText, k.Board, note, "keep me readable")
 	require.NoError(t, err)
 
-	_, err = rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+	_, err = f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
 	require.NoError(t, err)
 
 	dek, err := f.unwrap(f.ring(2, 2), store.get(k.Board))
@@ -286,7 +321,7 @@ func TestRewrapCountsBoardKeysByTheirPreviousVersion(t *testing.T) {
 	store.put(f.boardKey(3))
 	store.put(f.boardKey(4))
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(4, 1, 3, 4)), RewrapOptions{}, noPacing())
+	result, err := f.run(context.Background(), db, store, f.ring(4, 1, 3, 4), RewrapOptions{}, noPacing())
 
 	require.NoError(t, err)
 	assert.Equal(t, 3, result.Rewrapped)
@@ -301,7 +336,7 @@ func TestRewrapWithNothingToDoWritesNothing(t *testing.T) {
 	db, store := newRewrapDB(t)
 	store.put(f.boardKey(2))
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
 
 	require.NoError(t, err)
 	assert.Equal(t, 0, result.Rewrapped)
@@ -319,7 +354,7 @@ func TestRewrapDryRunCountsButChangesNothing(t *testing.T) {
 	store.put(f.boardKey(2))
 	before := store.snapshot()
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)),
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2),
 		RewrapOptions{DryRun: true, BatchSize: 2}, noPacing())
 
 	require.NoError(t, err)
@@ -337,7 +372,7 @@ func TestRewrapDryRunFailsForABoardKeyThatCannotBeUnwrapped(t *testing.T) {
 	k.WrappedKey[len(k.WrappedKey)-1] ^= 0xff
 	store.put(k)
 
-	_, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)),
+	_, err := f.run(context.Background(), db, store, f.ring(2, 1, 2),
 		RewrapOptions{DryRun: true}, noPacing())
 
 	assert.ErrorIs(t, err, contentcrypto.ErrDecrypt, "a dry run proves that every board key can be rewrapped")
@@ -362,7 +397,7 @@ func TestRewrapReadsInBatches(t *testing.T) {
 				store.put(f.boardKey(1))
 			}
 
-			result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)),
+			result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2),
 				RewrapOptions{BatchSize: tt.batchSize}, noPacing())
 
 			require.NoError(t, err)
@@ -398,7 +433,7 @@ func TestRewrapSkipsBoardKeysChangedConcurrently(t *testing.T) {
 		}
 	}
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.Rewrapped)
@@ -429,7 +464,7 @@ func TestRewrapStopsWhenTheContextIsCancelledAndKeepsRewrappedKeysValid(t *testi
 		}
 	}
 
-	result, err := rewrap(ctx, db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{BatchSize: 2}, noPacing())
+	result, err := f.run(ctx, db, store, f.ring(2, 1, 2), RewrapOptions{BatchSize: 2}, noPacing())
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 2, result.Rewrapped, "board keys rewrapped before the cancellation are reported")
@@ -454,7 +489,7 @@ func TestRewrapRefusesBoardKeysOfAVersionTheKeyringLacksBeforeChangingAnything(t
 	store.put(f.boardKey(3))
 	before := store.snapshot()
 
-	_, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+	_, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
 
 	require.ErrorIs(t, err, ErrKeyVersionMissing)
 	assert.Contains(t, err.Error(), "3", "the message names the missing version")
@@ -472,7 +507,7 @@ func TestRewrapStopsAtABoardKeyThatCannotBeUnwrapped(t *testing.T) {
 		store.put(f.boardKey(1))
 	}
 
-	_, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+	_, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
 
 	require.ErrorIs(t, err, contentcrypto.ErrDecrypt)
 	assert.Contains(t, err.Error(), broken.Board.String(), "the message names the board")
@@ -493,9 +528,11 @@ func TestRewrapZeroesEveryUnwrappedDataKey(t *testing.T) {
 		store.put(f.boardKey(1))
 	}
 	spy := &keySpy{}
-	wrapper := spyWrapper{KeyWrapper: contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), spy: spy}
+	ring := f.ring(2, 1, 2)
+	store.confirm(f.keys, 1, 2)
+	wrapper := spyWrapper{KeyWrapper: contentcrypto.NewLocalKeyWrapper(ring), spy: spy}
 
-	_, err := rewrap(context.Background(), db, wrapper, RewrapOptions{}, noPacing())
+	_, err := rewrap(context.Background(), db, ring, wrapper, RewrapOptions{}, noPacing())
 
 	require.NoError(t, err)
 	buffers := spy.allBuffers()
@@ -510,9 +547,11 @@ func TestRewrapZeroesUnwrappedDataKeysInADryRun(t *testing.T) {
 	db, store := newRewrapDB(t)
 	store.put(f.boardKey(1))
 	spy := &keySpy{}
-	wrapper := spyWrapper{KeyWrapper: contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), spy: spy}
+	ring := f.ring(2, 1, 2)
+	store.confirm(f.keys, 1, 2)
+	wrapper := spyWrapper{KeyWrapper: contentcrypto.NewLocalKeyWrapper(ring), spy: spy}
 
-	_, err := rewrap(context.Background(), db, wrapper, RewrapOptions{DryRun: true}, noPacing())
+	_, err := rewrap(context.Background(), db, ring, wrapper, RewrapOptions{DryRun: true}, noPacing())
 
 	require.NoError(t, err)
 	for _, b := range spy.allBuffers() {
@@ -555,7 +594,7 @@ func TestRewrapLimitsTheRateOfRewrappedBoardKeys(t *testing.T) {
 	start := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 	pace := &fakePace{now: start}
 
-	result, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)),
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2),
 		RewrapOptions{MaxPerSecond: 2}, pace.pacer())
 
 	require.NoError(t, err)
@@ -574,7 +613,7 @@ func TestRewrapWithoutRateLimitNeverWaits(t *testing.T) {
 	start := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 	pace := &fakePace{now: start}
 
-	_, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, pace.pacer())
+	_, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, pace.pacer())
 
 	require.NoError(t, err)
 	assert.Equal(t, start, pace.now)
@@ -593,24 +632,217 @@ func TestRewrapStopsWhileWaitingForTheRateLimitWhenTheContextIsCancelled(t *test
 		return ctx.Err()
 	}}
 
-	result, err := rewrap(ctx, db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{MaxPerSecond: 1}, pace)
+	result, err := f.run(ctx, db, store, f.ring(2, 1, 2), RewrapOptions{MaxPerSecond: 1}, pace)
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Less(t, result.Rewrapped, 3)
 }
 
 func TestRewrapReportsDatabaseErrors(t *testing.T) {
-	f := newRotationFixture(t, 1, 2)
 	failure := errors.New("connection lost")
-	db := NewMockDatabase(t)
-	db.EXPECT().KEKVersionsInUse(mock.Anything).Return([]uint32{1}, nil).Maybe()
-	db.EXPECT().ListBoardKeysToRewrap(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, failure)
+	tests := []struct {
+		name   string
+		failAt string
+	}{
+		{name: "reading the check values", failAt: "checks"},
+		{name: "reading the replicas", failAt: "replicas"},
+		{name: "reading the board keys", failAt: "list"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRotationFixture(t, 1, 2)
+			ring := f.ring(2, 1, 2)
+			errAt := func(step string) error {
+				if step == tt.failAt {
+					return failure
+				}
+				return nil
+			}
+			db := NewMockDatabase(t)
+			db.EXPECT().GetKeyChecks(mock.Anything).Return([]DatabaseKeyCheck{
+				{KEKVersion: 1, CheckValue: f.keys.fingerprints[1]},
+				{KEKVersion: 2, CheckValue: f.keys.fingerprints[2]},
+			}, errAt("checks")).Maybe()
+			db.EXPECT().GetReplicaHeartbeats(mock.Anything).Return(nil, errAt("replicas")).Maybe()
+			db.EXPECT().KEKVersionsInUse(mock.Anything).Return([]uint32{1}, nil).Maybe()
+			db.EXPECT().ListBoardKeysToRewrap(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, errAt("list")).Maybe()
+			db.EXPECT().BoardKeyStats(mock.Anything).Return(nil, nil).Maybe()
 
-	_, err := rewrap(context.Background(), db, contentcrypto.NewLocalKeyWrapper(f.ring(2, 1, 2)), RewrapOptions{}, noPacing())
+			_, err := rewrap(context.Background(), db, ring, contentcrypto.NewLocalKeyWrapper(ring), RewrapOptions{}, noPacing())
 
-	assert.ErrorIs(t, err, failure)
+			assert.ErrorIs(t, err, failure)
+		})
+	}
 }
 
+// liveReplica is a fresh heartbeat of a replica running with the given active version and fingerprint.
+func liveReplica(id string, version uint32, fingerprint string) DatabaseReplicaHeartbeat {
+	return DatabaseReplicaHeartbeat{InstanceID: id, Mode: ModeOn, KeyringFingerprint: &fingerprint, ActiveKEKVersion: &version, Age: time.Second}
+}
+
+func TestRewrapChecksTheKeyringBeforeWriting(t *testing.T) {
+	keys := newTestKeys(t, 1, 2)
+	other := newTestKeys(t, 1, 2)
+	tests := []struct {
+		name    string
+		checks  map[uint32]string
+		want    error
+		message string
+	}{
+		{
+			name:    "no check value for the active version",
+			checks:  map[uint32]string{1: keys.fingerprints[1]},
+			want:    ErrActiveKeyNotConfirmed,
+			message: "start a server with this key first, so it is confirmed and recorded",
+		},
+		{
+			name:    "another key under the active version",
+			checks:  map[uint32]string{1: keys.fingerprints[1], 2: other.fingerprints[2]},
+			want:    ErrWrongKey,
+			message: "version 2",
+		},
+		{
+			name:    "another key under an older version",
+			checks:  map[uint32]string{1: other.fingerprints[1], 2: keys.fingerprints[2]},
+			want:    ErrWrongKey,
+			message: "version 1",
+		},
+	}
+	for _, tt := range tests {
+		for _, dryRun := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, dry run %v", tt.name, dryRun), func(t *testing.T) {
+				f := &rotationFixture{t: t, keys: keys, deks: map[uuid.UUID][]byte{}}
+				db, store := newRewrapDB(t)
+				store.put(f.boardKey(1))
+				before := store.snapshot()
+				for v, c := range tt.checks {
+					store.checks[v] = c
+				}
+				ring := f.ring(2, 1, 2)
+				spy := &keySpy{}
+
+				_, err := rewrap(context.Background(), db, ring,
+					spyWrapper{KeyWrapper: contentcrypto.NewLocalKeyWrapper(ring), spy: spy}, RewrapOptions{DryRun: dryRun}, noPacing())
+
+				require.ErrorIs(t, err, tt.want)
+				assert.Contains(t, err.Error(), tt.message)
+				assert.Equal(t, 0, store.updates())
+				assert.Equal(t, before, store.snapshot())
+				assert.Equal(t, 0, spy.unwrapCount(), "no board key is opened before the keyring is confirmed")
+			})
+		}
+	}
+}
+
+func TestRewrapIgnoresCheckValuesOfVersionsNotInTheKeyring(t *testing.T) {
+	f := newRotationFixture(t, 1, 2)
+	db, store := newRewrapDB(t)
+	store.put(f.boardKey(1))
+	store.checks[7] = "ffffffffffffffffffffffffffffffff"
+
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Rewrapped)
+}
+
+func TestRewrapWaitsForTheRolloutOfTheActiveKey(t *testing.T) {
+	keys := newTestKeys(t, 1, 2)
+	other := newTestKeys(t, 2)
+	stale := liveReplica("gone", 1, keys.fingerprints[1])
+	stale.Age = time.Hour
+	withoutKeyring := DatabaseReplicaHeartbeat{InstanceID: "plain", Mode: ModeOff, Age: time.Second}
+	tests := []struct {
+		name     string
+		replicas []DatabaseReplicaHeartbeat
+		want     error
+	}{
+		{name: "all live replicas run the active key", replicas: []DatabaseReplicaHeartbeat{
+			liveReplica("a", 2, keys.fingerprints[2]), liveReplica("b", 2, keys.fingerprints[2]),
+		}},
+		{name: "no replica reported", replicas: nil},
+		{name: "only a stale replica runs another key", replicas: []DatabaseReplicaHeartbeat{
+			liveReplica("a", 2, keys.fingerprints[2]), stale,
+		}},
+		{name: "a live replica still runs the old version", replicas: []DatabaseReplicaHeartbeat{
+			liveReplica("a", 2, keys.fingerprints[2]), liveReplica("b", 1, keys.fingerprints[1]),
+		}, want: ErrRolloutIncomplete},
+		{name: "a live replica runs another key under the active version", replicas: []DatabaseReplicaHeartbeat{
+			liveReplica("a", 2, keys.fingerprints[2]), liveReplica("b", 2, other.fingerprints[2]),
+		}, want: ErrRolloutIncomplete},
+		{name: "a live replica runs without keys", replicas: []DatabaseReplicaHeartbeat{
+			liveReplica("a", 2, keys.fingerprints[2]), withoutKeyring,
+		}, want: ErrRolloutIncomplete},
+	}
+	for _, tt := range tests {
+		for _, dryRun := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, dry run %v", tt.name, dryRun), func(t *testing.T) {
+				f := &rotationFixture{t: t, keys: keys, deks: map[uuid.UUID][]byte{}}
+				db, store := newRewrapDB(t)
+				k := f.boardKey(1)
+				store.put(k)
+				store.heartbeats = tt.replicas
+
+				result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{DryRun: dryRun}, noPacing())
+
+				if tt.want == nil {
+					require.NoError(t, err)
+					assert.Equal(t, map[uint32]int{1: 1}, result.ByVersion)
+					return
+				}
+				require.ErrorIs(t, err, tt.want)
+				assert.Contains(t, err.Error(), "finish the rollout first")
+				assert.Equal(t, k, store.get(k.Board))
+				assert.Equal(t, 0, store.updates())
+			})
+		}
+	}
+}
+
+func TestRewrapUsesTheHeartbeatIntervalToFindLiveReplicas(t *testing.T) {
+	f := newRotationFixture(t, 1, 2)
+	db, store := newRewrapDB(t)
+	store.put(f.boardKey(1))
+	old := liveReplica("b", 1, f.keys.fingerprints[1])
+	old.Age = 3 * time.Minute
+	store.heartbeats = []DatabaseReplicaHeartbeat{old}
+
+	_, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{HeartbeatInterval: 2 * time.Minute}, noPacing())
+	require.ErrorIs(t, err, ErrRolloutIncomplete, "within two intervals of two minutes the replica is live")
+
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{}, noPacing())
+	require.NoError(t, err, "beyond two default intervals the replica is stale")
+	assert.Equal(t, 1, result.Rewrapped)
+}
+
+func TestRewrapDoesNotCatchUpAfterAStall(t *testing.T) {
+	f := newRotationFixture(t, 1, 2)
+	db, store := newRewrapDB(t)
+	for range 6 {
+		store.put(f.boardKey(1))
+	}
+	start := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	pace := &fakePace{now: start}
+	updates := 0
+	var stalledAt time.Time
+	store.beforeUpdate = func(DatabaseBoardKey) {
+		updates++
+		if updates == 2 {
+			// the database stalls for a minute while the second board key is written
+			pace.mu.Lock()
+			pace.now = pace.now.Add(time.Minute)
+			stalledAt = pace.now
+			pace.mu.Unlock()
+		}
+	}
+
+	result, err := f.run(context.Background(), db, store, f.ring(2, 1, 2), RewrapOptions{MaxPerSecond: 2}, pace.pacer())
+
+	require.NoError(t, err)
+	assert.Equal(t, 6, result.Rewrapped)
+	assert.GreaterOrEqual(t, pace.now.Sub(stalledAt), 1500*time.Millisecond,
+		"after a stall the remaining 4 board keys still keep 2 per second instead of being written at once")
+}
 func TestSleepContextReturnsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

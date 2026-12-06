@@ -82,7 +82,10 @@ type StatusReport struct {
 	EncryptedNotes int
 	// Replicas lists the heartbeats ordered by instance id.
 	Replicas []ReplicaStatus
-	// ReplicasAgree is true when all replicas that are not stale report the same keyring fingerprint.
+	// LiveReplicas is the number of replicas that are not stale.
+	LiveReplicas int
+	// ReplicasAgree is true when at least one replica is live and all live replicas report the same keyring
+	// fingerprint.
 	ReplicasAgree bool
 }
 
@@ -96,11 +99,11 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 	}
 	report := StatusReport{}
 
-	mode, err := db.GetMode(ctx)
+	snapshot, err := db.StatusSnapshot(ctx)
 	if err != nil {
-		return StatusReport{}, fmt.Errorf("status: read the stored mode: %w", err)
+		return StatusReport{}, fmt.Errorf("status: read the database: %w", err)
 	}
-	report.Mode = mode
+	report.Mode = snapshot.Mode
 
 	if keyring != nil {
 		report.KeyringVerified = true
@@ -108,11 +111,7 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 		report.KeyringVersions = keyring.Versions()
 	}
 
-	stats, err := db.BoardKeyStats(ctx)
-	if err != nil {
-		return StatusReport{}, fmt.Errorf("status: read the board keys: %w", err)
-	}
-	for _, st := range stats {
+	for _, st := range snapshot.BoardKeys {
 		report.BoardKeys = append(report.BoardKeys, KEKVersionStatus{
 			Version:           st.KEKVersion,
 			BoardKeys:         st.BoardKeys,
@@ -124,26 +123,15 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 	}
 	slices.SortFunc(report.BoardKeys, func(a, b KEKVersionStatus) int { return compareVersions(a.Version, b.Version) })
 
-	checks, err := db.GetKeyChecks(ctx)
-	if err != nil {
-		return StatusReport{}, fmt.Errorf("status: read the check values: %w", err)
-	}
-	report.KeyChecks, err = compareChecks(checks, keyring, report.KeyringVersions)
+	report.KeyChecks, err = compareChecks(snapshot.KeyChecks, keyring, report.KeyringVersions)
 	if err != nil {
 		return StatusReport{}, err
 	}
 
-	notes, err := db.CountNotes(ctx)
-	if err != nil {
-		return StatusReport{}, fmt.Errorf("status: count the notes: %w", err)
-	}
-	report.PlaintextNotes = notes.Plaintext
-	report.EncryptedNotes = notes.Encrypted
+	report.PlaintextNotes = snapshot.Notes.Plaintext
+	report.EncryptedNotes = snapshot.Notes.Encrypted
 
-	heartbeats, err := db.GetReplicaHeartbeats(ctx)
-	if err != nil {
-		return StatusReport{}, fmt.Errorf("status: read the replicas: %w", err)
-	}
+	heartbeats := snapshot.Heartbeats
 	report.ReplicasAgree = true
 	var agreed *string
 	seen := false
@@ -237,25 +225,27 @@ func sameFingerprint(a, b *string) bool {
 	return *a == *b
 }
 
-// CanRetireVersion returns nil when the key encryption key version can be removed from the keyring: it is neither
-// the active version of the keyring the report was made with, nor the active version a replica that is not stale
-// reports, and no board key is wrapped with it. Otherwise it returns ErrVersionActive or ErrVersionInUse.
-//
-// Afterwards remove the version from the keyring of every replica and destroy the key. Backups taken while board
-// keys were wrapped with it stay readable with that key until they expire.
-func CanRetireVersion(report StatusReport, version uint32) error {
+// RetireCheck holds the warnings of CanRetireVersion, which do not prevent retiring a version.
+type RetireCheck struct {
+	Warnings []string
+}
+
+// CanRetireVersion returns no error when the key encryption key version can be removed from the keyring: it is
+// neither the active version of the keyring the report was made with, nor the active version a replica that is not
+// stale reports, and no board key is wrapped with it. Otherwise it returns ErrVersionActive or ErrVersionInUse.
+func CanRetireVersion(report StatusReport, version uint32) (RetireCheck, error) {
 	if report.KeyringVerified && report.ActiveVersion == version {
-		return fmt.Errorf("%w: version %d is the active version of the keyring", ErrVersionActive, version)
+		return RetireCheck{}, fmt.Errorf("%w: version %d is the active version of the keyring", ErrVersionActive, version)
 	}
 	for _, r := range report.Replicas {
 		if !r.Stale && r.ActiveVersion != nil && *r.ActiveVersion == version {
-			return fmt.Errorf("%w: replica %s uses version %d as its active version", ErrVersionActive, r.InstanceID, version)
+			return RetireCheck{}, fmt.Errorf("%w: replica %s uses version %d as its active version", ErrVersionActive, r.InstanceID, version)
 		}
 	}
 	for _, k := range report.BoardKeys {
 		if k.Version == version && k.BoardKeys > 0 {
-			return fmt.Errorf("%w: %d board keys are wrapped with version %d, rewrap them first", ErrVersionInUse, k.BoardKeys, version)
+			return RetireCheck{}, fmt.Errorf("%w: %d board keys are wrapped with version %d, rewrap them first", ErrVersionInUse, k.BoardKeys, version)
 		}
 	}
-	return nil
+	return RetireCheck{}, nil
 }
