@@ -35,6 +35,14 @@ const (
 	ActionBoardOwnerTransferred Action = "board.owner_transferred"
 	ActionAccessDenied          Action = "access.denied"
 	ActionEncryptionModeChanged Action = "encryption.mode_changed"
+	// ActionEncryptionMigrationStarted and ActionEncryptionMigrationFinished frame a run of the command line that
+	// encrypts or decrypts the stored note texts.
+	ActionEncryptionMigrationStarted  Action = "encryption.migration_started"
+	ActionEncryptionMigrationFinished Action = "encryption.migration_finished"
+	// ActionEncryptionLocked and ActionEncryptionUnlocked record setting and removing the constraint that refuses
+	// plaintext note texts.
+	ActionEncryptionLocked   Action = "encryption.locked"
+	ActionEncryptionUnlocked Action = "encryption.unlocked"
 )
 
 // ActorType tells who made a change.
@@ -473,4 +481,68 @@ func EncryptionModeChanged(from, to, instance string) Entry {
 		Outcome: OutcomeSuccess,
 		Details: EncryptionModeChangedDetails{From: from, To: to, Instance: instance},
 	}
+}
+
+// Directions of encryption.migration_started and encryption.migration_finished.
+const (
+	EncryptionDirectionEncrypt = "encrypt"
+	EncryptionDirectionDecrypt = "decrypt"
+)
+
+// EncryptionMigrationStartedDetails are the details of encryption.migration_started: the direction and the
+// throttling of the run.
+type EncryptionMigrationStartedDetails struct {
+	Direction        string `json:"direction"`
+	Workers          int    `json:"workers"`
+	MaxRowsPerSecond int    `json:"maxRowsPerSecond,omitempty"`
+}
+
+func (EncryptionMigrationStartedDetails) allowedFor(action Action) bool {
+	panic("not implemented")
+}
+
+// EncryptionMigrationFinishedDetails are the details of encryption.migration_finished: the counters of the run.
+// Completed is false when the run stopped with an error; the counters then describe the work done so far.
+type EncryptionMigrationFinishedDetails struct {
+	Direction        string `json:"direction"`
+	Completed        bool   `json:"completed"`
+	Boards           int    `json:"boards"`
+	LockedBoards     int    `json:"lockedBoards"`
+	Notes            int    `json:"notes"`
+	Changed          int    `json:"changed"`
+	Remaining        int    `json:"remaining"`
+	BoardKeysDeleted int    `json:"boardKeysDeleted"`
+}
+
+func (EncryptionMigrationFinishedDetails) allowedFor(action Action) bool {
+	panic("not implemented")
+}
+
+// EncryptionLockDetails are the details of encryption.locked and encryption.unlocked: the name of the constraint.
+type EncryptionLockDetails struct {
+	Constraint string `json:"constraint"`
+}
+
+func (EncryptionLockDetails) allowedFor(action Action) bool {
+	panic("not implemented")
+}
+
+// EncryptionMigrationStarted records the start of a run that encrypts or decrypts the stored note texts.
+func EncryptionMigrationStarted(direction string, workers, maxRowsPerSecond int) Entry {
+	panic("not implemented")
+}
+
+// EncryptionMigrationFinished records the end of a run that encrypts or decrypts the stored note texts.
+func EncryptionMigrationFinished(details EncryptionMigrationFinishedDetails) Entry {
+	panic("not implemented")
+}
+
+// EncryptionLocked records setting the constraint that refuses plaintext note texts.
+func EncryptionLocked(constraint string) Entry {
+	panic("not implemented")
+}
+
+// EncryptionUnlocked records removing the constraint that refuses plaintext note texts.
+func EncryptionUnlocked(constraint string) Entry {
+	panic("not implemented")
 }

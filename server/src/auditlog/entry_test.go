@@ -22,6 +22,8 @@ func TestAllActions_AreExactlyTheContractActions(t *testing.T) {
 		"board.deleted", "board.owner_transferred",
 		"access.denied",
 		"encryption.mode_changed",
+		"encryption.migration_started", "encryption.migration_finished",
+		"encryption.locked", "encryption.unlocked",
 	}
 
 	assert.ElementsMatch(t, expected, AllActions())
@@ -392,6 +394,89 @@ func TestEntryValidate_RejectsControlCharactersAndBlankTicketReferences(t *testi
 			entry := validUserDeletion()
 			entry.TicketRef = new(ref)
 
+			assert.ErrorIs(t, entry.Validate(), ErrInvalidEntry)
+		})
+	}
+}
+
+func TestEncryptionMaintenanceEntries_AreCommandLineEntriesWithoutTarget(t *testing.T) {
+	finished := EncryptionMigrationFinishedDetails{
+		Direction: EncryptionDirectionDecrypt, Completed: true, Boards: 3, LockedBoards: 1, Notes: 120, Changed: 2,
+		Remaining: 5, BoardKeysDeleted: 3,
+	}
+	tests := []struct {
+		name    string
+		entry   Entry
+		action  Action
+		details string
+	}{
+		{
+			name:    "migration started",
+			entry:   EncryptionMigrationStarted(EncryptionDirectionEncrypt, 2, 500),
+			action:  ActionEncryptionMigrationStarted,
+			details: `{"direction":"encrypt","workers":2,"maxRowsPerSecond":500}`,
+		},
+		{
+			name:    "migration started without a rate limit",
+			entry:   EncryptionMigrationStarted(EncryptionDirectionDecrypt, 1, 0),
+			action:  ActionEncryptionMigrationStarted,
+			details: `{"direction":"decrypt","workers":1}`,
+		},
+		{
+			name:   "migration finished",
+			entry:  EncryptionMigrationFinished(finished),
+			action: ActionEncryptionMigrationFinished,
+			details: `{"direction":"decrypt","completed":true,"boards":3,"lockedBoards":1,"notes":120,"changed":2,` +
+				`"remaining":5,"boardKeysDeleted":3}`,
+		},
+		{
+			name:    "locked",
+			entry:   EncryptionLocked("notes_text_must_be_encrypted"),
+			action:  ActionEncryptionLocked,
+			details: `{"constraint":"notes_text_must_be_encrypted"}`,
+		},
+		{
+			name:    "unlocked",
+			entry:   EncryptionUnlocked("notes_text_must_be_encrypted"),
+			action:  ActionEncryptionUnlocked,
+			details: `{"constraint":"notes_text_must_be_encrypted"}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.action, tt.entry.Action)
+			assert.Equal(t, ActorTypeCLI, tt.entry.Actor.Type, "only the command line encrypts stored notes and sets the lock")
+			assert.Nil(t, tt.entry.Actor.ID)
+			assert.Nil(t, tt.entry.Target)
+			assert.Equal(t, OutcomeSuccess, tt.entry.Outcome)
+			details, err := json.Marshal(tt.entry.Details)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.details, string(details))
+			assert.NoError(t, tt.entry.Validate())
+		})
+	}
+}
+
+func TestEncryptionMaintenanceEntries_RejectUnknownDirectionsAndNegativeCounts(t *testing.T) {
+	tests := map[string]Entry{
+		"unknown direction at the start": EncryptionMigrationStarted("rotate", 1, 0),
+		"no worker":                      EncryptionMigrationStarted(EncryptionDirectionEncrypt, 0, 0),
+		"unknown direction at the end":   EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{Direction: ""}),
+		"negative count": EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{
+			Direction: EncryptionDirectionEncrypt, Notes: -1,
+		}),
+		"lock without constraint": EncryptionLocked(""),
+		"details of another encryption action": {
+			Action: ActionEncryptionLocked, Actor: CLIActor(), Outcome: OutcomeSuccess,
+			Details: EncryptionMigrationStartedDetails{Direction: EncryptionDirectionEncrypt, Workers: 1},
+		},
+		"an admin instead of the command line": {
+			Action: ActionEncryptionUnlocked, Actor: AdminActor(uuid.New()), Outcome: OutcomeSuccess,
+			Details: EncryptionLockDetails{Constraint: "notes_text_must_be_encrypted"},
+		},
+	}
+	for name, entry := range tests {
+		t.Run(name, func(t *testing.T) {
 			assert.ErrorIs(t, entry.Validate(), ErrInvalidEntry)
 		})
 	}
