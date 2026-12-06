@@ -43,7 +43,7 @@ func (suite *DatabaseNoteTestSuite) SetupTest() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Create() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	authorId := suite.users["Stan"].id
 	boardID := suite.boards["Write"].id
@@ -72,7 +72,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Create() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Create_EmptyText() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	authorId := suite.users["Stan"].id
 	boardID := suite.boards["Write"].id
@@ -94,7 +94,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Create_EmptyText() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Import() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Santa"].id
 	boardID := suite.boards["Write"].id
@@ -125,7 +125,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Import() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Import_EmptyText() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	boardID := suite.boards["Write"].id
@@ -149,7 +149,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Import_EmptyText() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_Text() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[0].ID
@@ -181,7 +181,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_Text() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_HigherPosition() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[1].ID
@@ -215,7 +215,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_HigherPosition() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_HighPosition() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[2].ID
@@ -249,7 +249,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_HighPosition() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_LowerPosition() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[6].ID
@@ -283,7 +283,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_LowerPosition() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_NegativePosition() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[5].ID
@@ -317,7 +317,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_NegativePosition() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_ZeroPosition() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Stan"].id
 	noteId := suite.notes[6].ID
@@ -351,7 +351,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_ZeroPosition() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveStack() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Santa"].id
 	noteId := suite.notes[8].ID
@@ -382,7 +382,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveStack() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveNoteToOtherStack() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Santa"].id
 	baseNoteId := suite.notes[10].ID
@@ -415,7 +415,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveNoteToOtherStack() 
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveWithinStack() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := suite.users["Santa"].id
 	stackId := suite.notes[12].ID
@@ -448,7 +448,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Update_MoveWithinStack() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Delete() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[15].ID
 	boardID := suite.boards["Delete"].id
@@ -461,7 +461,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Delete() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Delete_Stack() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[16].ID
 	boardID := suite.boards["Delete"].id
@@ -474,7 +474,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Delete_Stack() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Delete_StackParent() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[18].ID
 	boardID := suite.boards["Delete"].id
@@ -487,7 +487,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Delete_StackParent() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_Get() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[23].ID
 
@@ -507,7 +507,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_Get() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetAll() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	boardID := suite.boards["Read"].id
 
@@ -567,7 +567,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetAll() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetAll_ColumnFilter() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	boardID := suite.boards["Read"].id
 	firstColumnId := suite.columns["Read1"].id
@@ -600,7 +600,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetAll_ColumnFilter() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetChild() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[20].ID
 
@@ -632,7 +632,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetChild() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetStack() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	noteId := suite.notes[20].ID
 
@@ -674,7 +674,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetStack() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetByUserAndBoard() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	boardID := suite.boards["Read"].id
 	userID := suite.users["Stan"].id
@@ -707,7 +707,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetByUserAndBoard() {
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetByUserAndBoard_NonExistentBoard() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 	userID := suite.users["Stan"].id
 	boardID := uuid.New()
 
@@ -719,7 +719,7 @@ func (suite *DatabaseNoteTestSuite) Test_Database_GetByUserAndBoard_NonExistentB
 
 func (suite *DatabaseNoteTestSuite) Test_Database_GetByUserAndBoard_NoNotes() {
 	t := suite.T()
-	database := NewNotesDatabase(suite.db)
+	database := NewNotesDatabase(suite.db, plaintextCipher(suite.T()))
 
 	userID := uuid.New()
 	boardID := suite.boards["Read"].id

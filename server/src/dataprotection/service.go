@@ -23,6 +23,11 @@ type Revoker interface {
 	Revoke(ctx context.Context, userID uuid.UUID) error
 }
 
+// BoardKeyForgetter drops the cached content key of a deleted board (*contentkeys.Service).
+type BoardKeyForgetter interface {
+	ForgetBoard(boardID uuid.UUID)
+}
+
 // Service deletes users and boards and transfers boards for admins.
 type Service interface {
 	// PreviewUserDeletion returns the plan of deleting the user.
@@ -42,11 +47,13 @@ type service struct {
 	revoker             Revoker
 	clock               timeprovider.TimeProvider
 	backupRetentionDays *int
+	keys                BoardKeyForgetter
 }
 
 // NewService returns the Service. backupRetentionDays is the configured backup rotation; nil shows a general notice.
-func NewService(db Database, audit auditlog.Writer, notifier Notifier, revoker Revoker, clock timeprovider.TimeProvider, backupRetentionDays *int) Service {
-	return &service{db: db, audit: audit, notifier: notifier, revoker: revoker, clock: clock, backupRetentionDays: backupRetentionDays}
+// keys drops the cached content keys of deleted boards.
+func NewService(db Database, audit auditlog.Writer, notifier Notifier, revoker Revoker, clock timeprovider.TimeProvider, backupRetentionDays *int, keys BoardKeyForgetter) Service {
+	return &service{db: db, audit: audit, notifier: notifier, revoker: revoker, clock: clock, backupRetentionDays: backupRetentionDays, keys: keys}
 }
 
 // errGone ends a transaction whose user or board does not exist (anymore); the caller then looks for the audit
@@ -342,6 +349,9 @@ func validateDecisions(plan DeletionPlan, decisions []BoardDecision) error {
 // afterUserDeletion tells the boards about the deletion and revokes the sessions of the user. Failures are logged
 // only: the deletion is committed.
 func (s *service) afterUserDeletion(ctx context.Context, userID uuid.UUID, result userDeletion) {
+	for _, board := range result.deleted {
+		s.forgetBoardKey(board)
+	}
 	ctx = context.WithoutCancel(ctx)
 	log := logger.FromContext(ctx)
 	for _, board := range result.deleted {
@@ -389,11 +399,19 @@ func (s *service) DeleteBoard(ctx context.Context, actor, boardID uuid.UUID, req
 		return BoardDeletionReceipt{}, err
 	}
 
+	s.forgetBoardKey(boardID)
 	ctx = context.WithoutCancel(ctx)
 	if err := s.notifier.BoardDeleted(ctx, boardID); err != nil {
 		logger.FromContext(ctx).Errorw("unable to announce the deletion of a board", "board", boardID, "err", err)
 	}
 	return receipt, nil
+}
+
+// forgetBoardKey drops the cached content key of a board whose deletion is committed.
+func (s *service) forgetBoardKey(boardID uuid.UUID) {
+	if s.keys != nil {
+		s.keys.ForgetBoard(boardID)
+	}
 }
 
 // deleteBoardInTx counts and deletes a board and writes its audit entry. causedByUser is the deleted user whose

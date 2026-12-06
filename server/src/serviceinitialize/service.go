@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"uuid"
+
 	"scrumlr.io/server/adminlookup"
 	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
@@ -46,6 +48,8 @@ type ServiceInitializer struct {
 	checkOrigin     bool
 	cache           *cache.Cache
 	client          *http.Client
+	// contentKeys seals and opens board contents; nil until InitializeContentKeyService or UseContentKeys set it
+	contentKeys ContentKeys
 }
 
 func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cache, passwordEncoder encoder.PasswordEncoder) ServiceInitializer {
@@ -63,7 +67,7 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 
 func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService, settings instancesettings.Reader) boards.BoardService {
 	boardDB := boards.NewBoardDatabase(init.db, init.clock)
-	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings)
+	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, init.requireContentKeys("board"))
 
 	return boardService
 }
@@ -162,9 +166,35 @@ func (init *ServiceInitializer) InitializeInstanceAdminService() users.InstanceA
 }
 
 // InitializeContentKeyService checks the content encryption configuration against the database, stores a changed
-// mode with an audit entry and starts the service holding the keys of encrypted board contents.
+// mode with an audit entry and starts the service holding the keys of encrypted board contents. The notes, board and
+// data protection services initialized afterwards use it to seal and open note texts and to forget the keys of
+// deleted boards; call it before them.
 func (init *ServiceInitializer) InitializeContentKeyService(ctx context.Context, cfg contentkeys.Config, audit auditlog.Writer) (*contentkeys.Service, error) {
-	return contentkeys.Start(ctx, cfg, contentkeys.NewDatabase(init.db), audit)
+	service, err := contentkeys.Start(ctx, cfg, contentkeys.NewDatabase(init.db), audit)
+	if err != nil {
+		return nil, err
+	}
+	init.UseContentKeys(service)
+	return service, nil
+}
+
+// ContentKeys seals and opens note texts and forgets the keys of deleted boards (*contentkeys.Service).
+type ContentKeys interface {
+	notes.NoteTextCipher
+	ForgetBoard(boardID uuid.UUID)
+}
+
+// UseContentKeys sets the content key service of the services initialized afterwards.
+func (init *ServiceInitializer) UseContentKeys(keys ContentKeys) {
+	init.contentKeys = keys
+}
+
+// requireContentKeys stops the start of a service that would otherwise store contents without knowing the mode.
+func (init *ServiceInitializer) requireContentKeys(service string) ContentKeys {
+	if init.contentKeys == nil {
+		panic("serviceinitialize: the " + service + " service needs the content key service; initialize it first")
+	}
+	return init.contentKeys
 }
 
 // InitializeAuditWriter creates the writer that records the changes of instance admins in the audit log.
@@ -194,11 +224,12 @@ func (init *ServiceInitializer) InitializeDataProtectionService(audit auditlog.W
 		revocation.NewPublisher(init.broker, init.clock),
 		init.clock,
 		backupRetentionDays,
+		init.requireContentKeys("data protection"),
 	)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {
-	notesDB := notes.NewNotesDatabase(init.db)
+	notesDB := notes.NewNotesDatabase(init.db, init.requireContentKeys("notes"))
 	boardsDB := boards.NewBoardDatabase(init.db, init.clock)
 	boardLastModifiedUpdater := boards.NewLastModifiedUpdater(boardsDB, init.clock)
 	notesService := notes.NewNotesService(notesDB, init.broker, init.cache, boardLastModifiedUpdater)

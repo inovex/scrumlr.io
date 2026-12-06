@@ -3,6 +3,7 @@ package notes
 import (
 	"context"
 	"log"
+	"scrumlr.io/server/contentkeys"
 	"testing"
 
 	"uuid"
@@ -69,7 +70,9 @@ func (suite *NoteServiceIntegrationTestSuite) SetupTest() {
 	ch, err := cache.NewNats(suite.natsConnectionString, "scrumlr-test-notes")
 	require.NoError(suite.T(), err, "Failed to connect to nats cache")
 
-	database := NewNotesDatabase(db)
+	noteCipher := NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	database := NewNotesDatabase(db, noteCipher)
 	boardLastModifiedUpdater := common.NewSimpleBoardLastModifiedUpdater(db)
 	suite.noteService = NewNotesService(database, broker, ch, boardLastModifiedUpdater)
 }

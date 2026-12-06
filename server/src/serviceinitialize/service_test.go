@@ -23,7 +23,32 @@ import (
 	"scrumlr.io/server/websocket"
 
 	"github.com/stretchr/testify/assert"
+	"uuid"
 )
+
+// offContentKeys is the content key service of an instance without content encryption.
+type offContentKeys struct{ notes.PlaintextCipher }
+
+func (offContentKeys) ForgetBoard(uuid.UUID) {}
+
+func TestServicesWithContentKeys_RefuseToStartWithoutTheContentKeyService(t *testing.T) {
+	starts := map[string]func(initializer *ServiceInitializer){
+		"notes": func(initializer *ServiceInitializer) { initializer.InitializeNotesService() },
+		"boards": func(initializer *ServiceInitializer) {
+			initializer.InitializeBoardService(sessions.NewMockSessionService(t), sessionrequests.NewMockSessionRequestService(t), columns.NewMockColumnService(t), notes.NewMockNotesService(t), reactions.NewMockReactionService(t), votings.NewMockVotingService(t), users.NewMockUserService(t), instancesettings.NewMockSettingsService(t))
+		},
+		"data protection": func(initializer *ServiceInitializer) {
+			initializer.InitializeDataProtectionService(auditlog.NewMockWriter(t), boards.NewMockBoardService(t), notes.NewMockNotesService(t), sessions.NewMockSessionService(t), nil)
+		},
+	}
+	for name, start := range starts {
+		t.Run(name, func(t *testing.T) {
+			initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+
+			assert.Panics(t, func() { start(&initializer) }, "without the content key service notes would silently be stored as plaintext")
+		})
+	}
+}
 
 func TestNewServiceInitializer(t *testing.T) {
 	b := &realtime.Broker{}
@@ -54,6 +79,7 @@ func TestInitializeBoardService(t *testing.T) {
 
 	settings := instancesettings.NewMockSettingsService(t)
 
+	initializer.UseContentKeys(offContentKeys{})
 	boardService := initializer.InitializeBoardService(sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userSession, settings)
 
 	assert.NotNil(t, boardService)
@@ -93,6 +119,7 @@ func TestInitializeSessionRequestService(t *testing.T) {
 func TestInitializeNoteService(t *testing.T) {
 	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
 
+	initializer.UseContentKeys(offContentKeys{})
 	noteService := initializer.InitializeNotesService()
 
 	assert.NotNil(t, noteService)
@@ -267,6 +294,7 @@ func TestInitializeAdminLookupService(t *testing.T) {
 
 func TestInitializeDataProtectionService(t *testing.T) {
 	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
+	initializer.UseContentKeys(offContentKeys{})
 	days := 30
 
 	for name, backupDays := range map[string]*int{"without backup rotation": nil, "with backup rotation": &days} {

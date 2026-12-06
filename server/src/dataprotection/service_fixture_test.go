@@ -33,6 +33,7 @@ type fixture struct {
 	notifier *MockNotifier
 	revoker  *MockRevoker
 	clock    *timeprovider.MockTimeProvider
+	keys     *MockBoardKeyForgetter
 	idb      bun.IDB
 	service  Service
 
@@ -55,11 +56,16 @@ func newFixture(t *testing.T, backupDays *int) *fixture {
 		notifier: NewMockNotifier(t),
 		revoker:  NewMockRevoker(t),
 		clock:    timeprovider.NewMockTimeProvider(t),
+		keys:     NewMockBoardKeyForgetter(t),
 		idb:      &bun.Tx{},
 
 		deletedMeanwhile: map[uuid.UUID]bool{},
 	}
-	f.service = NewService(f.db, f.audit, f.notifier, f.revoker, f.clock, backupDays)
+	f.service = NewService(f.db, f.audit, f.notifier, f.revoker, f.clock, backupDays, f.keys)
+	// forgetting a board key is recorded as "ForgetBoard:<board id>"; tests of it assert the calls and their order
+	f.keys.EXPECT().ForgetBoard(mock.Anything).Run(func(board uuid.UUID) {
+		f.calls = append(f.calls, "ForgetBoard:"+board.String())
+	}).Maybe()
 	f.clock.EXPECT().Now().Return(now).Maybe()
 	f.tx.EXPECT().IDB().Return(f.idb).Maybe()
 	f.tx.EXPECT().LockDeletions(mock.Anything).

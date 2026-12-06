@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"scrumlr.io/server/contentkeys"
 	"testing"
 
 	"uuid"
@@ -97,7 +98,9 @@ func (suite *DatabaseVotingTestSuite) Test_Database_Close() {
 	assert.False(t, dbVoting.IsAnonymous)
 	assert.NotNil(t, dbVoting.CreatedAt)
 	// Verify notes are re-ranked by vote count after closing
-	noteDatabase := notes.NewNotesDatabase(suite.db)
+	noteCipher := notes.NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	noteDatabase := notes.NewNotesDatabase(suite.db, noteCipher)
 	dbNotes, notesErr := noteDatabase.GetAll(context.Background(), boardId)
 	assert.Nil(t, notesErr)
 
@@ -310,7 +313,9 @@ func (suite *DatabaseVotingTestSuite) Test_Database_Cancel() {
 	assert.NotNil(t, dbVoting.CreatedAt)
 
 	// Verify notes are NOT re-ranked after cancel
-	noteDatabase := notes.NewNotesDatabase(suite.db)
+	noteCipher := notes.NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	noteDatabase := notes.NewNotesDatabase(suite.db, noteCipher)
 	dbNotes, notesErr := noteDatabase.GetAll(context.Background(), boardId)
 	assert.Nil(t, notesErr)
 

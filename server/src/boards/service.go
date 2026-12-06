@@ -56,6 +56,12 @@ type Service struct {
 	userService           users.UserService
 
 	settings instancesettings.Reader
+	keys     BoardKeyForgetter
+}
+
+// BoardKeyForgetter drops the cached content key of a deleted board (*contentkeys.Service).
+type BoardKeyForgetter interface {
+	ForgetBoard(boardID uuid.UUID)
 }
 
 type LastModifiedUpdater struct {
@@ -90,6 +96,7 @@ func NewBoardService(
 	clock timeprovider.TimeProvider,
 	passwordEncoder encoder.PasswordEncoder,
 	settings instancesettings.Reader,
+	keys BoardKeyForgetter,
 ) BoardService {
 	b := new(Service)
 	b.clock = clock
@@ -104,6 +111,7 @@ func NewBoardService(
 	b.votingService = votingService
 	b.userService = userService
 	b.settings = settings
+	b.keys = keys
 	b.boardLastModifiedUpdater = NewLastModifiedUpdater(db, clock)
 
 	return b
@@ -540,6 +548,9 @@ func (service *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		return CreateBoardError(Internal, "failed to delete board", err)
 	}
 
+	if service.keys != nil {
+		service.keys.ForgetBoard(id)
+	}
 	service.deletedBoard(ctx, id)
 	boardDeletedCounter.Add(ctx, 1)
 
