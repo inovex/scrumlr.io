@@ -121,6 +121,7 @@ var actionTargets = map[Action]TargetType{
 	ActionEncryptionMigrationFinished: "",
 	ActionEncryptionLocked:            "",
 	ActionEncryptionUnlocked:          "",
+	ActionEncryptionRewrapped:         "",
 }
 
 // AllActions returns every action that can be written and filtered.
@@ -147,6 +148,7 @@ func AllActions() []Action {
 		ActionEncryptionMigrationFinished,
 		ActionEncryptionLocked,
 		ActionEncryptionUnlocked,
+		ActionEncryptionRewrapped,
 	}
 }
 
@@ -358,7 +360,8 @@ func (e Entry) validateTicketRef() error {
 // isCommandLineAction reports whether only the server command line records the action.
 func isCommandLineAction(action Action) bool {
 	switch action {
-	case ActionEncryptionMigrationStarted, ActionEncryptionMigrationFinished, ActionEncryptionLocked, ActionEncryptionUnlocked:
+	case ActionEncryptionMigrationStarted, ActionEncryptionMigrationFinished, ActionEncryptionLocked, ActionEncryptionUnlocked,
+		ActionEncryptionRewrapped:
 		return true
 	}
 	return false
@@ -541,20 +544,22 @@ func validateDirection(direction string) error {
 }
 
 // EncryptionMigrationFinishedDetails are the details of encryption.migration_finished: the counters of the run.
-// Completed is false when the run stopped with an error; the counters then describe the work done so far.
+// Completed is false when the run stopped early or left notes it could not convert; the counters then describe
+// the work done so far. StoppedBy names why a run stopped early: an error or an interrupt. The outcome of the
+// entry stays SUCCESS, because the audit log only knows SUCCESS and DENIED; Completed and StoppedBy tell an
+// unfinished run apart.
 type EncryptionMigrationFinishedDetails struct {
 	Direction        string `json:"direction"`
 	Completed        bool   `json:"completed"`
+	StoppedBy        string `json:"stoppedBy,omitempty"`
 	Boards           int    `json:"boards"`
 	LockedBoards     int    `json:"lockedBoards"`
+	DeletedBoards    int    `json:"deletedBoards"`
 	Notes            int    `json:"notes"`
 	Changed          int    `json:"changed"`
+	Failed           int    `json:"failed"`
 	Remaining        int    `json:"remaining"`
 	BoardKeysDeleted int    `json:"boardKeysDeleted"`
-	// stubs, replaced by the implementation
-	StoppedBy     string `json:"-"`
-	DeletedBoards int    `json:"-"`
-	Failed        int    `json:"-"`
 }
 
 // Reasons why a migration stopped before it completed.
@@ -563,7 +568,8 @@ const (
 	EncryptionStoppedByInterrupt = "interrupt"
 )
 
-// EncryptionRewrappedDetails are the details of encryption.rewrapped.
+// EncryptionRewrappedDetails are the details of encryption.rewrapped: the active key version and the counters of
+// the run. Completed is false when the run stopped before every board key was wrapped with the active key.
 type EncryptionRewrappedDetails struct {
 	ActiveVersion uint32 `json:"activeVersion"`
 	Completed     bool   `json:"completed"`
@@ -572,11 +578,25 @@ type EncryptionRewrappedDetails struct {
 	Remaining     int    `json:"remaining"`
 }
 
-func (EncryptionRewrappedDetails) allowedFor(Action) bool { panic("not implemented") }
+func (EncryptionRewrappedDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionRewrapped
+}
+
+func (d EncryptionRewrappedDetails) validate() error {
+	if d.ActiveVersion == 0 {
+		return invalid("a rewrap needs the active key version")
+	}
+	for _, count := range []int{d.Rewrapped, d.Skipped, d.Remaining} {
+		if count < 0 {
+			return invalid("the counters of a rewrap cannot be negative")
+		}
+	}
+	return nil
+}
 
 // EncryptionRewrapped records a run that wrapped the board keys with the active key.
 func EncryptionRewrapped(details EncryptionRewrappedDetails) Entry {
-	panic("not implemented")
+	return cliEntry(ActionEncryptionRewrapped, details)
 }
 
 func (EncryptionMigrationFinishedDetails) allowedFor(action Action) bool {
@@ -587,7 +607,17 @@ func (d EncryptionMigrationFinishedDetails) validate() error {
 	if err := validateDirection(d.Direction); err != nil {
 		return err
 	}
-	for _, count := range []int{d.Boards, d.LockedBoards, d.Notes, d.Changed, d.Remaining, d.BoardKeysDeleted} {
+	switch d.StoppedBy {
+	case "":
+	case EncryptionStoppedByError, EncryptionStoppedByInterrupt:
+		if d.Completed {
+			return invalid("a completed migration cannot have stopped early")
+		}
+	default:
+		return invalid("a migration stops by %q or %q", EncryptionStoppedByError, EncryptionStoppedByInterrupt)
+	}
+	counts := []int{d.Boards, d.LockedBoards, d.DeletedBoards, d.Notes, d.Changed, d.Failed, d.Remaining, d.BoardKeysDeleted}
+	for _, count := range counts {
 		if count < 0 {
 			return invalid("the counters of a migration cannot be negative")
 		}
