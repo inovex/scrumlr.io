@@ -685,6 +685,21 @@ func run(ctx context.Context, cli *cli.Command) error {
 	columnTemplateService := initializer.InitializeColumnTemplateService()
 	boardTemplateService := initializer.InitializeBoardTemplateService(columnTemplateService)
 
+	// changes of instance admins are recorded after they were made (best effort)
+	auditWriter := initializer.InitializeAuditWriter()
+	// checks the content encryption configuration before the server accepts requests; the notes, board and data
+	// protection services are initialized after it, so they seal and open note texts with its keys
+	keyConfig, err := contentKeyConfig(cli)
+	if err != nil {
+		return err
+	}
+	contentKeys, err := initializer.InitializeContentKeyService(ctx, keyConfig, auditWriter)
+	if err != nil {
+		log.Errorw("unable to start the content encryption", "err", err)
+		return fmt.Errorf("unable to start the content encryption: %w", err)
+	}
+	defer contentKeys.Close()
+
 	votingService := initializer.InitializeVotingService()
 	noteService := initializer.InitializeNotesService()
 	columnService := initializer.InitializeColumnService(noteService)
@@ -746,23 +761,10 @@ func run(ctx context.Context, cli *cli.Command) error {
 	boardTemplateRoutes := routesInitializer.InitializeBoardTemplateRoutes(boardTemplateApi)
 	columnTemplateRoutes := routesInitializer.InitializeColumnTemplateRoutes(columnTemplateApi)
 	recommendedTemplateRoutes := boardtemplates.NewRecommendedTemplatesRouter(instanceTemplateService)
-	// changes of instance admins are recorded after they were made (best effort)
-	auditWriter := initializer.InitializeAuditWriter()
 	auditRetentionDays := cli.Int("audit-retention-days")
 	if auditRetentionDays < 1 {
 		return fmt.Errorf("audit-retention-days must be at least 1, got %d", auditRetentionDays)
 	}
-	// checks the content encryption configuration before the server accepts requests; not used by the notes yet
-	keyConfig, err := contentKeyConfig(cli)
-	if err != nil {
-		return err
-	}
-	contentKeys, err := initializer.InitializeContentKeyService(ctx, keyConfig, auditWriter)
-	if err != nil {
-		log.Errorw("unable to start the content encryption", "err", err)
-		return fmt.Errorf("unable to start the content encryption: %w", err)
-	}
-	defer contentKeys.Close()
 
 	adminAuditLogRoutes := auditlog.NewRouter(auditlog.NewAPI(initializer.InitializeAuditLogService(auditRetentionDays)))
 	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService, instancesettings.WithAuditWriter(auditWriter)))

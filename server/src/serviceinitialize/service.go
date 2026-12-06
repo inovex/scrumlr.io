@@ -46,6 +46,8 @@ type ServiceInitializer struct {
 	checkOrigin     bool
 	cache           *cache.Cache
 	client          *http.Client
+	// contentKeys seals and opens board contents; nil until InitializeContentKeyService started it
+	contentKeys *contentkeys.Service
 }
 
 func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cache, passwordEncoder encoder.PasswordEncoder) ServiceInitializer {
@@ -63,7 +65,7 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 
 func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService, settings instancesettings.Reader) boards.BoardService {
 	boardDB := boards.NewBoardDatabase(init.db, init.clock)
-	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, nil)
+	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, init.boardKeyForgetter())
 
 	return boardService
 }
@@ -162,9 +164,40 @@ func (init *ServiceInitializer) InitializeInstanceAdminService() users.InstanceA
 }
 
 // InitializeContentKeyService checks the content encryption configuration against the database, stores a changed
-// mode with an audit entry and starts the service holding the keys of encrypted board contents.
+// mode with an audit entry and starts the service holding the keys of encrypted board contents. The notes, board and
+// data protection services initialized afterwards use it to seal and open note texts and to forget the keys of
+// deleted boards; call it before them.
 func (init *ServiceInitializer) InitializeContentKeyService(ctx context.Context, cfg contentkeys.Config, audit auditlog.Writer) (*contentkeys.Service, error) {
-	return contentkeys.Start(ctx, cfg, contentkeys.NewDatabase(init.db), audit)
+	service, err := contentkeys.Start(ctx, cfg, contentkeys.NewDatabase(init.db), audit)
+	if err != nil {
+		return nil, err
+	}
+	init.contentKeys = service
+	return service, nil
+}
+
+// noteTextCipher is the content key service for the notes; without one the notes are stored as plaintext.
+func (init *ServiceInitializer) noteTextCipher() notes.NoteTextCipher {
+	if init.contentKeys == nil {
+		return nil
+	}
+	return init.contentKeys
+}
+
+// boardKeyForgetter is the content key service for board deletions; without one there are no keys to forget.
+func (init *ServiceInitializer) boardKeyForgetter() boards.BoardKeyForgetter {
+	if init.contentKeys == nil {
+		return nil
+	}
+	return init.contentKeys
+}
+
+// deletedBoardKeyForgetter is the content key service for the deletions of admins.
+func (init *ServiceInitializer) deletedBoardKeyForgetter() dataprotection.BoardKeyForgetter {
+	if init.contentKeys == nil {
+		return nil
+	}
+	return init.contentKeys
 }
 
 // InitializeAuditWriter creates the writer that records the changes of instance admins in the audit log.
@@ -194,12 +227,12 @@ func (init *ServiceInitializer) InitializeDataProtectionService(audit auditlog.W
 		revocation.NewPublisher(init.broker, init.clock),
 		init.clock,
 		backupRetentionDays,
-		nil,
+		init.deletedBoardKeyForgetter(),
 	)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {
-	notesDB := notes.NewNotesDatabase(init.db, nil)
+	notesDB := notes.NewNotesDatabase(init.db, init.noteTextCipher())
 	boardsDB := boards.NewBoardDatabase(init.db, init.clock)
 	boardLastModifiedUpdater := boards.NewLastModifiedUpdater(boardsDB, init.clock)
 	notesService := notes.NewNotesService(notesDB, init.broker, init.cache, boardLastModifiedUpdater)
