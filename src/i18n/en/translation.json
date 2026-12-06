@@ -1318,6 +1318,14 @@
         },
         "access": {
           "denied": "Was denied access to Administration"
+        },
+        "encryption": {
+          "mode_changed": "Changed encryption mode",
+          "migration_started": "Started encryption migration",
+          "migration_finished": "Finished encryption migration",
+          "locked": "Set plaintext lock",
+          "unlocked": "Removed plaintext lock",
+          "rewrapped": "Rewrapped board keys"
         }
       },
       "Filters": {
@@ -1387,7 +1395,48 @@
           "DEMOTE_TO_MODERATOR": "The previous owner became a moderator.",
           "REMOVE": "The previous owner was removed from the board."
         },
-        "causedByUser": "Part of deleting user"
+        "causedByUser": "Part of deleting user",
+        "Encryption": {
+          "modeSetting": "Content encryption mode",
+          "Mode": {
+            "off": "Off (plaintext)",
+            "decrypt": "Transition (reads encrypted notes, stores plaintext)",
+            "on": "On (encrypted)"
+          },
+          "instance": "Server instance",
+          "direction": "Direction",
+          "Direction": {
+            "encrypt": "Encrypt notes",
+            "decrypt": "Decrypt notes"
+          },
+          "workers": "Workers",
+          "rateLimit": "Rate limit",
+          "perSecond_one": "{{count}} note per second",
+          "perSecond_other": "{{count}} notes per second",
+          "noRateLimit": "No limit",
+          "result": "Result",
+          "completed": "Completed",
+          "notCompleted": "Not completed",
+          "stoppedByError": "Not completed: stopped by an error",
+          "stoppedByInterrupt": "Not completed: interrupted",
+          "failedNotes": "Not completed: some notes could not be converted",
+          "partialCounts": "The counts show the work done until the run stopped.",
+          "notes": "Converted notes",
+          "boards": "Boards with converted notes",
+          "failed": "Notes that could not be converted",
+          "remaining": "Notes not yet converted",
+          "changed": "Notes skipped, changed during the run",
+          "lockedBoards": "Boards skipped, held by another run",
+          "deletedBoards": "Boards skipped, deleted during the run",
+          "boardKeysDeleted": "Deleted board keys",
+          "constraint": "Database constraint",
+          "lockedNote": "The database now refuses notes stored as plaintext.",
+          "unlockedNote": "The database accepts notes stored as plaintext again.",
+          "activeVersion": "Active key version",
+          "rewrapped": "Board keys wrapped with the active key",
+          "skipped": "Board keys skipped, changed or deleted during the run",
+          "remainingKeys": "Board keys not yet wrapped with the active key"
+        }
       },
       "Reason": {
         "DATA_SUBJECT_REQUEST": "Deletion request of the person",

@@ -1,6 +1,6 @@
 import {ReactNode} from "react";
 import {useTranslation} from "react-i18next";
-import {AuditEntry} from "types/adminAudit";
+import {AuditEncryptionMode, AuditEntry} from "types/adminAudit";
 import {AdminCard} from "../../components/AdminCard";
 import {AuditField} from "./AuditField";
 import {isAccessPolicySetting, useAuditTexts} from "./auditLogModel";
@@ -9,6 +9,12 @@ import {isAccessPolicySetting, useAuditTexts} from "./auditLogModel";
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+
+const flag = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
+
+const ENCRYPTION_MODES: AuditEncryptionMode[] = ["off", "decrypt", "on"];
+const ENCRYPTION_DIRECTIONS = ["encrypt", "decrypt"] as const;
+type EncryptionDirection = (typeof ENCRYPTION_DIRECTIONS)[number];
 
 const PREVIOUS_OWNER_HANDLING = ["DEMOTE_TO_MODERATOR", "REMOVE"] as const;
 type PreviousOwnerHandling = (typeof PREVIOUS_OWNER_HANDLING)[number];
@@ -41,6 +47,21 @@ export const AuditEntryChanges = ({entry}: {entry: AuditEntry}) => {
     return <code>{JSON.stringify(value)}</code>;
   };
 
+  // modes of the content encryption by their names; unknown modes as they are
+  const encryptionMode = (value: unknown): ReactNode => {
+    const mode = text(value);
+    if (!mode) return t("Admin.AuditLog.Entry.emptyValue");
+    return ENCRYPTION_MODES.includes(mode as AuditEncryptionMode) ? t(`Admin.AuditLog.Entry.Encryption.Mode.${mode as AuditEncryptionMode}`) : <code>{mode}</code>;
+  };
+
+  // why a migration did not complete: stopped early, or notes that could not be converted
+  const migrationStop = (stoppedBy: string | undefined): string | undefined => {
+    if (stoppedBy === "error") return t("Admin.AuditLog.Entry.Encryption.stoppedByError");
+    if (stoppedBy === "interrupt") return t("Admin.AuditLog.Entry.Encryption.stoppedByInterrupt");
+    if ((count(details.failed) ?? 0) > 0) return t("Admin.AuditLog.Entry.Encryption.failedNotes");
+    return undefined;
+  };
+
   const rows: ReactNode[] = [];
   const add = (key: string, label: string, value: ReactNode) =>
     rows.push(
@@ -49,6 +70,32 @@ export const AuditEntryChanges = ({entry}: {entry: AuditEntry}) => {
       </AuditField>
     );
   const notes: {id: string; text: string}[] = [];
+
+  const addDirection = () => {
+    const direction = text(details.direction);
+    if (!direction) return;
+    const known = ENCRYPTION_DIRECTIONS.includes(direction as EncryptionDirection);
+    add(
+      "direction",
+      t("Admin.AuditLog.Entry.Encryption.direction"),
+      known ? t(`Admin.AuditLog.Entry.Encryption.Direction.${direction as EncryptionDirection}`) : <code>{direction}</code>
+    );
+  };
+  const addCount = (key: string, label: string) => {
+    const value = count(details[key]);
+    if (value !== undefined) add(key, label, value);
+  };
+  // whether a run of the command line completed and, if not, why; the counters then show the work done so far
+  const addResult = (reason?: string) => {
+    const completed = flag(details.completed);
+    if (completed === undefined) return;
+    add(
+      "result",
+      t("Admin.AuditLog.Entry.Encryption.result"),
+      completed ? t("Admin.AuditLog.Entry.Encryption.completed") : (reason ?? t("Admin.AuditLog.Entry.Encryption.notCompleted"))
+    );
+    if (!completed) notes.push({id: "partialCounts", text: t("Admin.AuditLog.Entry.Encryption.partialCounts")});
+  };
 
   switch (entry.action) {
     case "settings.updated":
@@ -98,6 +145,58 @@ export const AuditEntryChanges = ({entry}: {entry: AuditEntry}) => {
       }
       break;
     }
+    case "encryption.mode_changed": {
+      add("before", t("Admin.AuditLog.Entry.before"), encryptionMode(details.from));
+      add("after", t("Admin.AuditLog.Entry.after"), encryptionMode(details.to));
+      const instance = text(details.instance);
+      if (instance) add("instance", t("Admin.AuditLog.Entry.Encryption.instance"), <code>{instance}</code>);
+      break;
+    }
+    case "encryption.migration_started": {
+      addDirection();
+      addCount("workers", t("Admin.AuditLog.Entry.Encryption.workers"));
+      // the server leaves out a rate limit of zero, which means no limit
+      const rate = count(details.maxRowsPerSecond);
+      add(
+        "rateLimit",
+        t("Admin.AuditLog.Entry.Encryption.rateLimit"),
+        rate ? t("Admin.AuditLog.Entry.Encryption.perSecond", {count: rate}) : t("Admin.AuditLog.Entry.Encryption.noRateLimit")
+      );
+      break;
+    }
+    case "encryption.migration_finished": {
+      const stoppedBy = text(details.stoppedBy);
+      addDirection();
+      addResult(migrationStop(stoppedBy));
+      addCount("notes", t("Admin.AuditLog.Entry.Encryption.notes"));
+      addCount("boards", t("Admin.AuditLog.Entry.Encryption.boards"));
+      addCount("failed", t("Admin.AuditLog.Entry.Encryption.failed"));
+      // after an error the server doesn't determine the notes still to be converted
+      if (stoppedBy !== "error") addCount("remaining", t("Admin.AuditLog.Entry.Encryption.remaining"));
+      addCount("changed", t("Admin.AuditLog.Entry.Encryption.changed"));
+      addCount("lockedBoards", t("Admin.AuditLog.Entry.Encryption.lockedBoards"));
+      addCount("deletedBoards", t("Admin.AuditLog.Entry.Encryption.deletedBoards"));
+      // board keys are only deleted when decrypting
+      if (text(details.direction) === "decrypt") addCount("boardKeysDeleted", t("Admin.AuditLog.Entry.Encryption.boardKeysDeleted"));
+      break;
+    }
+    case "encryption.locked":
+    case "encryption.unlocked": {
+      const constraint = text(details.constraint);
+      if (constraint) add("constraint", t("Admin.AuditLog.Entry.Encryption.constraint"), <code>{constraint}</code>);
+      notes.push({
+        id: "plaintextLock",
+        text: entry.action === "encryption.locked" ? t("Admin.AuditLog.Entry.Encryption.lockedNote") : t("Admin.AuditLog.Entry.Encryption.unlockedNote"),
+      });
+      break;
+    }
+    case "encryption.rewrapped":
+      addCount("activeVersion", t("Admin.AuditLog.Entry.Encryption.activeVersion"));
+      addResult();
+      addCount("rewrapped", t("Admin.AuditLog.Entry.Encryption.rewrapped"));
+      addCount("skipped", t("Admin.AuditLog.Entry.Encryption.skipped"));
+      addCount("remaining", t("Admin.AuditLog.Entry.Encryption.remainingKeys"));
+      break;
     default:
       break;
   }

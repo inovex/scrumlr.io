@@ -17,9 +17,18 @@ export type AuditAction =
   | "user.deleted"
   | "board.deleted"
   | "board.owner_transferred"
-  | "access.denied";
+  | "access.denied"
+  | "encryption.mode_changed"
+  | "encryption.migration_started"
+  | "encryption.migration_finished"
+  | "encryption.locked"
+  | "encryption.unlocked"
+  | "encryption.rewrapped";
 
-/** `USER` only for `access.denied` (a signed in user without administrator rights). */
+/** Modes of the content encryption in the details of `encryption.mode_changed` (`from`, `to`). */
+export type AuditEncryptionMode = "off" | "decrypt" | "on";
+
+/** `CLI` for the encryption actions of the server command line, `SYSTEM` for `encryption.mode_changed`; `USER` only for `access.denied` (a signed in user without administrator rights). */
 export type AuditActorType = "ADMIN" | "CLI" | "SYSTEM" | "USER";
 
 export type AuditTargetType = "USER" | "BOARD" | "SETTING" | "PROVIDER" | "TEMPLATE";

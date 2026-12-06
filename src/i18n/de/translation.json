@@ -1322,6 +1322,14 @@
         },
         "access": {
           "denied": "Zugriff auf die Administration abgewiesen"
+        },
+        "encryption": {
+          "mode_changed": "Verschlüsselungsmodus geändert",
+          "migration_started": "Verschlüsselungsmigration gestartet",
+          "migration_finished": "Verschlüsselungsmigration beendet",
+          "locked": "Klartextsperre gesetzt",
+          "unlocked": "Klartextsperre entfernt",
+          "rewrapped": "Board-Schlüssel neu verpackt"
         }
       },
       "Filters": {
@@ -1391,7 +1399,48 @@
           "DEMOTE_TO_MODERATOR": "Die bisherige Eigentümerin/der bisherige Eigentümer moderiert jetzt.",
           "REMOVE": "Die bisherige Eigentümerin/der bisherige Eigentümer wurde aus dem Board entfernt."
         },
-        "causedByUser": "Folge der Löschung der Person"
+        "causedByUser": "Folge der Löschung der Person",
+        "Encryption": {
+          "modeSetting": "Verschlüsselungsmodus der Inhalte",
+          "Mode": {
+            "off": "Aus (Klartext)",
+            "decrypt": "Übergang (liest verschlüsselte Notizen, speichert Klartext)",
+            "on": "An (verschlüsselt)"
+          },
+          "instance": "Serverinstanz",
+          "direction": "Richtung",
+          "Direction": {
+            "encrypt": "Notizen verschlüsseln",
+            "decrypt": "Notizen entschlüsseln"
+          },
+          "workers": "Worker",
+          "rateLimit": "Ratenbegrenzung",
+          "perSecond_one": "{{count}} Notiz pro Sekunde",
+          "perSecond_other": "{{count}} Notizen pro Sekunde",
+          "noRateLimit": "Keine Begrenzung",
+          "result": "Ergebnis",
+          "completed": "Abgeschlossen",
+          "notCompleted": "Nicht abgeschlossen",
+          "stoppedByError": "Nicht abgeschlossen: wegen eines Fehlers abgebrochen",
+          "stoppedByInterrupt": "Nicht abgeschlossen: unterbrochen",
+          "failedNotes": "Nicht abgeschlossen: einige Notizen konnten nicht umgewandelt werden",
+          "partialCounts": "Die Zahlen zeigen, was bis zum Ende des Laufs erledigt wurde.",
+          "notes": "Umgewandelte Notizen",
+          "boards": "Boards mit umgewandelten Notizen",
+          "failed": "Nicht umwandelbare Notizen",
+          "remaining": "Noch nicht umgewandelte Notizen",
+          "changed": "Übersprungene Notizen, während des Laufs geändert",
+          "lockedBoards": "Übersprungene Boards, von einem anderen Lauf belegt",
+          "deletedBoards": "Übersprungene Boards, während des Laufs gelöscht",
+          "boardKeysDeleted": "Gelöschte Board-Schlüssel",
+          "constraint": "Datenbank-Constraint",
+          "lockedNote": "Die Datenbank weist ab jetzt Notizen im Klartext ab.",
+          "unlockedNote": "Die Datenbank nimmt wieder Notizen im Klartext an.",
+          "activeVersion": "Aktive Schlüsselversion",
+          "rewrapped": "Mit dem aktiven Schlüssel verpackte Board-Schlüssel",
+          "skipped": "Übersprungene Board-Schlüssel, während des Laufs geändert oder gelöscht",
+          "remainingKeys": "Noch nicht mit dem aktiven Schlüssel verpackte Board-Schlüssel"
+        }
       },
       "Reason": {
         "DATA_SUBJECT_REQUEST": "Löschanfrage der Person",

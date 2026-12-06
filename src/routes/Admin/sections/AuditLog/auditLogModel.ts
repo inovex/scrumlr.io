@@ -32,6 +32,12 @@ export const AUDIT_ACTIONS: AuditAction[] = [
   "board.deleted",
   "board.owner_transferred",
   "access.denied",
+  "encryption.mode_changed",
+  "encryption.migration_started",
+  "encryption.migration_finished",
+  "encryption.locked",
+  "encryption.unlocked",
+  "encryption.rewrapped",
 ];
 
 export const isKnownAction = (action: string): action is AuditAction => AUDIT_ACTIONS.includes(action as AuditAction);
@@ -189,8 +195,9 @@ export const hasFilters = (query: AuditLogQuery) => Object.entries(query).some((
 
 // ---------- settings ----------
 
-// names of the settings as on their pages: the page, the label and for the access policies the column
-const SETTING_NAMES: Record<string, {page: TranslationKey; label: TranslationKey; column?: TranslationKey}> = {
+// names of the settings as on their pages: the page, the label and for the access policies the column;
+// settings without a page (e.g. the content encryption mode of the server) only by their label
+const SETTING_NAMES: Record<string, {page?: TranslationKey; label: TranslationKey; column?: TranslationKey}> = {
   anonymousLoginEnabled: {page: "Admin.Access.title", label: "Admin.Access.allowAnonymousLogin"},
   anonymousBoardCreationEnabled: {page: "Admin.Access.title", label: "Admin.Access.createBoards"},
   anonymousJoinEnabled: {page: "Admin.Access.title", label: "Admin.Access.joinBoards"},
@@ -202,6 +209,7 @@ const SETTING_NAMES: Record<string, {page: TranslationKey; label: TranslationKey
   boardDefaultAllowStacking: {page: "Admin.BoardDefaults.title", label: "BoardSettings.AllowNoteRepositioningOption"},
   boardDefaultAccessPolicy: {page: "Admin.BoardDefaults.title", label: "Admin.BoardDefaults.accessPolicies", column: "Admin.BoardDefaults.defaultColumn"},
   allowedAccessPolicies: {page: "Admin.BoardDefaults.title", label: "Admin.BoardDefaults.accessPolicies", column: "Admin.BoardDefaults.allowedColumn"},
+  contentEncryptionMode: {label: "Admin.AuditLog.Entry.Encryption.modeSetting"},
 };
 
 // settings whose values are access policies
@@ -236,7 +244,7 @@ export const useAuditTexts = () => {
     (key: string): string => {
       const name = Object.hasOwn(SETTING_NAMES, key) ? SETTING_NAMES[key] : undefined;
       if (!name) return key;
-      const label = `${t(name.page)}: ${t(name.label)}`;
+      const label = name.page ? `${t(name.page)}: ${t(name.label)}` : t(name.label);
       return name.column ? `${label} (${t(name.column)})` : label;
     },
     [t]

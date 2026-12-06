@@ -1322,6 +1322,14 @@
         },
         "access": {
           "denied": "Accès à l'administration refusé"
+        },
+        "encryption": {
+          "mode_changed": "Mode de chiffrement modifié",
+          "migration_started": "Migration du chiffrement démarrée",
+          "migration_finished": "Migration du chiffrement terminée",
+          "locked": "Verrou de texte en clair activé",
+          "unlocked": "Verrou de texte en clair retiré",
+          "rewrapped": "Clés des tableaux réencapsulées"
         }
       },
       "Filters": {
@@ -1391,7 +1399,48 @@
           "DEMOTE_TO_MODERATOR": "L'ancien propriétaire est devenu modérateur.",
           "REMOVE": "L'ancien propriétaire a été retiré du tableau."
         },
-        "causedByUser": "Dans le cadre de la suppression de l'utilisateur"
+        "causedByUser": "Dans le cadre de la suppression de l'utilisateur",
+        "Encryption": {
+          "modeSetting": "Mode de chiffrement du contenu",
+          "Mode": {
+            "off": "Désactivé (texte en clair)",
+            "decrypt": "Transition (lit les notes chiffrées, enregistre en clair)",
+            "on": "Activé (chiffré)"
+          },
+          "instance": "Instance du serveur",
+          "direction": "Sens",
+          "Direction": {
+            "encrypt": "Chiffrer les notes",
+            "decrypt": "Déchiffrer les notes"
+          },
+          "workers": "Processus parallèles",
+          "rateLimit": "Limite de débit",
+          "perSecond_one": "{{count}} note par seconde",
+          "perSecond_other": "{{count}} notes par seconde",
+          "noRateLimit": "Aucune limite",
+          "result": "Résultat",
+          "completed": "Terminée",
+          "notCompleted": "Non terminée",
+          "stoppedByError": "Non terminée : arrêtée par une erreur",
+          "stoppedByInterrupt": "Non terminée : interrompue",
+          "failedNotes": "Non terminée : certaines notes n'ont pas pu être converties",
+          "partialCounts": "Les chiffres indiquent le travail effectué jusqu'à l'arrêt.",
+          "notes": "Notes converties",
+          "boards": "Tableaux avec des notes converties",
+          "failed": "Notes non convertibles",
+          "remaining": "Notes pas encore converties",
+          "changed": "Notes ignorées, modifiées pendant l'exécution",
+          "lockedBoards": "Tableaux ignorés, pris par une autre exécution",
+          "deletedBoards": "Tableaux ignorés, supprimés pendant l'exécution",
+          "boardKeysDeleted": "Clés de tableau supprimées",
+          "constraint": "Contrainte de base de données",
+          "lockedNote": "La base de données refuse désormais les notes en texte clair.",
+          "unlockedNote": "La base de données accepte de nouveau les notes en texte clair.",
+          "activeVersion": "Version de clé active",
+          "rewrapped": "Clés de tableau encapsulées avec la clé active",
+          "skipped": "Clés de tableau ignorées, modifiées ou supprimées pendant l'exécution",
+          "remainingKeys": "Clés de tableau pas encore encapsulées avec la clé active"
+        }
       },
       "Reason": {
         "DATA_SUBJECT_REQUEST": "Demande de suppression de la personne",
