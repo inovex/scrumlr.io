@@ -40,6 +40,20 @@ func checkOff(ctx context.Context, db Database) error {
 	return nil
 }
 
+// checkPlaintextUnlocked refuses a mode that writes plaintext note texts (off and decrypt) while the constraint
+// PlaintextLockConstraint is set, because every write of a note would fail until `scrumlr encryption unlock`.
+func checkPlaintextUnlocked(ctx context.Context, db Database, mode Mode) error {
+	locked, err := db.PlaintextLocked(ctx)
+	if err != nil {
+		return fmt.Errorf("unable to check the lock of plaintext note texts: %w", err)
+	}
+	if locked {
+		return fmt.Errorf("%w: the constraint %s refuses plaintext notes, which mode %s writes; "+
+			"run `scrumlr encryption unlock` first", ErrPlaintextLocked, PlaintextLockConstraint, mode)
+	}
+	return nil
+}
+
 // checkKeyring verifies the keyring against the stored board keys and check values and checks the escrow
 // confirmation in mode on. It returns the fingerprints of all keyring versions without a stored check value, which
 // are stored together with the mode.

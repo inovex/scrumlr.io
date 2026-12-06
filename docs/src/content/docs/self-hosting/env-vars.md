@@ -377,8 +377,9 @@ requests.
 
 ### Content encryption
 
-Opt-in, details follow in the documentation on encrypting board contents.
-Encrypts board contents with a key per board that is wrapped by the configured keys.
+Opt-in. Encrypts the texts of notes with a key per board that is wrapped by the configured keys. Read
+[Encrypting board contents](/self-hosting/content-encryption/) before enabling it: it describes the rollout order,
+key storage, rotation and the `scrumlr encryption` commands.
 
 ```ini
 SCRUMLR_CONTENT_ENCRYPTION='off'

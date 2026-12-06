@@ -129,6 +129,29 @@ func (s *DatabaseAuditLogTestSuite) Test_Database_ConstraintsRejectInvalidRows()
 	assert.NoError(t, err, "defaults: occurred_at now, outcome SUCCESS, details {}")
 }
 
+func (s *DatabaseAuditLogTestSuite) Test_Database_StoresTheEntriesOfTheEncryptionCommandLine() {
+	t := s.T()
+	writer := NewWriter(NewDatabase(s.db))
+	entries := []Entry{
+		EncryptionMigrationStarted(EncryptionDirectionEncrypt, 2, 100),
+		EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{Direction: EncryptionDirectionEncrypt, Completed: true, Notes: 7}),
+		EncryptionLocked("notes_text_must_be_encrypted"),
+		EncryptionUnlocked("notes_text_must_be_encrypted"),
+		EncryptionRewrapped(EncryptionRewrappedDetails{ActiveVersion: 2, Completed: true, Rewrapped: 3}),
+	}
+
+	for _, entry := range entries {
+		id, err := writer.Write(context.Background(), entry)
+		require.NoError(t, err, entry.Action)
+
+		read, err := NewDatabase(s.db).Get(context.Background(), id)
+		require.NoError(t, err)
+		assert.Equal(t, entry.Action, read.Action)
+		assert.Equal(t, ActorTypeCLI, read.ActorType)
+		assert.Nil(t, read.TargetType)
+	}
+}
+
 func (s *DatabaseAuditLogTestSuite) Test_Database_StoresDeniedAccessOfAUserWithoutAdminRole() {
 	t := s.T()
 	database := NewDatabase(s.db)

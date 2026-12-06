@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"scrumlr.io/server/contentcrypto"
@@ -136,15 +137,7 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 	var agreed *string
 	seen := false
 	for _, h := range heartbeats {
-		r := ReplicaStatus{
-			InstanceID:    h.InstanceID,
-			Release:       h.Release,
-			Mode:          h.Mode,
-			Fingerprint:   h.KeyringFingerprint,
-			ActiveVersion: h.ActiveKEKVersion,
-			LastSeen:      h.LastSeen,
-			Stale:         isStale(h.Age, heartbeatInterval),
-		}
+		r := replicaStatus(h, heartbeatInterval)
 		report.Replicas = append(report.Replicas, r)
 		if r.Stale {
 			continue
@@ -160,16 +153,7 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 		// without a live replica there is nothing that agrees
 		report.ReplicasAgree = false
 	}
-	slices.SortFunc(report.Replicas, func(a, b ReplicaStatus) int {
-		switch {
-		case a.InstanceID < b.InstanceID:
-			return -1
-		case a.InstanceID > b.InstanceID:
-			return 1
-		default:
-			return 0
-		}
-	})
+	slices.SortFunc(report.Replicas, compareReplicas)
 	return report, nil
 }
 
@@ -267,4 +251,38 @@ func CanRetireVersion(report StatusReport, version uint32) (RetireCheck, error) 
 		}
 	}
 	return check, nil
+}
+
+// Replicas returns the heartbeats of the replicas ordered by instance id, with Stale set for heartbeats older than two
+// heartbeat intervals (DefaultHeartbeatInterval when zero or less) by the clock of the database.
+func Replicas(ctx context.Context, db Database, heartbeatInterval time.Duration) ([]ReplicaStatus, error) {
+	if heartbeatInterval <= 0 {
+		heartbeatInterval = DefaultHeartbeatInterval
+	}
+	heartbeats, err := db.GetReplicaHeartbeats(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("unable to read the replicas: %w", err)
+	}
+	replicas := make([]ReplicaStatus, 0, len(heartbeats))
+	for _, h := range heartbeats {
+		replicas = append(replicas, replicaStatus(h, heartbeatInterval))
+	}
+	slices.SortFunc(replicas, compareReplicas)
+	return replicas, nil
+}
+
+func replicaStatus(h DatabaseReplicaHeartbeat, heartbeatInterval time.Duration) ReplicaStatus {
+	return ReplicaStatus{
+		InstanceID:    h.InstanceID,
+		Release:       h.Release,
+		Mode:          h.Mode,
+		Fingerprint:   h.KeyringFingerprint,
+		ActiveVersion: h.ActiveKEKVersion,
+		LastSeen:      h.LastSeen,
+		Stale:         isStale(h.Age, heartbeatInterval),
+	}
+}
+
+func compareReplicas(a, b ReplicaStatus) int {
+	return strings.Compare(a.InstanceID, b.InstanceID)
 }

@@ -35,6 +35,16 @@ const (
 	ActionBoardOwnerTransferred Action = "board.owner_transferred"
 	ActionAccessDenied          Action = "access.denied"
 	ActionEncryptionModeChanged Action = "encryption.mode_changed"
+	// ActionEncryptionMigrationStarted and ActionEncryptionMigrationFinished frame a run of the command line that
+	// encrypts or decrypts the stored note texts.
+	ActionEncryptionMigrationStarted  Action = "encryption.migration_started"
+	ActionEncryptionMigrationFinished Action = "encryption.migration_finished"
+	// ActionEncryptionLocked and ActionEncryptionUnlocked record setting and removing the constraint that refuses
+	// plaintext note texts.
+	ActionEncryptionLocked   Action = "encryption.locked"
+	ActionEncryptionUnlocked Action = "encryption.unlocked"
+	// ActionEncryptionRewrapped records a run of the command line that wraps the board keys with the active key.
+	ActionEncryptionRewrapped Action = "encryption.rewrapped"
 )
 
 // ActorType tells who made a change.
@@ -90,23 +100,28 @@ const maxTextLength = 64
 
 // actionTargets maps every action to the type of its target; actions without target map to "".
 var actionTargets = map[Action]TargetType{
-	ActionSettingsUpdated:       TargetTypeSetting,
-	ActionProviderCreated:       TargetTypeProvider,
-	ActionProviderDeleted:       TargetTypeProvider,
-	ActionProviderEnabled:       TargetTypeProvider,
-	ActionProviderDisabled:      TargetTypeProvider,
-	ActionTemplateCreated:       TargetTypeTemplate,
-	ActionTemplateUpdated:       TargetTypeTemplate,
-	ActionTemplateDeleted:       TargetTypeTemplate,
-	ActionAdminGranted:          TargetTypeUser,
-	ActionAdminRevoked:          TargetTypeUser,
-	ActionUserSearched:          "",
-	ActionUserExported:          TargetTypeUser,
-	ActionUserDeleted:           TargetTypeUser,
-	ActionBoardDeleted:          TargetTypeBoard,
-	ActionBoardOwnerTransferred: TargetTypeBoard,
-	ActionAccessDenied:          "",
-	ActionEncryptionModeChanged: TargetTypeSetting,
+	ActionSettingsUpdated:             TargetTypeSetting,
+	ActionProviderCreated:             TargetTypeProvider,
+	ActionProviderDeleted:             TargetTypeProvider,
+	ActionProviderEnabled:             TargetTypeProvider,
+	ActionProviderDisabled:            TargetTypeProvider,
+	ActionTemplateCreated:             TargetTypeTemplate,
+	ActionTemplateUpdated:             TargetTypeTemplate,
+	ActionTemplateDeleted:             TargetTypeTemplate,
+	ActionAdminGranted:                TargetTypeUser,
+	ActionAdminRevoked:                TargetTypeUser,
+	ActionUserSearched:                "",
+	ActionUserExported:                TargetTypeUser,
+	ActionUserDeleted:                 TargetTypeUser,
+	ActionBoardDeleted:                TargetTypeBoard,
+	ActionBoardOwnerTransferred:       TargetTypeBoard,
+	ActionAccessDenied:                "",
+	ActionEncryptionModeChanged:       TargetTypeSetting,
+	ActionEncryptionMigrationStarted:  "",
+	ActionEncryptionMigrationFinished: "",
+	ActionEncryptionLocked:            "",
+	ActionEncryptionUnlocked:          "",
+	ActionEncryptionRewrapped:         "",
 }
 
 // AllActions returns every action that can be written and filtered.
@@ -129,6 +144,11 @@ func AllActions() []Action {
 		ActionBoardOwnerTransferred,
 		ActionAccessDenied,
 		ActionEncryptionModeChanged,
+		ActionEncryptionMigrationStarted,
+		ActionEncryptionMigrationFinished,
+		ActionEncryptionLocked,
+		ActionEncryptionUnlocked,
+		ActionEncryptionRewrapped,
 	}
 }
 
@@ -337,7 +357,20 @@ func (e Entry) validateTicketRef() error {
 	return nil
 }
 
+// isCommandLineAction reports whether only the server command line records the action.
+func isCommandLineAction(action Action) bool {
+	switch action {
+	case ActionEncryptionMigrationStarted, ActionEncryptionMigrationFinished, ActionEncryptionLocked, ActionEncryptionUnlocked,
+		ActionEncryptionRewrapped:
+		return true
+	}
+	return false
+}
+
 func (e Entry) validateActor() error {
+	if isCommandLineAction(e.Action) && e.Actor.Type != ActorTypeCLI {
+		return invalid("%s is only recorded by the command line", e.Action)
+	}
 	switch e.Actor.Type {
 	case ActorTypeAdmin:
 		if e.Actor.ID == nil {
@@ -473,4 +506,162 @@ func EncryptionModeChanged(from, to, instance string) Entry {
 		Outcome: OutcomeSuccess,
 		Details: EncryptionModeChangedDetails{From: from, To: to, Instance: instance},
 	}
+}
+
+// Directions of encryption.migration_started and encryption.migration_finished.
+const (
+	EncryptionDirectionEncrypt = "encrypt"
+	EncryptionDirectionDecrypt = "decrypt"
+)
+
+// EncryptionMigrationStartedDetails are the details of encryption.migration_started: the direction and the
+// throttling of the run.
+type EncryptionMigrationStartedDetails struct {
+	Direction        string `json:"direction"`
+	Workers          int    `json:"workers"`
+	MaxRowsPerSecond int    `json:"maxRowsPerSecond,omitempty"`
+}
+
+func (EncryptionMigrationStartedDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionMigrationStarted
+}
+
+func (d EncryptionMigrationStartedDetails) validate() error {
+	if err := validateDirection(d.Direction); err != nil {
+		return err
+	}
+	if d.Workers < 1 || d.MaxRowsPerSecond < 0 {
+		return invalid("a migration needs at least one worker and a rate limit of zero or more")
+	}
+	return nil
+}
+
+func validateDirection(direction string) error {
+	if direction != EncryptionDirectionEncrypt && direction != EncryptionDirectionDecrypt {
+		return invalid("unknown migration direction %q", direction)
+	}
+	return nil
+}
+
+// EncryptionMigrationFinishedDetails are the details of encryption.migration_finished: the counters of the run.
+// Completed is false when the run stopped early or left notes it could not convert; the counters then describe
+// the work done so far. StoppedBy names why a run stopped early: an error or an interrupt. The outcome of the
+// entry stays SUCCESS, because the audit log only knows SUCCESS and DENIED; Completed and StoppedBy tell an
+// unfinished run apart.
+type EncryptionMigrationFinishedDetails struct {
+	Direction        string `json:"direction"`
+	Completed        bool   `json:"completed"`
+	StoppedBy        string `json:"stoppedBy,omitempty"`
+	Boards           int    `json:"boards"`
+	LockedBoards     int    `json:"lockedBoards"`
+	DeletedBoards    int    `json:"deletedBoards"`
+	Notes            int    `json:"notes"`
+	Changed          int    `json:"changed"`
+	Failed           int    `json:"failed"`
+	Remaining        int    `json:"remaining"`
+	BoardKeysDeleted int    `json:"boardKeysDeleted"`
+}
+
+// Reasons why a migration stopped before it completed.
+const (
+	EncryptionStoppedByError     = "error"
+	EncryptionStoppedByInterrupt = "interrupt"
+)
+
+// EncryptionRewrappedDetails are the details of encryption.rewrapped: the active key version and the counters of
+// the run. Completed is false when the run stopped before every board key was wrapped with the active key.
+type EncryptionRewrappedDetails struct {
+	ActiveVersion uint32 `json:"activeVersion"`
+	Completed     bool   `json:"completed"`
+	Rewrapped     int    `json:"rewrapped"`
+	Skipped       int    `json:"skipped"`
+	Remaining     int    `json:"remaining"`
+}
+
+func (EncryptionRewrappedDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionRewrapped
+}
+
+func (d EncryptionRewrappedDetails) validate() error {
+	if d.ActiveVersion == 0 {
+		return invalid("a rewrap needs the active key version")
+	}
+	for _, count := range []int{d.Rewrapped, d.Skipped, d.Remaining} {
+		if count < 0 {
+			return invalid("the counters of a rewrap cannot be negative")
+		}
+	}
+	return nil
+}
+
+// EncryptionRewrapped records a run that wrapped the board keys with the active key.
+func EncryptionRewrapped(details EncryptionRewrappedDetails) Entry {
+	return cliEntry(ActionEncryptionRewrapped, details)
+}
+
+func (EncryptionMigrationFinishedDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionMigrationFinished
+}
+
+func (d EncryptionMigrationFinishedDetails) validate() error {
+	if err := validateDirection(d.Direction); err != nil {
+		return err
+	}
+	switch d.StoppedBy {
+	case "":
+	case EncryptionStoppedByError, EncryptionStoppedByInterrupt:
+		if d.Completed {
+			return invalid("a completed migration cannot have stopped early")
+		}
+	default:
+		return invalid("a migration stops by %q or %q", EncryptionStoppedByError, EncryptionStoppedByInterrupt)
+	}
+	counts := []int{d.Boards, d.LockedBoards, d.DeletedBoards, d.Notes, d.Changed, d.Failed, d.Remaining, d.BoardKeysDeleted}
+	for _, count := range counts {
+		if count < 0 {
+			return invalid("the counters of a migration cannot be negative")
+		}
+	}
+	return nil
+}
+
+// EncryptionLockDetails are the details of encryption.locked and encryption.unlocked: the name of the constraint.
+type EncryptionLockDetails struct {
+	Constraint string `json:"constraint"`
+}
+
+func (EncryptionLockDetails) allowedFor(action Action) bool {
+	return action == ActionEncryptionLocked || action == ActionEncryptionUnlocked
+}
+
+func (d EncryptionLockDetails) validate() error {
+	if d.Constraint == "" || utf8.RuneCountInString(d.Constraint) > maxTextLength {
+		return invalid("the constraint name must have 1 to %d characters", maxTextLength)
+	}
+	return nil
+}
+
+// EncryptionMigrationStarted records the start of a run that encrypts or decrypts the stored note texts.
+func EncryptionMigrationStarted(direction string, workers, maxRowsPerSecond int) Entry {
+	return cliEntry(ActionEncryptionMigrationStarted,
+		EncryptionMigrationStartedDetails{Direction: direction, Workers: workers, MaxRowsPerSecond: maxRowsPerSecond})
+}
+
+func cliEntry(action Action, details Details) Entry {
+	return Entry{Action: action, Actor: CLIActor(), Outcome: OutcomeSuccess, Details: details}
+}
+
+// EncryptionMigrationFinished records the end of a run that encrypts or decrypts the stored note texts.
+func EncryptionMigrationFinished(details EncryptionMigrationFinishedDetails) Entry {
+	return cliEntry(ActionEncryptionMigrationFinished, details)
+}
+
+// EncryptionLocked records setting the constraint that refuses plaintext note texts.
+func EncryptionLocked(constraint string) Entry {
+	return cliEntry(ActionEncryptionLocked, EncryptionLockDetails{Constraint: constraint})
+}
+
+// EncryptionUnlocked records removing the constraint that refuses plaintext note texts.
+func EncryptionUnlocked(constraint string) Entry {
+	return cliEntry(ActionEncryptionUnlocked, EncryptionLockDetails{Constraint: constraint})
 }

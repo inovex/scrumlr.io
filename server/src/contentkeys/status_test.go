@@ -278,3 +278,23 @@ func TestCanRetireVersionWithoutKeyringStillProtectsUsedVersions(t *testing.T) {
 	_, err = CanRetireVersion(report, 2)
 	assert.NoError(t, err)
 }
+
+func TestReplicas_MarksReplicasOlderThanTwoIntervalsAsStale(t *testing.T) {
+	db, store := newFakeDB(t, ModeOn)
+	fp := "0123456789abcdef0123456789abcdef"
+	store.heartbeats = []DatabaseReplicaHeartbeat{
+		{InstanceID: "b", Mode: ModeDecrypt, Age: 61 * time.Second},
+		{InstanceID: "a", Mode: ModeOn, KeyringFingerprint: &fp, Age: 59 * time.Second},
+	}
+
+	replicas, err := Replicas(context.Background(), db, 30*time.Second)
+
+	require.NoError(t, err)
+	require.Len(t, replicas, 2)
+	assert.Equal(t, "a", replicas[0].InstanceID, "ordered by instance id")
+	assert.False(t, replicas[0].Stale)
+	assert.Equal(t, &fp, replicas[0].Fingerprint)
+	assert.Equal(t, "b", replicas[1].InstanceID)
+	assert.True(t, replicas[1].Stale)
+	assert.Equal(t, ModeDecrypt, replicas[1].Mode)
+}

@@ -55,9 +55,12 @@ CREATE OR REPLACE FUNCTION record_deleted_board_statistics()
     $$ LANGUAGE plpgsql;
 
 drop index if exists notes_text_enc_present_idx;
+/* notes_text_must_be_encrypted is the plaintext lock set by `scrumlr encryption lock`; it allows only text is null,
+    so together with "set not null" below no note could be written anymore */
 alter table notes
     drop constraint if exists notes_text_enc_requires_length,
-    drop constraint if exists notes_text_or_text_enc;
+    drop constraint if exists notes_text_or_text_enc,
+    drop constraint if exists notes_text_must_be_encrypted;
 alter table notes
     drop column if exists text_length,
     drop column if exists text_enc,

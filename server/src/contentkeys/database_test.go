@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/uptrace/bun"
 
+	"scrumlr.io/server/auditlog"
+	"scrumlr.io/server/contentcrypto"
 	"scrumlr.io/server/initialize/testDbTemplates"
 )
 
@@ -298,4 +300,35 @@ func (s *DatabaseContentKeysTestSuite) Test_Database_UpsertReplicaDeletesHeartbe
 	var ids []string
 	s.Require().NoError(s.db.NewSelect().Table("encryption_replicas").Column("instance_id").Order("instance_id").Scan(context.Background(), &ids))
 	s.Equal([]string{"recent", "replica-a"}, ids)
+}
+
+func (s *DatabaseContentKeysTestSuite) Test_Database_PlaintextLockedReportsTheConstraintOnNotes() {
+	database := NewDatabase(s.db)
+
+	locked, err := database.PlaintextLocked(context.Background())
+	s.Require().NoError(err)
+	s.False(locked)
+
+	_, err = s.db.ExecContext(context.Background(), "alter table notes add constraint "+PlaintextLockConstraint+" check (text is null) not valid")
+	s.Require().NoError(err)
+	locked, err = database.PlaintextLocked(context.Background())
+	s.Require().NoError(err)
+	s.True(locked, "also a lock that is not validated yet counts")
+}
+
+func (s *DatabaseContentKeysTestSuite) Test_Database_StartRefusesModeDecryptWhileThePlaintextLockIsSet() {
+	key, fingerprint, err := contentcrypto.GenerateKey()
+	s.Require().NoError(err)
+	audit := auditlog.NewWriter(auditlog.NewDatabase(s.db))
+	cfg := Config{Mode: ModeDecrypt, Keys: "1:" + key, EscrowConfirmed: fingerprint, InstanceID: "replica-decrypt"}
+	first, err := Start(context.Background(), cfg, NewDatabase(s.db), audit)
+	s.Require().NoError(err)
+	first.Close()
+	_, err = s.db.ExecContext(context.Background(), "alter table notes add constraint "+PlaintextLockConstraint+" check (text is null)")
+	s.Require().NoError(err)
+
+	second, err := Start(context.Background(), cfg, NewDatabase(s.db), audit)
+
+	s.ErrorIs(err, ErrPlaintextLocked)
+	s.Nil(second)
 }

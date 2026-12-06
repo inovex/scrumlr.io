@@ -63,9 +63,15 @@ var (
 	ErrEncryptionOff = errors.New("content encryption is off")
 	// ErrBoardKeyMissing is returned by Open when the board has no data key.
 	ErrBoardKeyMissing = errors.New("board has no content encryption key")
+	// ErrPlaintextLocked is returned at startup in mode off or decrypt while the plaintext lock is set.
+	ErrPlaintextLocked = errors.New("plaintext note texts are locked")
 	// ErrClosed is returned by Seal and Open after Close.
 	ErrClosed = errors.New("content key service is closed")
 )
+
+// PlaintextLockConstraint is the name of the check constraint on notes that refuses plaintext note texts once all
+// notes are encrypted (set and removed by the command line). Its name is fixed, so migrations and servers know it.
+const PlaintextLockConstraint = "notes_text_must_be_encrypted"
 
 // Config configures the content encryption of the server.
 //

@@ -140,8 +140,9 @@ openssl rand -base64 32
 
 ## Protecting stored data
 
-Scrumlr stores board contents in PostgreSQL in plain text. Protecting the database storage and its backups is the
-operator's responsibility:
+Unless you enable [content encryption](/self-hosting/content-encryption/), Scrumlr stores board contents in
+PostgreSQL in plain text. Even with it, only the texts of notes are encrypted. Protecting the database storage and its
+backups is the operator's responsibility:
 
 - **Encrypt the volumes** of the database, e.g. with LUKS, an encrypted storage class in Kubernetes, or the encryption
   at rest of your managed database offering.
@@ -153,7 +154,7 @@ operator's responsibility:
 - **Logs and traces:** at debug log level and in OpenTelemetry traces, database queries and therefore contents can
   appear. Restrict access to your log and tracing backends accordingly.
 
-## Outlook
+## Encrypting board contents
 
-Encryption of board contents at rest inside the application is planned as an opt-in feature. Until then, rely on the
-measures described above.
+Scrumlr can encrypt the texts of notes in the database with keys that only the servers hold (opt-in). Setup, key
+storage, rotation and runbooks are described in [Encrypting board contents](/self-hosting/content-encryption/).
