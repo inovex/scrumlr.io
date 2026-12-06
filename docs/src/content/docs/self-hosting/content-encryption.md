@@ -90,6 +90,11 @@ against the mode stored in the database and records each change as `encryption.m
 `decrypt` is the safe intermediate step: in a rolling update no server without the keys ever meets an encrypted note.
 A server refuses to start in mode `off` while encrypted notes or board keys exist.
 
+> **Plaintext lock and modes:** once `scrumlr encryption lock` is set, the database refuses plaintext note texts.
+> A server in mode `off` or `decrypt` writes plaintext, so every creation or edit of a note on it fails until
+> `scrumlr encryption unlock`. Such servers therefore refuse to start while the lock is set, and `lock` refuses while a
+> live replica runs in another mode than `on`. Always run `unlock` before rolling out `decrypt`.
+
 ## Enabling encryption step by step
 
 1. **Upgrade** every replica to a release with content encryption, still with mode `off`. Its database migration
@@ -101,9 +106,16 @@ A server refuses to start in mode `off` while encrypted notes or board keys exis
    now on, new and edited notes are stored encrypted.
 5. **Encrypt the existing notes** with `scrumlr encryption migrate` (see [Commands](#commands)). Try it with
    `--dry-run` first. The command can run while Scrumlr is in use, can be stopped at any time and simply be run again.
+   It refuses to start until every live replica runs with the same active key version and fingerprint as the
+   command, so no server meets a board key wrapped with a key it lacks.
 6. **Check** with `scrumlr encryption status` that no plaintext notes remain.
 7. **Optional: lock** with `scrumlr encryption lock`. The database then refuses plaintext note texts, so a misconfigured
-   server cannot write them.
+   server cannot write them. **Warning:** from now on every server in mode `off` or `decrypt` fails on each write of a
+   note, and such servers refuse to start, until `scrumlr encryption unlock`. `lock` refuses while a live replica runs
+   in another mode than `on`; a replica that stopped sending heartbeats only counts as stopped after two heartbeat
+   intervals (1 minute by default). Adding the constraint needs an `ACCESS EXCLUSIVE` lock on `notes` for a moment:
+   while it waits for that lock (at most `--lock-timeout`), reads and writes of notes queue behind it, so run it when no
+   long query or transaction on `notes` is open.
 8. **Clean up** old plaintext: run `VACUUM (ANALYZE) notes` (or `pg_repack`) and keep in mind that WAL archives and
    backups contain plaintext until their retention ends.
 
@@ -132,9 +144,9 @@ error output. They never print key material, except `keygen`.
 | `keygen`  | Creates a key and prints it with its fingerprint. `--version N` also prints the keyring entry `N:<key>`.                                                                         |
 | `status`  | Stored mode, keyring and check values, board keys per key version (with age), notes per form, replicas with their heartbeats, and the plaintext lock. Counting the notes scans the table. |
 | `migrate` | Encrypts all plaintext notes. Needs the stored mode `on`.                                                                                                                        |
-| `decrypt` | Stores all encrypted notes as plaintext again. Needs the stored mode `decrypt` and no plaintext lock. `--delete-board-keys` deletes all board keys afterwards if no encrypted note remains. |
+| `decrypt` | Stores all encrypted notes as plaintext again. Needs the stored mode `decrypt` and no plaintext lock. `--delete-board-keys` deletes all board keys afterwards, see [Disabling](#disabling-encryption). |
 | `rewrap`  | Wraps all board keys with the active key, see [Rotation](#rotating-the-key-encryption-key).                                                                                      |
-| `lock`    | Adds the constraint `notes_text_must_be_encrypted` (`CHECK (text IS NULL)`). Needs the stored mode `on` and no plaintext notes.                                                  |
+| `lock`    | Adds the constraint `notes_text_must_be_encrypted` (`CHECK (text IS NULL)`). Needs the stored mode `on`, all live replicas in mode `on` and no plaintext notes.                   |
 | `unlock`  | Removes that constraint again.                                                                                                                                                  |
 
 `migrate` and `decrypt` work board by board, in short transactions with at most 500 notes each. A board that another
@@ -145,35 +157,69 @@ converted is not overwritten; it is counted as changed and converted by the next
 - `--batch-size N` notes per transaction (1 to 500, default 500).
 - `--max-rows-per-sec N` limits the load; the WAL grows by about twice the size of the converted texts, so watch the
   replication lag and the WAL archive.
-- `--workers N` converts N boards at the same time (default 1).
+- `--workers N` converts N boards at the same time (1 to 32, default 1). The command opens at most `2 × N + 2`
+  database connections.
 
-Both commands record `encryption.migration_started` and `encryption.migration_finished` (with the counters) in the
-audit log; `lock` and `unlock` record `encryption.locked` and `encryption.unlocked`. `lock` and `unlock` wait at most
-`--lock-timeout` (default 5s) for their lock on the notes table; `lock` adds the constraint `NOT VALID` first and
-validates it in a second transaction, which does not block reads or writes.
+A note that cannot be converted (e.g. a damaged ciphertext or a missing board key) does not stop the run: its id and
+its board id are printed to the error output (never its text), it stays as it is and is counted as `failed`. A board
+that is deleted while the run handles it is skipped and counted as `deletedBoards`. If any note failed, the run ends
+with a non-zero exit code and is not `completed`; fix the cause and run the command again.
+
+SIGINT (Ctrl+C) or SIGTERM (e.g. when a pod or Job is stopped) stops a run after its current transaction. Everything
+converted until then stays converted; run the command again to continue.
+
+Both commands record `encryption.migration_started` and `encryption.migration_finished` (with the counters, including
+`failed` and `deletedBoards`) in the audit log. The end entry is also written for a run that stopped early: then
+`completed` is `false` and `stoppedBy` is `error` or `interrupt`. Its outcome stays `SUCCESS`, because the audit log
+only knows `SUCCESS` and `DENIED`; `completed` and `stoppedBy` tell such runs apart. `rewrap` records
+`encryption.rewrapped` with its counters unless it is a dry run; `lock` and `unlock` record `encryption.locked` and
+`encryption.unlocked`.
+
+`lock` and `unlock` wait at most `--lock-timeout` (default 5s) for their lock on the notes table. Adding and
+removing the constraint needs an `ACCESS EXCLUSIVE` lock on `notes`, which is held only for a moment; but while the
+command waits for it, all other reads and writes of notes wait behind it, for up to `--lock-timeout`. Run them when no
+long query or transaction on `notes` is open, and keep the timeout short. `lock` adds the constraint `NOT VALID`
+first and validates it in a second transaction, which does not block reads or writes. If a plaintext note appears in
+between, the validation fails and the constraint is removed again; a constraint that was added but not validated is
+validated by the next `lock`.
 
 ## Rotating the key encryption key
 
 A rotation only rewraps the board keys; no note is touched.
 
+A new key is rolled out in **two rollouts**, so that every replica knows it before any replica wraps a board key with
+it. Otherwise a replica that still runs with the old keyring would meet a board key it cannot unwrap.
+
 1. Create a new key with `scrumlr encryption keygen --version 2` and store it.
-2. Add it to the keyring of all replicas, make it active (`SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY=2`), set
-   `SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED` to its fingerprint and roll this out. Keep the old version in the keyring.
-3. Run `scrumlr encryption rewrap` (optionally with `--dry-run` first). It refuses to start until a server has
-   started with the new key and all live replicas use it.
-4. Check `scrumlr encryption status`: no board key may use the old version any more.
-5. Remove the old version from the keyring of all replicas and roll this out. Check `status` again.
-6. Destroy the old key only after the retention of all backups that need it has ended. Until then, a restored backup
+2. **First rollout:** add version 2 to the keyring of all replicas, but keep version 1 active
+   (`SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY=1`) and leave `SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED` unchanged. Each server
+   stores the check values of all versions of its keyring at startup, so the new key is confirmed in the database.
+   Wait until all replicas run with it (`scrumlr encryption status`).
+3. **Second rollout:** make version 2 active (`SCRUMLR_CONTENT_ENCRYPTION_ACTIVE_KEY=2`), set
+   `SCRUMLR_CONTENT_KEY_ESCROW_CONFIRMED` to its fingerprint and roll this out. Keep version 1 in the keyring.
+4. Run `scrumlr encryption rewrap` (optionally with `--dry-run` first). It refuses to start until a server has
+   started with the new key and all live replicas run with it as their active key.
+5. Check `scrumlr encryption status`: no board key may use the old version any more.
+6. Remove the old version from the keyring of all replicas and roll this out. Check `status` again.
+7. Destroy the old key only after the retention of all backups that need it has ended. Until then, a restored backup
    needs it.
 
 ## Disabling encryption
 
 Mode `on` can go back to `decrypt` at any time. To return to `off`:
 
-1. `scrumlr encryption unlock`, if the lock is set. Servers in mode `decrypt` write plaintext, which the lock refuses.
+1. `scrumlr encryption unlock`, if the lock is set. Servers in mode `decrypt` write plaintext, which the lock refuses;
+   they do not even start while it is set.
 2. Roll out mode `decrypt` on all replicas.
-3. `scrumlr encryption decrypt --delete-board-keys`. The board keys are deleted only when no encrypted note remains
-   and no live replica still runs in mode `on`; otherwise run the command again later.
+3. `scrumlr encryption decrypt --delete-board-keys`. After decrypting, it checks and deletes in one transaction that
+   blocks writes of notes and board keys for a moment (each lock waits at most `--lock-timeout`, default 5s). The board
+   keys are deleted only when the stored mode is `decrypt`, no encrypted note remains and no replica reported mode
+   `on` within the last 10 heartbeat intervals (5 minutes by default). The window is much longer than the 1 minute
+   after which `status` calls a replica stale, because deleting the board keys cannot be undone: a replica whose
+   heartbeat is merely delayed could still write notes with a cached board key, which nobody could read afterwards.
+   If the deletion is refused, the output says that all notes are decrypted but the board keys were not deleted, and
+   why; resolve the cause and run `scrumlr encryption decrypt --delete-board-keys` again, which then only deletes the
+   keys.
 4. Roll out mode `off`. The keys can then be removed from the configuration. Keep them as long as backups with
    encrypted notes exist.
 
@@ -189,7 +235,8 @@ Mode `on` can go back to `decrypt` at any time. To return to `off`:
 
 ### Key compromised
 
-1. Create and store a new key, make it active and roll it out (rotation steps 1 and 2).
+1. Create and store a new key and roll it out in two rollouts (rotation steps 1 to 3): first add it to the keyring
+   while the compromised version stays active, then make it active and set the escrow confirmation to its fingerprint.
 2. Run `scrumlr encryption rewrap` and check `status`.
 3. Remove the compromised version from the keyring and destroy it. Backups that still need it become unreadable;
    decide this consciously.
