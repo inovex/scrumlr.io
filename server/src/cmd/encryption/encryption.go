@@ -39,8 +39,11 @@ type Backend interface {
 	EncryptNotes(ctx context.Context, keys contentkeys.Config, opts notes.ConversionOptions) (notes.ConversionResult, error)
 	// DecryptNotes stores the encrypted notes as plaintext with the keys of keys.
 	DecryptNotes(ctx context.Context, keys contentkeys.Config, opts notes.ConversionOptions) (notes.ConversionResult, error)
-	// DeleteBoardKeys deletes all board keys once no note is encrypted.
-	DeleteBoardKeys(ctx context.Context) (int, error)
+	// Replicas returns the heartbeats of the replicas.
+	Replicas(ctx context.Context) ([]contentkeys.ReplicaStatus, error)
+	// DeleteBoardKeys deletes all board keys once no note is encrypted, the stored mode is decrypt and no replica in
+	// mode on may still run.
+	DeleteBoardKeys(ctx context.Context, lockTimeout time.Duration) (int, error)
 	// LockPlaintext sets the constraint that refuses plaintext note texts.
 	LockPlaintext(ctx context.Context, lockTimeout time.Duration) (bool, error)
 	// UnlockPlaintext removes the constraint that refuses plaintext note texts.
@@ -595,7 +598,7 @@ func deleteBoardKeys(ctx context.Context, backend Backend) (int, error) {
 		return 0, fmt.Errorf("the board keys are kept: replica %s still runs in mode on; roll out mode decrypt to all "+
 			"servers and run decrypt --delete-board-keys again", report.Replicas[i].InstanceID)
 	}
-	deleted, err := backend.DeleteBoardKeys(ctx)
+	deleted, err := backend.DeleteBoardKeys(ctx, 0)
 	if err != nil {
 		return 0, fmt.Errorf("unable to delete the board keys: %w", err)
 	}

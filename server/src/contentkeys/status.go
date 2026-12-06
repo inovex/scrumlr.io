@@ -268,3 +268,9 @@ func CanRetireVersion(report StatusReport, version uint32) (RetireCheck, error) 
 	}
 	return check, nil
 }
+
+// Replicas returns the heartbeats of the replicas ordered by instance id, with Stale set for heartbeats older than two
+// heartbeat intervals (DefaultHeartbeatInterval when zero or less) by the clock of the database.
+func Replicas(ctx context.Context, db Database, heartbeatInterval time.Duration) ([]ReplicaStatus, error) {
+	panic("not implemented")
+}

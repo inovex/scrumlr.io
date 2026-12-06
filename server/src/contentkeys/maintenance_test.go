@@ -3,6 +3,7 @@ package contentkeys
 import (
 	"context"
 	"testing"
+	"time"
 
 	"uuid"
 
@@ -187,4 +188,60 @@ func TestOpenForMaintenance_CloseIsSafeMoreThanOnce(t *testing.T) {
 	_, sealErr := s.Seal(context.Background(), contentcrypto.FieldNoteText, uuid.New(), uuid.New(), "late")
 
 	assert.ErrorIs(t, sealErr, ErrClosed)
+}
+
+func TestOpenForMaintenance_ModeOnNeedsAllLiveReplicasOnTheSameActiveKey(t *testing.T) {
+	keys := newTestKeys(t, 1, 2)
+	fp1, fp2 := keys.fingerprints[1], keys.fingerprints[2]
+	v1, v2 := uint32(1), uint32(2)
+	live, stale := time.Second, time.Hour
+
+	tests := []struct {
+		name       string
+		heartbeats []DatabaseReplicaHeartbeat
+		refused    bool
+	}{
+		{name: "all replicas on the active key", heartbeats: []DatabaseReplicaHeartbeat{
+			{InstanceID: "a", Mode: ModeOn, ActiveKEKVersion: &v2, KeyringFingerprint: &fp2, Age: live},
+		}},
+		{name: "a replica with another active version", refused: true, heartbeats: []DatabaseReplicaHeartbeat{
+			{InstanceID: "a", Mode: ModeOn, ActiveKEKVersion: &v2, KeyringFingerprint: &fp2, Age: live},
+			{InstanceID: "b", Mode: ModeOn, ActiveKEKVersion: &v1, KeyringFingerprint: &fp1, Age: live},
+		}},
+		{name: "a replica without keys", refused: true, heartbeats: []DatabaseReplicaHeartbeat{
+			{InstanceID: "b", Mode: ModeOff, Age: live},
+		}},
+		{name: "a stale replica with another key is ignored", heartbeats: []DatabaseReplicaHeartbeat{
+			{InstanceID: "a", Mode: ModeOn, ActiveKEKVersion: &v2, KeyringFingerprint: &fp2, Age: live},
+			{InstanceID: "old", Mode: ModeOn, ActiveKEKVersion: &v1, KeyringFingerprint: &fp1, Age: stale},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db, store := newFakeDB(t, ModeOn)
+			store.checks[1], store.checks[2] = fp1, fp2
+			store.heartbeats = tt.heartbeats
+
+			s, err := OpenForMaintenance(context.Background(), Config{Keys: keys.list, ActiveVersion: "2"}, db, ModeOn)
+
+			if tt.refused {
+				assert.ErrorIs(t, err, ErrRolloutIncomplete)
+				assert.Nil(t, s)
+				return
+			}
+			require.NoError(t, err)
+			s.Close()
+		})
+	}
+}
+
+func TestOpenForMaintenance_ModeDecryptIgnoresTheKeysOfTheReplicas(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeDecrypt)
+	store.checks[1] = keys.fingerprints[1]
+	store.heartbeats = []DatabaseReplicaHeartbeat{{InstanceID: "a", Mode: ModeOff, Age: time.Second}}
+
+	s := openForMaintenance(t, Config{Keys: keys.list}, db, ModeDecrypt)
+
+	assert.Equal(t, ModeDecrypt, s.Mode())
 }

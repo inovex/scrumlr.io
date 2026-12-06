@@ -112,6 +112,9 @@ func TestConversionOptions_DefaultsAndLimits(t *testing.T) {
 		{name: "batches larger than the maximum", options: ConversionOptions{BatchSize: MaxConversionBatchSize + 1}, invalid: true},
 		{name: "negative batch size", options: ConversionOptions{BatchSize: -1}, invalid: true},
 		{name: "negative workers", options: ConversionOptions{Workers: -1}, invalid: true},
+		{name: "the most workers", options: ConversionOptions{Workers: MaxConversionWorkers},
+			expected: ConversionOptions{BatchSize: MaxConversionBatchSize, Workers: MaxConversionWorkers}},
+		{name: "more workers than allowed", options: ConversionOptions{Workers: MaxConversionWorkers + 1}, invalid: true},
 		{name: "negative rate", options: ConversionOptions{MaxRowsPerSecond: -1}, invalid: true},
 	}
 	for _, tt := range tests {

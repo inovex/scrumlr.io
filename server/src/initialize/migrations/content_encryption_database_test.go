@@ -454,6 +454,17 @@ func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeWit
 	s.Equal(1, s.count(`select count(*) from notes where text = 'plain note'`), "plaintext notes survive the downgrade")
 }
 
+func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradeRemovesThePlaintextLock() {
+	m := s.migrator()
+	// the lock of the command line on a table without notes, e.g. after all notes were deleted
+	s.Require().NoError(s.exec(`alter table notes add constraint notes_text_must_be_encrypted check (text is null)`))
+
+	s.Require().NoError(m.Steps(-1))
+
+	s.False(s.constraintExists("notes", "notes_text_must_be_encrypted"), "the previous release writes plaintext notes")
+	s.NoError(s.exec(`insert into notes (author, board, "column", text) values (?, ?, ?, 'plain note')`, s.author, s.board, s.column))
+}
+
 func (s *DatabaseContentEncryptionMigrationTestSuite) Test_Database_DowngradedStatisticsStillWork() {
 	m := s.migrator()
 	s.Require().NoError(s.insertNote("ten chars!", nil, 30))

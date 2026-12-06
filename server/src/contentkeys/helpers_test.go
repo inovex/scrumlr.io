@@ -120,9 +120,13 @@ type fakeStore struct {
 	mode           Mode
 	boardKeys      map[uuid.UUID]DatabaseBoardKey
 	encryptedNotes bool
-	checks         map[uint32]string
-	replicas       []DatabaseReplica
-	setModeCalls   int
+	// plaintextLocked is the state of the plaintext lock on notes.
+	plaintextLocked bool
+	// heartbeats are returned by GetReplicaHeartbeats.
+	heartbeats   []DatabaseReplicaHeartbeat
+	checks       map[uint32]string
+	replicas     []DatabaseReplica
+	setModeCalls int
 
 	// modeLock is the row lock of the encryption_settings singleton.
 	modeLock sync.Mutex
@@ -204,6 +208,18 @@ func newFakeDB(t *testing.T, stored Mode) (*MockDatabase, *fakeStore) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			return s.encryptedNotes, nil
+		}).Maybe()
+	db.EXPECT().PlaintextLocked(mock.Anything).RunAndReturn(
+		func(context.Context) (bool, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.plaintextLocked, nil
+		}).Maybe()
+	db.EXPECT().GetReplicaHeartbeats(mock.Anything).RunAndReturn(
+		func(context.Context) ([]DatabaseReplicaHeartbeat, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return slices.Clone(s.heartbeats), nil
 		}).Maybe()
 	db.EXPECT().GetKeyChecks(mock.Anything).RunAndReturn(
 		func(context.Context) ([]DatabaseKeyCheck, error) {

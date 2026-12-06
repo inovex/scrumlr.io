@@ -43,6 +43,8 @@ const (
 	// plaintext note texts.
 	ActionEncryptionLocked   Action = "encryption.locked"
 	ActionEncryptionUnlocked Action = "encryption.unlocked"
+	// ActionEncryptionRewrapped records a run of the command line that wraps the board keys with the active key.
+	ActionEncryptionRewrapped Action = "encryption.rewrapped"
 )
 
 // ActorType tells who made a change.
@@ -549,6 +551,32 @@ type EncryptionMigrationFinishedDetails struct {
 	Changed          int    `json:"changed"`
 	Remaining        int    `json:"remaining"`
 	BoardKeysDeleted int    `json:"boardKeysDeleted"`
+	// stubs, replaced by the implementation
+	StoppedBy     string `json:"-"`
+	DeletedBoards int    `json:"-"`
+	Failed        int    `json:"-"`
+}
+
+// Reasons why a migration stopped before it completed.
+const (
+	EncryptionStoppedByError     = "error"
+	EncryptionStoppedByInterrupt = "interrupt"
+)
+
+// EncryptionRewrappedDetails are the details of encryption.rewrapped.
+type EncryptionRewrappedDetails struct {
+	ActiveVersion uint32 `json:"activeVersion"`
+	Completed     bool   `json:"completed"`
+	Rewrapped     int    `json:"rewrapped"`
+	Skipped       int    `json:"skipped"`
+	Remaining     int    `json:"remaining"`
+}
+
+func (EncryptionRewrappedDetails) allowedFor(Action) bool { panic("not implemented") }
+
+// EncryptionRewrapped records a run that wrapped the board keys with the active key.
+func EncryptionRewrapped(details EncryptionRewrappedDetails) Entry {
+	panic("not implemented")
 }
 
 func (EncryptionMigrationFinishedDetails) allowedFor(action Action) bool {

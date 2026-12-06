@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"uuid"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -38,6 +40,12 @@ func (r result) all() string {
 // command opens one. The root command has the key flags of the server, so they can be given before "encryption".
 func run(t *testing.T, backend Backend, args ...string) result {
 	t.Helper()
+	return runWithContext(t, context.Background(), backend, args...)
+}
+
+// runWithContext is run with the context of the caller, e.g. one that is cancelled like by SIGINT.
+func runWithContext(t *testing.T, ctx context.Context, backend Backend, args ...string) result {
+	t.Helper()
 	original := newBackend
 	t.Cleanup(func() { newBackend = original })
 	newBackend = func(context.Context, *cli.Command) (Backend, error) {
@@ -63,7 +71,7 @@ func run(t *testing.T, backend Backend, args ...string) result {
 		},
 		Commands: []*cli.Command{Command()},
 	}
-	err := root.Run(context.Background(), append([]string{"scrumlr"}, args...))
+	err := root.Run(ctx, append([]string{"scrumlr"}, args...))
 	return result{out: out.String(), errOut: errOut.String(), err: err}
 }
 
@@ -346,9 +354,12 @@ func TestMigrate_EncryptsWithTheOptionsAndRecordsStartAndEnd(t *testing.T) {
 	assert.Equal(t, auditlog.EncryptionMigrationFinished(auditlog.EncryptionMigrationFinishedDetails{
 		Direction: auditlog.EncryptionDirectionEncrypt, Completed: true, Boards: 2, LockedBoards: 1, Notes: 5, Changed: 1, Remaining: 3,
 	}), recorded[1])
-	assert.Contains(t, r.out, "5")
-	assert.Contains(t, r.out, "3", "the remaining plaintext notes are named")
-	assert.Contains(t, r.errOut, "4", "progress goes to the error output")
+	assert.Contains(t, r.out, "encrypted 5 notes on 2 boards\n")
+	assert.Contains(t, r.out, "1 notes changed meanwhile and were skipped\n")
+	assert.Contains(t, r.out, "1 boards were held by another run and skipped\n")
+	assert.Contains(t, r.out, "3 notes remain plaintext\n")
+	assert.Contains(t, r.out, "run `scrumlr encryption migrate` again to convert them\n")
+	assert.Equal(t, "encrypted 4 notes on 1 boards so far\n", r.errOut, "only the progress goes to the error output")
 	assertNoKeyMaterial(t, r, k)
 }
 
@@ -366,8 +377,8 @@ func TestMigrate_JSONReportsTheCounters(t *testing.T) {
 	r := run(t, backend, args(k.flags(), "encryption", "migrate", "--json")...)
 
 	require.NoError(t, r.err)
-	assert.JSONEq(t, `{"direction":"encrypt","dryRun":false,"completed":true,"boards":2,"lockedBoards":0,"notes":7,`+
-		`"changed":0,"remaining":0,"boardKeysDeleted":0}`, r.out)
+	assert.JSONEq(t, `{"direction":"encrypt","dryRun":false,"completed":true,"boards":2,"lockedBoards":0,"deletedBoards":0,`+
+		`"notes":7,"changed":0,"failed":0,"remaining":0,"boardKeysDeleted":0}`, r.out)
 }
 
 func TestMigrate_DryRunRecordsNothing(t *testing.T) {
@@ -391,7 +402,8 @@ func TestMigrate_RecordsAnIncompleteRunAndFails(t *testing.T) {
 	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
 	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
 		d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
-		return e.Action == auditlog.ActionEncryptionMigrationFinished && ok && !d.Completed && d.Notes == 4
+		return e.Action == auditlog.ActionEncryptionMigrationFinished && ok && !d.Completed && d.Notes == 4 &&
+			d.StoppedBy == auditlog.EncryptionStoppedByError
 	})).Return(nil)
 	backend.EXPECT().EncryptNotes(mock.Anything, mock.Anything, mock.Anything).
 		Return(notes.ConversionResult{Boards: 1, Notes: 4}, errors.New("connection reset"))
@@ -437,6 +449,7 @@ func TestMigrate_RefusesInvalidOptions(t *testing.T) {
 		"empty batches":         {"--batch-size", "0"},
 		"negative rate":         {"--max-rows-per-sec", "-1"},
 		"negative worker count": {"--workers", "-2"},
+		"more than 32 workers":  {"--workers", "33"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, nil, args(k.flags(), append([]string{"encryption", "migrate"}, flags...)...)...)
@@ -503,43 +516,39 @@ func TestDecrypt_KeepsTheBoardKeysWithoutTheOption(t *testing.T) {
 func TestDecrypt_DeletesTheBoardKeysWhenNothingIsEncryptedAnyMore(t *testing.T) {
 	k := newTestKey(t)
 	backend := decryptBackend(t, notes.ConversionResult{Boards: 2, Notes: 8})
-	backend.EXPECT().Status(mock.Anything, (*contentcrypto.Keyring)(nil)).Return(contentkeys.StatusReport{
-		Replicas: []contentkeys.ReplicaStatus{
-			{InstanceID: "scrumlr-backend-0", Mode: contentkeys.ModeDecrypt},
-			{InstanceID: "old-pod", Mode: contentkeys.ModeOn, Stale: true},
-		},
-	}, nil)
-	backend.EXPECT().DeleteBoardKeys(mock.Anything).Return(2, nil)
+	backend.EXPECT().DeleteBoardKeys(mock.Anything, 2*time.Second).Return(2, nil)
 	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
 	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
 		d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
 		return ok && d.BoardKeysDeleted == 2
 	})).Return(nil)
 
-	r := run(t, backend, args(k.flags(), "encryption", "decrypt", "--delete-board-keys", "--json")...)
+	r := run(t, backend, args(k.flags(), "encryption", "decrypt", "--delete-board-keys", "--lock-timeout", "2s", "--json")...)
 
 	require.NoError(t, r.err)
-	assert.JSONEq(t, `{"direction":"decrypt","dryRun":false,"completed":true,"boards":2,"lockedBoards":0,"notes":8,`+
-		`"changed":0,"remaining":0,"boardKeysDeleted":2}`, r.out)
+	assert.JSONEq(t, `{"direction":"decrypt","dryRun":false,"completed":true,"boards":2,"lockedBoards":0,"deletedBoards":0,`+
+		`"notes":8,"changed":0,"failed":0,"remaining":0,"boardKeysDeleted":2}`, r.out)
 }
 
-func TestDecrypt_KeepsTheBoardKeysWhileAReplicaRunsInModeOn(t *testing.T) {
+func TestDecrypt_ReportsARefusedDeletionApartFromTheFinishedDecryption(t *testing.T) {
 	k := newTestKey(t)
 	backend := decryptBackend(t, notes.ConversionResult{Boards: 1, Notes: 2})
-	backend.EXPECT().Status(mock.Anything, (*contentcrypto.Keyring)(nil)).Return(contentkeys.StatusReport{
-		Replicas: []contentkeys.ReplicaStatus{{InstanceID: "scrumlr-backend-1", Mode: contentkeys.ModeOn}},
-	}, nil)
+	backend.EXPECT().DeleteBoardKeys(mock.Anything, notes.DefaultLockTimeout).
+		Return(0, fmt.Errorf("%w: replica scrumlr-backend-1 reported mode on 40 seconds ago", notes.ErrReplicaInModeOn))
 	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
 	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
 		d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
-		return ok && !d.Completed && d.BoardKeysDeleted == 0
+		return ok && d.Completed && d.Notes == 2 && d.BoardKeysDeleted == 0
 	})).Return(nil)
-	// no DeleteBoardKeys expected: the replica could still encrypt with a cached board key
 
 	r := run(t, backend, args(k.flags(), "encryption", "decrypt", "--delete-board-keys")...)
 
-	require.Error(t, r.err)
+	require.Error(t, r.err, "the requested deletion did not happen")
+	assert.ErrorIs(t, r.err, notes.ErrReplicaInModeOn)
 	assert.Contains(t, r.err.Error(), "scrumlr-backend-1")
+	assert.Contains(t, r.out, "decrypted 2 notes on 1 boards\n")
+	assert.Contains(t, r.out, "all notes are decrypted, but the board keys were not deleted")
+	assert.NotContains(t, r.out, "again to continue", "the decryption itself is complete")
 }
 
 func TestDecrypt_KeepsTheBoardKeysWhileEncryptedNotesRemain(t *testing.T) {
@@ -589,6 +598,7 @@ func TestRewrap_JSON(t *testing.T) {
 	backend := newBackendMock(t)
 	backend.EXPECT().Rewrap(mock.Anything, mock.Anything, contentkeys.RewrapOptions{BatchSize: contentkeys.DefaultRewrapBatchSize}).
 		Return(contentkeys.RewrapResult{Rewrapped: 4, Remaining: 0, ByVersion: map[uint32]int{1: 4}}, nil)
+	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionRewrapped)).Return(nil)
 
 	r := run(t, backend, args(k.flags(), "encryption", "rewrap", "--json")...)
 
@@ -627,9 +637,43 @@ func TestLock_RefusesUnlessTheStoredModeIsOn(t *testing.T) {
 	}
 }
 
+func TestLock_RefusesWhileALiveReplicaWritesPlaintext(t *testing.T) {
+	for _, mode := range []contentkeys.Mode{contentkeys.ModeOff, contentkeys.ModeDecrypt} {
+		t.Run(string(mode), func(t *testing.T) {
+			backend := newBackendMock(t)
+			backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+			backend.EXPECT().Replicas(mock.Anything).Return([]contentkeys.ReplicaStatus{
+				{InstanceID: "scrumlr-backend-0", Mode: contentkeys.ModeOn},
+				{InstanceID: "scrumlr-backend-1", Mode: mode},
+			}, nil)
+			// no LockPlaintext expected
+
+			r := run(t, backend, "encryption", "lock")
+
+			require.Error(t, r.err)
+			assert.Contains(t, r.err.Error(), "scrumlr-backend-1")
+			assert.Contains(t, r.err.Error(), string(mode))
+		})
+	}
+}
+
+func TestLock_IgnoresStaleReplicasInOtherModes(t *testing.T) {
+	backend := newBackendMock(t)
+	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().Replicas(mock.Anything).Return([]contentkeys.ReplicaStatus{
+		{InstanceID: "old-pod", Mode: contentkeys.ModeDecrypt, Stale: true},
+	}, nil)
+	backend.EXPECT().LockPlaintext(mock.Anything, mock.Anything).Return(false, nil)
+
+	r := run(t, backend, "encryption", "lock")
+
+	require.NoError(t, r.err)
+}
+
 func TestLock_SetsTheLockAndRecordsIt(t *testing.T) {
 	backend := newBackendMock(t)
 	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().Replicas(mock.Anything).Return(nil, nil)
 	backend.EXPECT().LockPlaintext(mock.Anything, 2*time.Second).Return(true, nil)
 	backend.EXPECT().WriteAudit(mock.Anything, auditlog.EncryptionLocked(notes.PlaintextLockConstraint)).Return(nil)
 
@@ -642,6 +686,7 @@ func TestLock_SetsTheLockAndRecordsIt(t *testing.T) {
 func TestLock_UsesAShortLockTimeoutByDefault(t *testing.T) {
 	backend := newBackendMock(t)
 	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().Replicas(mock.Anything).Return(nil, nil)
 	backend.EXPECT().LockPlaintext(mock.Anything, 5*time.Second).Return(false, nil)
 	// already locked: nothing changed, nothing recorded
 
@@ -654,6 +699,7 @@ func TestLock_UsesAShortLockTimeoutByDefault(t *testing.T) {
 func TestLock_RefusesWhilePlaintextNotesRemain(t *testing.T) {
 	backend := newBackendMock(t)
 	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().Replicas(mock.Anything).Return(nil, nil)
 	backend.EXPECT().LockPlaintext(mock.Anything, mock.Anything).Return(false, notes.ErrPlaintextNotesRemain)
 
 	r := run(t, backend, "encryption", "lock")
@@ -691,4 +737,85 @@ func TestCommands_CloseTheDatabase(t *testing.T) {
 	r := run(t, backend, "encryption", "unlock")
 
 	require.NoError(t, r.err)
+}
+
+func TestMigrate_CountsNotesThatCouldNotBeConvertedAndFails(t *testing.T) {
+	k := newTestKey(t)
+	backend := newBackendMock(t)
+	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
+	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
+		d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
+		return ok && !d.Completed && d.StoppedBy == "" && d.Failed == 2 && d.DeletedBoards == 1 && d.Notes == 6
+	})).Return(nil)
+	board, first, second := uuid.New(), uuid.New(), uuid.New()
+	backend.EXPECT().EncryptNotes(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, _ contentkeys.Config, o notes.ConversionOptions) (notes.ConversionResult, error) {
+			o.Failure(notes.ConversionFailure{Board: board, Note: first, Err: errors.New("unable to encrypt the text of note " + first.String())})
+			o.Failure(notes.ConversionFailure{Board: board, Note: second, Err: errors.New("broken")})
+			return notes.ConversionResult{Boards: 3, DeletedBoards: 1, Notes: 6, Failed: 2, Remaining: 2}, nil
+		})
+
+	r := run(t, backend, args(k.flags(), "encryption", "migrate", "--json")...)
+
+	require.Error(t, r.err, "failed notes make the exit code non-zero")
+	assert.Contains(t, r.err.Error(), "2 notes")
+	assert.Contains(t, r.errOut, first.String())
+	assert.Contains(t, r.errOut, second.String())
+	assert.JSONEq(t, `{"direction":"encrypt","dryRun":false,"completed":false,"boards":3,"lockedBoards":0,"deletedBoards":1,`+
+		`"notes":6,"changed":0,"failed":2,"remaining":2,"boardKeysDeleted":0}`, r.out)
+}
+
+func TestMigrate_AnInterruptedRunIsRecordedAsInterrupted(t *testing.T) {
+	k := newTestKey(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	backend := newBackendMock(t)
+	backend.EXPECT().StoredMode(mock.Anything).Return(contentkeys.ModeOn, nil)
+	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
+	backend.EXPECT().WriteAudit(
+		mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil }),
+		mock.MatchedBy(func(e auditlog.Entry) bool {
+			d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
+			return ok && !d.Completed && d.StoppedBy == auditlog.EncryptionStoppedByInterrupt && d.Notes == 3
+		})).Return(nil)
+	backend.EXPECT().EncryptNotes(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ contentkeys.Config, _ notes.ConversionOptions) (notes.ConversionResult, error) {
+			cancel() // like SIGINT
+			<-ctx.Done()
+			return notes.ConversionResult{Boards: 1, Notes: 3}, ctx.Err()
+		})
+
+	r := runWithContext(t, ctx, backend, args(k.flags(), "encryption", "migrate")...)
+
+	assert.ErrorIs(t, r.err, context.Canceled)
+	assert.Contains(t, r.out, "stopped after 3 encrypted notes on 1 boards")
+}
+
+func TestRewrap_RecordsTheRunInTheAuditLog(t *testing.T) {
+	k := newTestKey(t)
+	backend := newBackendMock(t)
+	backend.EXPECT().Rewrap(mock.Anything, mock.Anything, mock.Anything).
+		Return(contentkeys.RewrapResult{Rewrapped: 4, Skipped: 1, Remaining: 1, ByVersion: map[uint32]int{1: 4}}, nil)
+	backend.EXPECT().WriteAudit(mock.Anything, auditlog.EncryptionRewrapped(auditlog.EncryptionRewrappedDetails{
+		ActiveVersion: 1, Completed: true, Rewrapped: 4, Skipped: 1, Remaining: 1,
+	})).Return(nil)
+
+	r := run(t, backend, args(k.flags(), "encryption", "rewrap")...)
+
+	require.NoError(t, r.err)
+}
+
+func TestRewrap_RecordsAStoppedRunThatChangedBoardKeys(t *testing.T) {
+	k := newTestKey(t)
+	backend := newBackendMock(t)
+	backend.EXPECT().Rewrap(mock.Anything, mock.Anything, mock.Anything).
+		Return(contentkeys.RewrapResult{Rewrapped: 2, ByVersion: map[uint32]int{1: 2}}, errors.New("connection reset"))
+	backend.EXPECT().WriteAudit(mock.Anything, auditlog.EncryptionRewrapped(auditlog.EncryptionRewrappedDetails{
+		ActiveVersion: 1, Completed: false, Rewrapped: 2,
+	})).Return(nil)
+
+	r := run(t, backend, args(k.flags(), "encryption", "rewrap")...)
+
+	assert.Error(t, r.err)
 }

@@ -82,8 +82,12 @@ func (b *databaseBackend) DecryptNotes(ctx context.Context, keys contentkeys.Con
 	return notes.DecryptStoredNotes(ctx, b.db, cipher, opts)
 }
 
-func (b *databaseBackend) DeleteBoardKeys(ctx context.Context) (int, error) {
-	return notes.DeleteBoardKeys(ctx, b.db)
+func (b *databaseBackend) DeleteBoardKeys(ctx context.Context, lockTimeout time.Duration) (int, error) {
+	return notes.DeleteBoardKeys(ctx, b.db, notes.DeleteBoardKeysOptions{LockTimeout: lockTimeout})
+}
+
+func (b *databaseBackend) Replicas(ctx context.Context) ([]contentkeys.ReplicaStatus, error) {
+	panic("not implemented")
 }
 
 func (b *databaseBackend) LockPlaintext(ctx context.Context, lockTimeout time.Duration) (bool, error) {

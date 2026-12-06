@@ -579,3 +579,35 @@ func TestHeartbeat_NotRunningAfterAFailedStart(t *testing.T) {
 
 	assert.Zero(t, store.upsertCalls.Load())
 }
+
+func TestStart_RefusesModesThatWritePlaintextWhileThePlaintextLockIsSet(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	tests := map[Mode]Config{
+		ModeOff:     {Mode: ModeOff},
+		ModeDecrypt: decryptConfig(keys, 1),
+	}
+	for mode, cfg := range tests {
+		t.Run(string(mode), func(t *testing.T) {
+			db, store := newFakeDB(t, ModeDecrypt)
+			store.plaintextLocked = true
+
+			err := startFails(t, context.Background(), cfg, db, auditlog.NewMockWriter(t))
+
+			assert.ErrorIs(t, err, ErrPlaintextLocked)
+			assert.Contains(t, err.Error(), "scrumlr encryption unlock", "the error names the way out")
+			assert.Contains(t, err.Error(), PlaintextLockConstraint)
+			assert.Equal(t, ModeDecrypt, store.storedMode(), "a refused start stores no mode")
+		})
+	}
+}
+
+func TestStart_OnStartsWhileThePlaintextLockIsSet(t *testing.T) {
+	keys := newTestKeys(t, 1)
+	db, store := newFakeDB(t, ModeOn)
+	store.checks[1] = keys.fingerprints[1]
+	store.plaintextLocked = true
+
+	s := startService(t, context.Background(), onConfig(keys, 1), db, permissiveAudit(t), options{})
+
+	assert.Equal(t, ModeOn, s.Mode())
+}

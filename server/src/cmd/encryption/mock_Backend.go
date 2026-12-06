@@ -454,9 +454,69 @@ func (_c *MockBackend_DecryptNotes_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
-// DeleteBoardKeys provides a mock function for the type MockBackend
-func (_mock *MockBackend) DeleteBoardKeys(ctx context.Context) (int, error) {
+// Replicas provides a mock function for the type MockBackend
+func (_mock *MockBackend) Replicas(ctx context.Context) ([]contentkeys.ReplicaStatus, error) {
 	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Replicas")
+	}
+
+	var r0 []contentkeys.ReplicaStatus
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]contentkeys.ReplicaStatus, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []contentkeys.ReplicaStatus); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).([]contentkeys.ReplicaStatus)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockBackend_Replicas_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Replicas'
+type MockBackend_Replicas_Call struct {
+	*mock.Call
+}
+
+// Replicas is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockBackend_Expecter) Replicas(ctx any) *MockBackend_Replicas_Call {
+	return &MockBackend_Replicas_Call{Call: _e.mock.On("Replicas", ctx)}
+}
+
+func (_c *MockBackend_Replicas_Call) Run(run func(ctx context.Context)) *MockBackend_Replicas_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockBackend_Replicas_Call) Return(replicas []contentkeys.ReplicaStatus, err error) *MockBackend_Replicas_Call {
+	_c.Call.Return(replicas, err)
+	return _c
+}
+
+func (_c *MockBackend_Replicas_Call) RunAndReturn(run func(ctx context.Context) ([]contentkeys.ReplicaStatus, error)) *MockBackend_Replicas_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteBoardKeys provides a mock function for the type MockBackend
+func (_mock *MockBackend) DeleteBoardKeys(ctx context.Context, lockTimeout time.Duration) (int, error) {
+	ret := _mock.Called(ctx, lockTimeout)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteBoardKeys")
@@ -464,16 +524,16 @@ func (_mock *MockBackend) DeleteBoardKeys(ctx context.Context) (int, error) {
 
 	var r0 int
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
-		return returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Duration) (int, error)); ok {
+		return returnFunc(ctx, lockTimeout)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
-		r0 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Duration) int); ok {
+		r0 = returnFunc(ctx, lockTimeout)
 	} else {
 		r0 = ret.Get(0).(int)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Duration) error); ok {
+		r1 = returnFunc(ctx, lockTimeout)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -487,18 +547,24 @@ type MockBackend_DeleteBoardKeys_Call struct {
 
 // DeleteBoardKeys is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockBackend_Expecter) DeleteBoardKeys(ctx any) *MockBackend_DeleteBoardKeys_Call {
-	return &MockBackend_DeleteBoardKeys_Call{Call: _e.mock.On("DeleteBoardKeys", ctx)}
+//   - lockTimeout time.Duration
+func (_e *MockBackend_Expecter) DeleteBoardKeys(ctx any, lockTimeout any) *MockBackend_DeleteBoardKeys_Call {
+	return &MockBackend_DeleteBoardKeys_Call{Call: _e.mock.On("DeleteBoardKeys", ctx, lockTimeout)}
 }
 
-func (_c *MockBackend_DeleteBoardKeys_Call) Run(run func(ctx context.Context)) *MockBackend_DeleteBoardKeys_Call {
+func (_c *MockBackend_DeleteBoardKeys_Call) Run(run func(ctx context.Context, lockTimeout time.Duration)) *MockBackend_DeleteBoardKeys_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
+		var arg1 time.Duration
+		if args[1] != nil {
+			arg1 = args[1].(time.Duration)
+		}
 		run(
 			arg0,
+			arg1,
 		)
 	})
 	return _c
@@ -509,7 +575,7 @@ func (_c *MockBackend_DeleteBoardKeys_Call) Return(deleted int, err error) *Mock
 	return _c
 }
 
-func (_c *MockBackend_DeleteBoardKeys_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *MockBackend_DeleteBoardKeys_Call {
+func (_c *MockBackend_DeleteBoardKeys_Call) RunAndReturn(run func(ctx context.Context, lockTimeout time.Duration) (int, error)) *MockBackend_DeleteBoardKeys_Call {
 	_c.Call.Return(run)
 	return _c
 }

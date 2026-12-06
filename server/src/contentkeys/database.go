@@ -84,6 +84,8 @@ type Database interface {
 	// KEKVersionsInUse returns the distinct key encryption key versions of all board keys in ascending order.
 	KEKVersionsInUse(ctx context.Context) ([]uint32, error)
 	// HasEncryptedNotes reports whether a note with text_enc IS NOT NULL exists.
+	// PlaintextLocked reports whether the constraint PlaintextLockConstraint exists on notes.
+	PlaintextLocked(ctx context.Context) (bool, error)
 	HasEncryptedNotes(ctx context.Context) (bool, error)
 	// GetKeyChecks returns all stored check values.
 	GetKeyChecks(ctx context.Context) ([]DatabaseKeyCheck, error)
@@ -151,6 +153,10 @@ func (d *database) KEKVersionsInUse(ctx context.Context) ([]uint32, error) {
 
 func (d *database) HasEncryptedNotes(ctx context.Context) (bool, error) {
 	return d.db.NewSelect().Table("notes").Where("text_enc IS NOT NULL").Exists(ctx)
+}
+
+func (d *database) PlaintextLocked(ctx context.Context) (bool, error) {
+	panic("not implemented")
 }
 
 func (d *database) GetKeyChecks(ctx context.Context) ([]DatabaseKeyCheck, error) {

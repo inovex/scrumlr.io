@@ -290,21 +290,168 @@ func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_DecryptKeepsANoteCh
 	s.Equal("edited meanwhile", *s.stored(changed).Text)
 }
 
+// readyToDeleteBoardKeys stores mode decrypt and stops the replica in mode on, whose last heartbeat is age old.
+func (s *DatabaseEncryptionMigrationTestSuite) readyToDeleteBoardKeys(age string) {
+	s.on.Close() // stops its heartbeat
+	_, err := s.db.ExecContext(context.Background(), "update encryption_settings set mode = 'decrypt'")
+	s.Require().NoError(err)
+	_, err = s.db.ExecContext(context.Background(),
+		"update encryption_replicas set last_seen = now() - ?::interval where mode = 'on'", age)
+	s.Require().NoError(err)
+}
+
 func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_BoardKeysAreOnlyDeletedWithoutEncryptedNotes() {
 	s.plaintextNotes(s.board, s.column, 1)
 	_, err := EncryptStoredNotes(context.Background(), s.db, s.on, ConversionOptions{})
 	s.Require().NoError(err)
+	s.readyToDeleteBoardKeys("1 hour")
 
-	_, err = DeleteBoardKeys(context.Background(), s.db)
+	_, err = DeleteBoardKeys(context.Background(), s.db, DeleteBoardKeysOptions{})
 	s.ErrorIs(err, ErrEncryptedNotesRemain)
 	s.Equal(1, s.boardKeys(), "keys of encrypted notes are kept")
 
 	_, err = DecryptStoredNotes(context.Background(), s.db, s.decrypt, ConversionOptions{})
 	s.Require().NoError(err)
-	deleted, err := DeleteBoardKeys(context.Background(), s.db)
+	deleted, err := DeleteBoardKeys(context.Background(), s.db, DeleteBoardKeysOptions{})
 	s.Require().NoError(err)
 	s.Equal(1, deleted)
 	s.Zero(s.boardKeys())
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_BoardKeysAreOnlyDeletedInModeDecrypt() {
+	s.plaintextNotes(s.board, s.column, 1)
+	_, err := EncryptStoredNotes(context.Background(), s.db, s.on, ConversionOptions{})
+	s.Require().NoError(err)
+	_, err = DecryptStoredNotes(context.Background(), s.db, s.decrypt, ConversionOptions{})
+	s.Require().NoError(err)
+	// the replica in mode on started last, so mode on is stored
+
+	_, err = DeleteBoardKeys(context.Background(), s.db, DeleteBoardKeysOptions{})
+
+	s.ErrorIs(err, ErrModeNotDecrypt)
+	s.Equal(1, s.boardKeys())
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_BoardKeysAreKeptWhileAReplicaInModeOnMayRun() {
+	s.plaintextNotes(s.board, s.column, 1)
+	_, err := EncryptStoredNotes(context.Background(), s.db, s.on, ConversionOptions{})
+	s.Require().NoError(err)
+	_, err = DecryptStoredNotes(context.Background(), s.db, s.decrypt, ConversionOptions{})
+	s.Require().NoError(err)
+
+	for _, age := range []string{"0 seconds", "3 minutes"} { // 3 minutes: stale for status, but within the window
+		s.readyToDeleteBoardKeys(age)
+
+		_, err = DeleteBoardKeys(context.Background(), s.db, DeleteBoardKeysOptions{})
+
+		s.ErrorIs(err, ErrReplicaInModeOn, age)
+		s.ErrorContains(err, "replica-on", "the error names the replica")
+		s.Equal(1, s.boardKeys(), age)
+	}
+
+	s.readyToDeleteBoardKeys("3 minutes")
+	deleted, err := DeleteBoardKeys(context.Background(), s.db, DeleteBoardKeysOptions{ReplicaWindow: time.Minute})
+	s.Require().NoError(err, "the window is configurable")
+	s.Equal(1, deleted)
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_MigrateSkipsABoardDeletedMeanwhile() {
+	s.plaintextNotes(s.board, s.column, 2)
+	s.plaintextNotes(s.otherBoard, s.otherColumn, 1)
+	deleted := false
+	hooks := conversionHooks{beforeConvert: func(ctx context.Context, _ uuid.UUID) {
+		if deleted {
+			return
+		}
+		deleted = true
+		// the first board (by id) is deleted before its key is created
+		_, err := s.db.ExecContext(ctx, "delete from boards where id = ?", s.board)
+		s.Require().NoError(err)
+	}}
+
+	result, err := convertStoredNotes(context.Background(), s.db, s.on, true, ConversionOptions{}, hooks)
+
+	s.Require().NoError(err, "a deleted board does not stop the run")
+	s.Equal(ConversionResult{Boards: 1, DeletedBoards: 1, Notes: 1}, result)
+	s.Zero(s.count("text IS NOT NULL"))
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_DecryptCountsADefectiveNoteAndContinues() {
+	notes := s.plaintextNotes(s.board, s.column, 3)
+	_, err := EncryptStoredNotes(context.Background(), s.db, s.on, ConversionOptions{})
+	s.Require().NoError(err)
+	broken := notes[1].ID
+	_, err = s.db.NewUpdate().Table("notes").Set("text_enc = ?", []byte{1, 0, 0, 0, 1, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9}).
+		Where("id = ?", broken).Exec(context.Background())
+	s.Require().NoError(err)
+	var failures []ConversionFailure
+
+	result, err := DecryptStoredNotes(context.Background(), s.db, s.decrypt, ConversionOptions{
+		Failure: func(f ConversionFailure) { failures = append(failures, f) },
+	})
+
+	s.Require().NoError(err)
+	s.Equal(ConversionResult{Boards: 1, Notes: 2, Failed: 1, Remaining: 1}, result)
+	s.Require().Len(failures, 1)
+	s.Equal(broken, failures[0].Note)
+	s.Equal(s.board, failures[0].Board)
+	s.Contains(failures[0].Err.Error(), broken.String())
+	s.NotContains(failures[0].Err.Error(), secretText)
+	s.NotNil(s.stored(broken).TextEnc, "the defective note stays as it is")
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_DecryptCountsTheNotesOfABoardWithoutKey() {
+	s.plaintextNotes(s.board, s.column, 2)
+	s.plaintextNotes(s.otherBoard, s.otherColumn, 1)
+	_, err := EncryptStoredNotes(context.Background(), s.db, s.on, ConversionOptions{})
+	s.Require().NoError(err)
+	_, err = s.db.ExecContext(context.Background(), "delete from board_keys where board = ?", s.board)
+	s.Require().NoError(err)
+	failed := 0
+
+	result, err := DecryptStoredNotes(context.Background(), s.db, s.decrypt, ConversionOptions{
+		Failure: func(f ConversionFailure) {
+			failed++
+			s.ErrorIs(f.Err, contentkeys.ErrBoardKeyMissing)
+		},
+	})
+
+	s.Require().NoError(err)
+	s.Equal(ConversionResult{Boards: 1, Notes: 1, Failed: 2, Remaining: 2}, result)
+	s.Equal(2, failed)
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_LockRemovesItselfWhenPlaintextAppearsBeforeTheValidation() {
+	hooks := lockHooks{afterCheck: func(ctx context.Context) {
+		// a server in mode decrypt writes a plaintext note after the check, before the constraint exists
+		s.plaintextNotes(s.board, s.column, 1)
+	}}
+
+	changed, err := lockPlaintext(context.Background(), s.db, 5*time.Second, hooks)
+
+	s.ErrorIs(err, ErrPlaintextNotesRemain)
+	s.False(changed)
+	state, err := GetPlaintextLock(context.Background(), s.db)
+	s.Require().NoError(err)
+	s.Equal(PlaintextLockState{}, state, "the constraint that failed its validation is removed again")
+	s.Equal(1, s.count("text IS NOT NULL"))
+}
+
+func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_LockValidatesALockThatWasNotValidatedYet() {
+	_, err := s.db.ExecContext(context.Background(),
+		"alter table notes add constraint "+PlaintextLockConstraint+" check (text is null) not valid")
+	s.Require().NoError(err)
+	state, err := GetPlaintextLock(context.Background(), s.db)
+	s.Require().NoError(err)
+	s.Require().Equal(PlaintextLockState{Present: true}, state)
+
+	changed, err := LockPlaintext(context.Background(), s.db, 5*time.Second)
+
+	s.Require().NoError(err)
+	s.True(changed)
+	state, err = GetPlaintextLock(context.Background(), s.db)
+	s.Require().NoError(err)
+	s.Equal(PlaintextLockState{Present: true, Validated: true}, state)
 }
 
 func (s *DatabaseEncryptionMigrationTestSuite) Test_Database_LockIsRefusedWhilePlaintextNotesExist() {

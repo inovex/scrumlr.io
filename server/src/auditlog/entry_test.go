@@ -24,6 +24,7 @@ func TestAllActions_AreExactlyTheContractActions(t *testing.T) {
 		"encryption.mode_changed",
 		"encryption.migration_started", "encryption.migration_finished",
 		"encryption.locked", "encryption.unlocked",
+		"encryption.rewrapped",
 	}
 
 	assert.ElementsMatch(t, expected, AllActions())
@@ -401,8 +402,8 @@ func TestEntryValidate_RejectsControlCharactersAndBlankTicketReferences(t *testi
 
 func TestEncryptionMaintenanceEntries_AreCommandLineEntriesWithoutTarget(t *testing.T) {
 	finished := EncryptionMigrationFinishedDetails{
-		Direction: EncryptionDirectionDecrypt, Completed: true, Boards: 3, LockedBoards: 1, Notes: 120, Changed: 2,
-		Remaining: 5, BoardKeysDeleted: 3,
+		Direction: EncryptionDirectionDecrypt, Completed: true, Boards: 3, LockedBoards: 1, DeletedBoards: 1, Notes: 120,
+		Changed: 2, Failed: 4, Remaining: 5, BoardKeysDeleted: 3,
 	}
 	tests := []struct {
 		name    string
@@ -426,8 +427,25 @@ func TestEncryptionMaintenanceEntries_AreCommandLineEntriesWithoutTarget(t *test
 			name:   "migration finished",
 			entry:  EncryptionMigrationFinished(finished),
 			action: ActionEncryptionMigrationFinished,
-			details: `{"direction":"decrypt","completed":true,"boards":3,"lockedBoards":1,"notes":120,"changed":2,` +
-				`"remaining":5,"boardKeysDeleted":3}`,
+			details: `{"direction":"decrypt","completed":true,"boards":3,"lockedBoards":1,"deletedBoards":1,"notes":120,` +
+				`"changed":2,"failed":4,"remaining":5,"boardKeysDeleted":3}`,
+		},
+		{
+			name: "interrupted migration",
+			entry: EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{
+				Direction: EncryptionDirectionEncrypt, Notes: 7, StoppedBy: EncryptionStoppedByInterrupt,
+			}),
+			action: ActionEncryptionMigrationFinished,
+			details: `{"direction":"encrypt","completed":false,"stoppedBy":"interrupt","boards":0,"lockedBoards":0,` +
+				`"deletedBoards":0,"notes":7,"changed":0,"failed":0,"remaining":0,"boardKeysDeleted":0}`,
+		},
+		{
+			name: "rewrapped",
+			entry: EncryptionRewrapped(EncryptionRewrappedDetails{
+				ActiveVersion: 2, Completed: true, Rewrapped: 10, Skipped: 1, Remaining: 0,
+			}),
+			action:  ActionEncryptionRewrapped,
+			details: `{"activeVersion":2,"completed":true,"rewrapped":10,"skipped":1,"remaining":0}`,
 		},
 		{
 			name:    "locked",
@@ -466,6 +484,17 @@ func TestEncryptionMaintenanceEntries_RejectUnknownDirectionsAndNegativeCounts(t
 			Direction: EncryptionDirectionEncrypt, Notes: -1,
 		}),
 		"lock without constraint": EncryptionLocked(""),
+		"stopped although completed": EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{
+			Direction: EncryptionDirectionEncrypt, Completed: true, StoppedBy: EncryptionStoppedByError,
+		}),
+		"unknown stop reason": EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{
+			Direction: EncryptionDirectionEncrypt, StoppedBy: "power outage",
+		}),
+		"negative failed count": EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{
+			Direction: EncryptionDirectionEncrypt, Failed: -1,
+		}),
+		"rewrap without active version": EncryptionRewrapped(EncryptionRewrappedDetails{Rewrapped: 1}),
+		"negative rewrap count":         EncryptionRewrapped(EncryptionRewrappedDetails{ActiveVersion: 1, Skipped: -1}),
 		"details of another encryption action": {
 			Action: ActionEncryptionLocked, Actor: CLIActor(), Outcome: OutcomeSuccess,
 			Details: EncryptionMigrationStartedDetails{Direction: EncryptionDirectionEncrypt, Workers: 1},

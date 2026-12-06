@@ -33,7 +33,16 @@ const MaxConversionBatchSize = 500
 
 // PlaintextLockConstraint is the name of the check constraint that refuses plaintext note texts once all notes are
 // encrypted. Its name is fixed, so later migrations and the command line know it.
-const PlaintextLockConstraint = "notes_text_must_be_encrypted"
+const PlaintextLockConstraint = contentkeys.PlaintextLockConstraint
+
+// MaxConversionWorkers is the most boards a conversion converts at the same time.
+const MaxConversionWorkers = 32
+
+// DefaultReplicaWindow is how long DeleteBoardKeys counts a replica in mode on as running after its last heartbeat:
+// ten heartbeat intervals instead of the two after which status calls a replica stale. Deleting the board keys cannot
+// be undone, and a replica that still runs with a cached board key would write notes nobody can read any more, so a
+// delayed heartbeat (a slow database, a paused pod) must not be mistaken for a stopped replica.
+const DefaultReplicaWindow = 10 * contentkeys.DefaultHeartbeatInterval
 
 // DefaultLockTimeout is the lock timeout of the schema changes of the plaintext lock and of DeleteBoardKeys when no
 // positive timeout is given.
@@ -55,7 +64,24 @@ var (
 	ErrPlaintextNotesRemain = errors.New("notes with a plaintext text remain")
 	// ErrEncryptedNotesRemain is returned by DeleteBoardKeys while a note has an encrypted text.
 	ErrEncryptedNotesRemain = errors.New("notes with an encrypted text remain")
+	// ErrModeNotDecrypt is returned by DeleteBoardKeys unless the stored mode is decrypt.
+	ErrModeNotDecrypt = errors.New("the stored content encryption mode is not decrypt")
+	// ErrReplicaInModeOn is returned by DeleteBoardKeys while a replica in mode on may still run.
+	ErrReplicaInModeOn = errors.New("a replica may still run in mode on")
 )
+
+// ConversionFailure is a note that could not be converted. Err never contains the text of the note.
+type ConversionFailure struct {
+	Board uuid.UUID
+	Note  uuid.UUID
+	Err   error
+}
+
+// DeleteBoardKeysOptions configures DeleteBoardKeys; zero values use DefaultLockTimeout and DefaultReplicaWindow.
+type DeleteBoardKeysOptions struct {
+	LockTimeout   time.Duration
+	ReplicaWindow time.Duration
+}
 
 // ConversionOptions configures EncryptStoredNotes and DecryptStoredNotes.
 type ConversionOptions struct {
@@ -70,6 +96,8 @@ type ConversionOptions struct {
 	Workers int
 	// Progress, if set, is called after each board with the totals so far, never concurrently.
 	Progress func(ConversionProgress)
+	// Failure, if set, is called for each note that could not be converted, never concurrently.
+	Failure func(ConversionFailure)
 }
 
 // ConversionProgress are the totals of a running conversion.
@@ -90,6 +118,10 @@ type ConversionResult struct {
 	Changed int
 	// Remaining is the number of notes still in the old form after the run; it is not determined after an error.
 	Remaining int
+	// DeletedBoards is the number of boards skipped because they were deleted while the conversion handled them.
+	DeletedBoards int
+	// Failed is the number of notes that could not be converted; they stay in the old form.
+	Failed int
 }
 
 // PlaintextLockState describes the constraint PlaintextLockConstraint: Present when it exists, Validated when all
@@ -101,7 +133,13 @@ type PlaintextLockState struct {
 
 // conversionHooks lets database tests act between reading and updating a note.
 type conversionHooks struct {
-	beforeUpdate func(ctx context.Context, note uuid.UUID)
+	beforeConvert func(ctx context.Context, note uuid.UUID)
+	beforeUpdate  func(ctx context.Context, note uuid.UUID)
+}
+
+// lockHooks lets database tests act between the check for plaintext notes and adding the plaintext lock.
+type lockHooks struct {
+	afterCheck func(ctx context.Context)
 }
 
 // EncryptStoredNotes encrypts the notes stored as plaintext with cipher, which must be in mode on: it sets text_enc
@@ -407,36 +445,9 @@ func (o ConversionOptions) normalized() (ConversionOptions, error) {
 	return o, nil
 }
 
-// DeleteBoardKeys deletes all board keys once no note is encrypted any more and returns their number; otherwise it
-// returns ErrEncryptedNotesRemain and deletes nothing. It blocks writes on notes for the check and the deletion
-// (SHARE lock, waiting at most DefaultLockTimeout), so no encrypted note can appear in between.
-func DeleteBoardKeys(ctx context.Context, db *bun.DB) (int, error) {
-	var deleted int64
-	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := setLockTimeout(ctx, tx, DefaultLockTimeout); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, "LOCK TABLE notes IN SHARE MODE"); err != nil {
-			return fmt.Errorf("unable to lock the notes: %w", err)
-		}
-		encrypted, err := tx.NewSelect().TableExpr("notes AS n").Where("n.text_enc IS NOT NULL").Exists(ctx)
-		if err != nil {
-			return err
-		}
-		if encrypted {
-			return ErrEncryptedNotesRemain
-		}
-		res, err := tx.ExecContext(ctx, "DELETE FROM board_keys")
-		if err != nil {
-			return err
-		}
-		deleted, err = res.RowsAffected()
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return int(deleted), nil
+// DeleteBoardKeys deletes all board keys and returns their number.
+func DeleteBoardKeys(ctx context.Context, db *bun.DB, opts DeleteBoardKeysOptions) (int, error) {
+	panic("not implemented")
 }
 
 // GetPlaintextLock returns the state of the constraint PlaintextLockConstraint.
@@ -462,6 +473,14 @@ func GetPlaintextLock(ctx context.Context, db bun.IDB) (PlaintextLockState, erro
 // validation fails, the constraint is removed again and ErrPlaintextNotesRemain is returned. A lock that was added
 // but not validated is validated by the next call.
 func LockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (bool, error) {
+	return lockPlaintext(ctx, db, lockTimeout, lockHooks{})
+}
+
+func lockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration, hooks lockHooks) (bool, error) {
+	panic("not implemented")
+}
+
+func oldLockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (bool, error) {
 	state, err := GetPlaintextLock(ctx, db)
 	if err != nil {
 		return false, err

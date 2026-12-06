@@ -137,6 +137,7 @@ func (s *DatabaseAuditLogTestSuite) Test_Database_StoresTheEntriesOfTheEncryptio
 		EncryptionMigrationFinished(EncryptionMigrationFinishedDetails{Direction: EncryptionDirectionEncrypt, Completed: true, Notes: 7}),
 		EncryptionLocked("notes_text_must_be_encrypted"),
 		EncryptionUnlocked("notes_text_must_be_encrypted"),
+		EncryptionRewrapped(EncryptionRewrappedDetails{ActiveVersion: 2, Completed: true, Rewrapped: 3}),
 	}
 
 	for _, entry := range entries {
