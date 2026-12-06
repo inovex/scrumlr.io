@@ -81,6 +81,12 @@ const ACTION_SENTENCES: [string, RegExp][] = [
   ["board.deleted", /^deleted board$/i],
   ["board.owner_transferred", /^transferred board ownership$/i],
   ["access.denied", /^was denied access to administration$/i],
+  ["encryption.mode_changed", /^changed encryption mode$/i],
+  ["encryption.migration_started", /^started encryption migration$/i],
+  ["encryption.migration_finished", /^finished encryption migration$/i],
+  ["encryption.locked", /^set plaintext lock$/i],
+  ["encryption.unlocked", /^removed plaintext lock$/i],
+  ["encryption.rewrapped", /^rewrapped board keys$/i],
 ];
 
 // texts of the page; labels may start with a capital letter
@@ -228,6 +234,12 @@ const expectUnavailable = (element: HTMLElement | null) => {
   if (element === null) return;
   const disabled = element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true";
   expect(disabled).toBe(true);
+};
+
+// the value next to a label of the details of an entry
+const fieldValue = (label: RegExp) => {
+  const term = screen.getByText(label, {selector: "dt"});
+  return term.nextElementSibling as HTMLElement;
 };
 
 const flattenKeys = (value: unknown, prefix = ""): string[] =>
@@ -448,6 +460,40 @@ describe("Audit log section", () => {
       expect(row).toHaveTextContent(/anonymous access/i);
       expect(row).toHaveTextContent(/join boards/i);
       expect(row).not.toHaveTextContent("anonymousJoinEnabled");
+    });
+
+    it("names the content encryption mode as setting, changed by the system", async () => {
+      respondWithPage(
+        pageOf([
+          entry({
+            actor: {type: "SYSTEM", id: null, label: null},
+            action: "encryption.mode_changed",
+            target: {type: "SETTING", id: "contentEncryptionMode", label: null},
+            details: {from: "decrypt", to: "on", instance: "scrumlr-7f9c"},
+          }),
+        ])
+      );
+      renderAuditLog();
+
+      const [row] = await findRows();
+      expect(within(row).getByText(/^changed encryption mode$/i)).toBeInTheDocument();
+      expect(row).toHaveTextContent(/system/i);
+      expect(row).toHaveTextContent(/content encryption mode/i);
+      expect(row).not.toHaveTextContent("contentEncryptionMode");
+      expect(row).not.toHaveTextContent(/deleted/i);
+    });
+
+    it("shows command line actions of the encryption without target", async () => {
+      respondWithPage(
+        pageOf([entry({actor: {type: "CLI", id: null, label: null}, action: "encryption.locked", target: null, details: {constraint: "notes_text_must_be_encrypted"}})])
+      );
+      renderAuditLog();
+
+      const [row] = await findRows();
+      expect(within(row).getByText(TEXT.serverCli)).toBeInTheDocument();
+      expect(within(row).getByText(/^set plaintext lock$/i)).toBeInTheDocument();
+      expect(row).not.toHaveTextContent("notes_text_must_be_encrypted");
+      expect(row).not.toHaveTextContent(/deleted/i);
     });
 
     it("never shows the details of an entry in the list, e.g. values of settings", async () => {
@@ -1177,6 +1223,186 @@ describe("Audit log section", () => {
 
       expect(await screen.findByText("user.anonymized")).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent("hidden-value");
+    });
+
+    describe("encryption", () => {
+      const CLI = {type: "CLI" as const, id: null, label: null};
+      const finished = (details: Record<string, unknown>) =>
+        detail({
+          actor: CLI,
+          action: "encryption.migration_finished",
+          target: null,
+          details: {
+            direction: "encrypt",
+            completed: true,
+            boards: 12,
+            lockedBoards: 1,
+            deletedBoards: 2,
+            notes: 340,
+            changed: 4,
+            failed: 0,
+            remaining: 0,
+            boardKeysDeleted: 0,
+            ...details,
+          },
+        });
+
+      it("shows the encryption mode before and after a change and the server instance", async () => {
+        const shown = detail({
+          actor: {type: "SYSTEM", id: null, label: null},
+          action: "encryption.mode_changed",
+          target: {type: "SETTING", id: "contentEncryptionMode", label: null},
+          details: {from: "decrypt", to: "on", instance: "scrumlr-7f9c"},
+        });
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(TEXT.before)).toBeInTheDocument();
+        expect(fieldValue(TEXT.before)).toHaveTextContent(/transition/i);
+        expect(fieldValue(TEXT.after)).toHaveTextContent(/^on/i);
+        expect(fieldValue(/^server instance$/i)).toHaveTextContent("scrumlr-7f9c");
+        expect(screen.getAllByText(/content encryption mode/i).length).toBeGreaterThan(0);
+      });
+
+      it("shows an encryption mode unknown to the page as it is", async () => {
+        const shown = detail({
+          actor: {type: "SYSTEM", id: null, label: null},
+          action: "encryption.mode_changed",
+          target: {type: "SETTING", id: "contentEncryptionMode", label: null},
+          details: {from: "off", to: "hybrid", instance: "scrumlr-7f9c"},
+        });
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(TEXT.after)).toBeInTheDocument();
+        expect(fieldValue(TEXT.before)).toHaveTextContent(/^off/i);
+        expect(fieldValue(TEXT.after)).toHaveTextContent("hybrid");
+      });
+
+      it("shows direction, workers and rate limit of a started migration", async () => {
+        const shown = detail({actor: CLI, action: "encryption.migration_started", target: null, details: {direction: "decrypt", workers: 4, maxRowsPerSecond: 200}});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^started encryption migration$/i)).toBeInTheDocument();
+        expect(fieldValue(/^direction$/i)).toHaveTextContent(/decrypt notes/i);
+        expect(fieldValue(/^workers$/i)).toHaveTextContent("4");
+        expect(fieldValue(/^rate limit$/i)).toHaveTextContent(/200 notes per second/i);
+      });
+
+      it("shows a started migration without rate limit as unlimited", async () => {
+        const shown = detail({actor: CLI, action: "encryption.migration_started", target: null, details: {direction: "encrypt", workers: 1}});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^direction$/i)).toBeInTheDocument();
+        expect(fieldValue(/^direction$/i)).toHaveTextContent(/encrypt notes/i);
+        expect(fieldValue(/^rate limit$/i)).toHaveTextContent(/no limit/i);
+      });
+
+      it("shows the counters of a completed migration", async () => {
+        const shown = finished({});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^finished encryption migration$/i)).toBeInTheDocument();
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/^completed$/i);
+        expect(fieldValue(/^converted notes$/i)).toHaveTextContent("340");
+        expect(fieldValue(/^boards with converted notes$/i)).toHaveTextContent("12");
+        expect(fieldValue(/^notes that could not be converted$/i)).toHaveTextContent("0");
+        expect(fieldValue(/^notes not yet converted$/i)).toHaveTextContent("0");
+        expect(fieldValue(/changed during the run/i)).toHaveTextContent("4");
+        expect(fieldValue(/held by another run/i)).toHaveTextContent("1");
+        expect(fieldValue(/deleted during the run/i)).toHaveTextContent("2");
+        // board keys are only deleted when decrypting
+        expect(screen.queryByText(/^deleted board keys$/i)).not.toBeInTheDocument();
+      });
+
+      it("shows the deleted board keys of a decryption", async () => {
+        const shown = finished({direction: "decrypt", boardKeysDeleted: 12});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^deleted board keys$/i)).toBeInTheDocument();
+        expect(fieldValue(/^direction$/i)).toHaveTextContent(/decrypt notes/i);
+        expect(fieldValue(/^deleted board keys$/i)).toHaveTextContent("12");
+      });
+
+      it("tells that a migration was interrupted and that the counters show the work done so far", async () => {
+        const shown = finished({completed: false, stoppedBy: "interrupt", notes: 120, remaining: 220});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^result$/i)).toBeInTheDocument();
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/not completed/i);
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/interrupted/i);
+        expect(fieldValue(/^notes not yet converted$/i)).toHaveTextContent("220");
+        expect(screen.getByText(/work done until the run stopped/i)).toBeInTheDocument();
+      });
+
+      it("tells that a migration stopped by an error and leaves out the notes not determined after it", async () => {
+        const shown = finished({completed: false, stoppedBy: "error", notes: 80});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^result$/i)).toBeInTheDocument();
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/not completed/i);
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/error/i);
+        expect(screen.queryByText(/^notes not yet converted$/i)).not.toBeInTheDocument();
+        expect(fieldValue(/^converted notes$/i)).toHaveTextContent("80");
+      });
+
+      it("tells that a migration is not completed because notes could not be converted", async () => {
+        const shown = finished({completed: false, failed: 3, remaining: 3});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^result$/i)).toBeInTheDocument();
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/not completed/i);
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/could not be converted/i);
+        expect(fieldValue(/^notes that could not be converted$/i)).toHaveTextContent("3");
+      });
+
+      it.each([
+        ["encryption.locked", /^set plaintext lock$/i, /refuses notes stored as plaintext/i],
+        ["encryption.unlocked", /^removed plaintext lock$/i, /accepts notes stored as plaintext again/i],
+      ])("shows the constraint of %s and explains it", async (action, sentence, explanation) => {
+        const shown = detail({actor: CLI, action, target: null, details: {constraint: "notes_text_must_be_encrypted"}});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(sentence)).toBeInTheDocument();
+        expect(fieldValue(/^database constraint$/i)).toHaveTextContent("notes_text_must_be_encrypted");
+        expect(screen.getByText(explanation)).toBeInTheDocument();
+      });
+
+      it("shows the active key version and the counters of a rewrap", async () => {
+        const shown = detail({actor: CLI, action: "encryption.rewrapped", target: null, details: {activeVersion: 3, completed: false, rewrapped: 118, skipped: 2, remaining: 40}});
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^rewrapped board keys$/i)).toBeInTheDocument();
+        expect(fieldValue(/^active key version$/i)).toHaveTextContent("3");
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/not completed/i);
+        expect(fieldValue(/^board keys wrapped with the active key$/i)).toHaveTextContent("118");
+        expect(fieldValue(/changed or deleted during the run/i)).toHaveTextContent("2");
+        expect(fieldValue(/^board keys not yet wrapped with the active key$/i)).toHaveTextContent("40");
+      });
+
+      it("never shows fields of encryption entries that are not meant to be shown", async () => {
+        const shown = detail({
+          actor: CLI,
+          action: "encryption.rewrapped",
+          target: null,
+          details: {activeVersion: 2, completed: true, rewrapped: 5, skipped: 0, remaining: 0, kek: "hidden-key-material"},
+        });
+        getAuditEntry.mockResolvedValue(shown);
+        renderAuditLog(detailPath(shown.id));
+
+        expect(await screen.findByText(/^active key version$/i)).toBeInTheDocument();
+        expect(fieldValue(/^result$/i)).toHaveTextContent(/^completed$/i);
+        expect(document.body).not.toHaveTextContent("hidden-key-material");
+      });
     });
 
     describe("receipt of a deleted user", () => {
