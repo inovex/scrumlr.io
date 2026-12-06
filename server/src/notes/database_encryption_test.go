@@ -3,6 +3,7 @@ package notes
 import (
 	"context"
 	"testing"
+	"unicode/utf8"
 
 	"uuid"
 
@@ -185,4 +186,69 @@ func (s *DatabaseNoteEncryptionTestSuite) Test_Database_StatisticsOfDeletedBoard
 	err = s.db.NewSelect().Table("deleted_boards").Column("avg_chars_per_note").Where("id = ?", s.board).Scan(context.Background(), &average)
 	s.Require().NoError(err)
 	s.Equal(7, average)
+}
+
+func (s *DatabaseNoteEncryptionTestSuite) requireOnlyCiphertext(id uuid.UUID, text string) {
+	row := s.stored(id)
+	s.Nil(row.Text, "text IS NULL")
+	s.NotEmpty(row.TextEnc, "text_enc is set")
+	s.NotContains(string(row.TextEnc), text)
+	s.Require().NotNil(row.TextLength)
+	s.Equal(utf8.RuneCountInString(text), *row.TextLength)
+}
+
+func (s *DatabaseNoteEncryptionTestSuite) Test_Database_ModeOnEncryptsATextChangedTogetherWithThePosition() {
+	database := NewNotesDatabase(s.db, s.on)
+	first := s.create(database, s.board, s.column, "first")   // rank 0
+	second := s.create(database, s.board, s.column, "second") // rank 1
+
+	moved, err := database.UpdateNote(context.Background(), s.user, DatabaseNoteUpdate{
+		ID: first.ID, Board: s.board, Text: new(secretText), Edited: true,
+		Position: &NoteUpdatePosition{Column: s.column, Rank: 1},
+	})
+
+	s.Require().NoError(err)
+	s.Equal(secretText, moved.Text)
+	s.Equal(1, moved.Rank)
+	s.Nil(moved.Stack)
+	s.requireOnlyCiphertext(first.ID, secretText)
+	read, err := database.Get(context.Background(), first.ID)
+	s.Require().NoError(err)
+	s.Equal(secretText, read.Text)
+	s.Equal(1, read.Rank)
+	other, err := database.Get(context.Background(), second.ID)
+	s.Require().NoError(err)
+	s.Equal("second", other.Text)
+	s.Equal(0, other.Rank, "the other note makes room")
+}
+
+func (s *DatabaseNoteEncryptionTestSuite) Test_Database_ModeOnEncryptsATextChangedWhileStackingTheNote() {
+	database := NewNotesDatabase(s.db, s.on)
+	parent := s.create(database, s.board, s.column, "parent") // rank 0
+	child := s.create(database, s.board, s.column, "child")   // rank 1
+
+	stacked, err := database.UpdateNote(context.Background(), s.user, DatabaseNoteUpdate{
+		ID: child.ID, Board: s.board, Text: new(secretText), Edited: true,
+		Position: &NoteUpdatePosition{Column: s.column, Stack: &parent.ID, Rank: 0},
+	})
+
+	s.Require().NoError(err)
+	s.Equal(secretText, stacked.Text)
+	s.Require().NotNil(stacked.Stack)
+	s.Equal(parent.ID, *stacked.Stack)
+	s.Equal(0, stacked.Rank)
+	s.requireOnlyCiphertext(child.ID, secretText)
+	stack, err := database.GetStack(context.Background(), parent.ID)
+	s.Require().NoError(err)
+	s.Require().Len(stack, 2)
+	byID := map[uuid.UUID]DatabaseNote{}
+	for _, note := range stack {
+		byID[note.ID] = note
+	}
+	s.Equal("parent", byID[parent.ID].Text)
+	s.Equal(0, byID[parent.ID].Rank, "the parent keeps its rank")
+	s.Nil(byID[parent.ID].Stack)
+	s.Equal(secretText, byID[child.ID].Text)
+	s.Require().NotNil(byID[child.ID].Stack)
+	s.Equal(parent.ID, *byID[child.ID].Stack)
 }

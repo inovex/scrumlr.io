@@ -516,3 +516,48 @@ func TestDeleteNote_DeletesAnEncryptedNote(t *testing.T) {
 		}
 	}
 }
+
+func TestReadingNotes_FailsForANoteWithoutText(t *testing.T) {
+	for _, mode := range allModes {
+		for name, read := range noteReads {
+			t.Run(string(mode)+" "+name, func(t *testing.T) {
+				f := newTextFixture(t, mode)
+				length := int64(3)
+				note := f.store.put(storedNote{ID: uuid.New(), Author: f.author, Board: f.board, Column: f.column, TextLength: &length})
+
+				notes, err := read(f, []uuid.UUID{note.ID})
+
+				require.Error(t, err, "neither text nor text_enc is set: the note is not returned with an empty text")
+				assert.Empty(t, notes)
+			})
+		}
+	}
+}
+
+// Configuration
+
+func TestNewNotesDatabase_RefusesAMissingCipher(t *testing.T) {
+	store := newFakeStore(t)
+
+	assert.Panics(t, func() { NewNotesDatabase(store.bunDB(), nil) }, "without a cipher the mode is unknown; it must not fall back to plaintext")
+}
+
+func TestPlaintextCipher_StoresAndReadsPlaintextLikeModeOff(t *testing.T) {
+	store := newFakeStore(t)
+	database := NewNotesDatabase(store.bunDB(), PlaintextCipher{})
+	board := uuid.New()
+
+	note, err := database.CreateNote(context.Background(), DatabaseNoteInsert{Author: uuid.New(), Board: board, Column: uuid.New(), Text: secretText})
+
+	require.NoError(t, err)
+	stored, _ := store.get(note.ID)
+	if assert.NotNil(t, stored.Text) {
+		assert.Equal(t, secretText, *stored.Text)
+	}
+	assert.Nil(t, stored.TextEnc)
+	assert.Equal(t, contentkeys.ModeOff, PlaintextCipher{}.Mode())
+	_, err = PlaintextCipher{}.Seal(context.Background(), contentcrypto.FieldNoteText, board, note.ID, secretText)
+	assert.ErrorIs(t, err, contentkeys.ErrNotWriting)
+	_, err = PlaintextCipher{}.Open(context.Background(), contentcrypto.FieldNoteText, board, note.ID, []byte("sealed"))
+	assert.ErrorIs(t, err, contentkeys.ErrEncryptionOff)
+}

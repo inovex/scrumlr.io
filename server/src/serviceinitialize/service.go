@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"uuid"
+
 	"scrumlr.io/server/adminlookup"
 	"scrumlr.io/server/auditlog"
 	"scrumlr.io/server/auth"
@@ -174,6 +176,17 @@ func (init *ServiceInitializer) InitializeContentKeyService(ctx context.Context,
 	}
 	init.contentKeys = service
 	return service, nil
+}
+
+// ContentKeys seals and opens note texts and forgets the keys of deleted boards (*contentkeys.Service).
+type ContentKeys interface {
+	notes.NoteTextCipher
+	ForgetBoard(boardID uuid.UUID)
+}
+
+// UseContentKeys sets the content key service of the services initialized afterwards.
+func (init *ServiceInitializer) UseContentKeys(keys ContentKeys) {
+	panic("not implemented")
 }
 
 // noteTextCipher is the content key service for the notes; without one the notes are stored as plaintext.

@@ -18,3 +18,17 @@ type NoteTextCipher interface {
 	Seal(ctx context.Context, field contentcrypto.Field, boardID, recordID uuid.UUID, plaintext string) ([]byte, error)
 	Open(ctx context.Context, field contentcrypto.Field, boardID, recordID uuid.UUID, sealed []byte) (string, error)
 }
+
+// PlaintextCipher is the cipher of an instance without content encryption (mode off): it stores note texts as
+// plaintext and opens nothing.
+type PlaintextCipher struct{}
+
+func (PlaintextCipher) Mode() contentkeys.Mode { panic("not implemented") }
+
+func (PlaintextCipher) Seal(context.Context, contentcrypto.Field, uuid.UUID, uuid.UUID, string) ([]byte, error) {
+	panic("not implemented")
+}
+
+func (PlaintextCipher) Open(context.Context, contentcrypto.Field, uuid.UUID, uuid.UUID, []byte) (string, error) {
+	panic("not implemented")
+}
