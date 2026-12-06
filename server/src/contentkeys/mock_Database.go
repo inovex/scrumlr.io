@@ -605,3 +605,399 @@ func (_c *MockDatabase_WithModeLock_Call) RunAndReturn(run func(ctx context.Cont
 	_c.Call.Return(run)
 	return _c
 }
+
+// BoardKeyStats provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for BoardKeyStats")
+	}
+	var r0 []DatabaseKEKVersionStats
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]DatabaseKEKVersionStats, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []DatabaseKEKVersionStats); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]DatabaseKEKVersionStats)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_BoardKeyStats_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BoardKeyStats'
+type MockDatabase_BoardKeyStats_Call struct {
+	*mock.Call
+}
+
+// BoardKeyStats is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockDatabase_Expecter) BoardKeyStats(ctx any) *MockDatabase_BoardKeyStats_Call {
+	return &MockDatabase_BoardKeyStats_Call{Call: _e.mock.On("BoardKeyStats", ctx)}
+}
+
+func (_c *MockDatabase_BoardKeyStats_Call) Run(run func(ctx context.Context)) *MockDatabase_BoardKeyStats_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_BoardKeyStats_Call) Return(stats []DatabaseKEKVersionStats, err error) *MockDatabase_BoardKeyStats_Call {
+	_c.Call.Return(stats, err)
+	return _c
+}
+
+func (_c *MockDatabase_BoardKeyStats_Call) RunAndReturn(run func(ctx context.Context) ([]DatabaseKEKVersionStats, error)) *MockDatabase_BoardKeyStats_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CountNotes provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) CountNotes(ctx context.Context) (DatabaseNoteCounts, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountNotes")
+	}
+	var r0 DatabaseNoteCounts
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (DatabaseNoteCounts, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) DatabaseNoteCounts); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(DatabaseNoteCounts)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_CountNotes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountNotes'
+type MockDatabase_CountNotes_Call struct {
+	*mock.Call
+}
+
+// CountNotes is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockDatabase_Expecter) CountNotes(ctx any) *MockDatabase_CountNotes_Call {
+	return &MockDatabase_CountNotes_Call{Call: _e.mock.On("CountNotes", ctx)}
+}
+
+func (_c *MockDatabase_CountNotes_Call) Run(run func(ctx context.Context)) *MockDatabase_CountNotes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_CountNotes_Call) Return(counts DatabaseNoteCounts, err error) *MockDatabase_CountNotes_Call {
+	_c.Call.Return(counts, err)
+	return _c
+}
+
+func (_c *MockDatabase_CountNotes_Call) RunAndReturn(run func(ctx context.Context) (DatabaseNoteCounts, error)) *MockDatabase_CountNotes_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetMode provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) GetMode(ctx context.Context) (Mode, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMode")
+	}
+	var r0 Mode
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (Mode, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) Mode); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(Mode)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_GetMode_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMode'
+type MockDatabase_GetMode_Call struct {
+	*mock.Call
+}
+
+// GetMode is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockDatabase_Expecter) GetMode(ctx any) *MockDatabase_GetMode_Call {
+	return &MockDatabase_GetMode_Call{Call: _e.mock.On("GetMode", ctx)}
+}
+
+func (_c *MockDatabase_GetMode_Call) Run(run func(ctx context.Context)) *MockDatabase_GetMode_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_GetMode_Call) Return(mode Mode, err error) *MockDatabase_GetMode_Call {
+	_c.Call.Return(mode, err)
+	return _c
+}
+
+func (_c *MockDatabase_GetMode_Call) RunAndReturn(run func(ctx context.Context) (Mode, error)) *MockDatabase_GetMode_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetReplicaHeartbeats provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetReplicaHeartbeats")
+	}
+	var r0 []DatabaseReplicaHeartbeat
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]DatabaseReplicaHeartbeat, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []DatabaseReplicaHeartbeat); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]DatabaseReplicaHeartbeat)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_GetReplicaHeartbeats_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetReplicaHeartbeats'
+type MockDatabase_GetReplicaHeartbeats_Call struct {
+	*mock.Call
+}
+
+// GetReplicaHeartbeats is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockDatabase_Expecter) GetReplicaHeartbeats(ctx any) *MockDatabase_GetReplicaHeartbeats_Call {
+	return &MockDatabase_GetReplicaHeartbeats_Call{Call: _e.mock.On("GetReplicaHeartbeats", ctx)}
+}
+
+func (_c *MockDatabase_GetReplicaHeartbeats_Call) Run(run func(ctx context.Context)) *MockDatabase_GetReplicaHeartbeats_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_GetReplicaHeartbeats_Call) Return(heartbeats []DatabaseReplicaHeartbeat, err error) *MockDatabase_GetReplicaHeartbeats_Call {
+	_c.Call.Return(heartbeats, err)
+	return _c
+}
+
+func (_c *MockDatabase_GetReplicaHeartbeats_Call) RunAndReturn(run func(ctx context.Context) ([]DatabaseReplicaHeartbeat, error)) *MockDatabase_GetReplicaHeartbeats_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListBoardKeysToRewrap provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error) {
+	ret := _mock.Called(ctx, activeVersion, after, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListBoardKeysToRewrap")
+	}
+	var r0 []DatabaseBoardKey
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uuid.UUID, int) ([]DatabaseBoardKey, error)); ok {
+		return returnFunc(ctx, activeVersion, after, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uuid.UUID, int) []DatabaseBoardKey); ok {
+		r0 = returnFunc(ctx, activeVersion, after, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]DatabaseBoardKey)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, uuid.UUID, int) error); ok {
+		r1 = returnFunc(ctx, activeVersion, after, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_ListBoardKeysToRewrap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListBoardKeysToRewrap'
+type MockDatabase_ListBoardKeysToRewrap_Call struct {
+	*mock.Call
+}
+
+// ListBoardKeysToRewrap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - activeVersion uint32
+//   - after uuid.UUID
+//   - limit int
+func (_e *MockDatabase_Expecter) ListBoardKeysToRewrap(ctx any, activeVersion any, after any, limit any) *MockDatabase_ListBoardKeysToRewrap_Call {
+	return &MockDatabase_ListBoardKeysToRewrap_Call{Call: _e.mock.On("ListBoardKeysToRewrap", ctx, activeVersion, after, limit)}
+}
+
+func (_c *MockDatabase_ListBoardKeysToRewrap_Call) Run(run func(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int)) *MockDatabase_ListBoardKeysToRewrap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(uuid.UUID)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_ListBoardKeysToRewrap_Call) Return(keys []DatabaseBoardKey, err error) *MockDatabase_ListBoardKeysToRewrap_Call {
+	_c.Call.Return(keys, err)
+	return _c
+}
+
+func (_c *MockDatabase_ListBoardKeysToRewrap_Call) RunAndReturn(run func(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error)) *MockDatabase_ListBoardKeysToRewrap_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateBoardKeyWrap provides a mock function for the type MockDatabase
+func (_mock *MockDatabase) UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error) {
+	ret := _mock.Called(ctx, old, kekVersion, wrappedKey)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateBoardKeyWrap")
+	}
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseBoardKey, uint32, []byte) (bool, error)); ok {
+		return returnFunc(ctx, old, kekVersion, wrappedKey)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, DatabaseBoardKey, uint32, []byte) bool); ok {
+		r0 = returnFunc(ctx, old, kekVersion, wrappedKey)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, DatabaseBoardKey, uint32, []byte) error); ok {
+		r1 = returnFunc(ctx, old, kekVersion, wrappedKey)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockDatabase_UpdateBoardKeyWrap_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateBoardKeyWrap'
+type MockDatabase_UpdateBoardKeyWrap_Call struct {
+	*mock.Call
+}
+
+// UpdateBoardKeyWrap is a helper method to define mock.On call
+//   - ctx context.Context
+//   - old DatabaseBoardKey
+//   - kekVersion uint32
+//   - wrappedKey []byte
+func (_e *MockDatabase_Expecter) UpdateBoardKeyWrap(ctx any, old any, kekVersion any, wrappedKey any) *MockDatabase_UpdateBoardKeyWrap_Call {
+	return &MockDatabase_UpdateBoardKeyWrap_Call{Call: _e.mock.On("UpdateBoardKeyWrap", ctx, old, kekVersion, wrappedKey)}
+}
+
+func (_c *MockDatabase_UpdateBoardKeyWrap_Call) Run(run func(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte)) *MockDatabase_UpdateBoardKeyWrap_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 DatabaseBoardKey
+		if args[1] != nil {
+			arg1 = args[1].(DatabaseBoardKey)
+		}
+		var arg2 uint32
+		if args[2] != nil {
+			arg2 = args[2].(uint32)
+		}
+		var arg3 []byte
+		if args[3] != nil {
+			arg3 = args[3].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockDatabase_UpdateBoardKeyWrap_Call) Return(updated bool, err error) *MockDatabase_UpdateBoardKeyWrap_Call {
+	_c.Call.Return(updated, err)
+	return _c
+}
+
+func (_c *MockDatabase_UpdateBoardKeyWrap_Call) RunAndReturn(run func(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error)) *MockDatabase_UpdateBoardKeyWrap_Call {
+	_c.Call.Return(run)
+	return _c
+}

@@ -2,6 +2,7 @@ package contentkeys
 
 import (
 	"context"
+	"time"
 
 	"uuid"
 
@@ -36,6 +37,33 @@ type DatabaseReplica struct {
 	ActiveKEKVersion   *uint32 `bun:"active_kek_version"`
 }
 
+// DatabaseKEKVersionStats summarizes the board keys wrapped with one key encryption key version.
+// OldestRewrappedAt is nil when none of them was rewrapped.
+type DatabaseKEKVersionStats struct {
+	KEKVersion        uint32     `bun:"kek_version"`
+	BoardKeys         int        `bun:"board_keys"`
+	OldestCreatedAt   time.Time  `bun:"oldest_created_at"`
+	OldestRewrappedAt *time.Time `bun:"oldest_rewrapped_at"`
+}
+
+// DatabaseNoteCounts is the number of notes stored as plaintext (text) and as ciphertext (text_enc).
+type DatabaseNoteCounts struct {
+	Plaintext int `bun:"plaintext"`
+	Encrypted int `bun:"encrypted"`
+}
+
+// DatabaseReplicaHeartbeat is a row of encryption_replicas with the time since its last heartbeat, measured by the
+// clock of the database.
+type DatabaseReplicaHeartbeat struct {
+	InstanceID         string
+	Release            string
+	Mode               Mode
+	KeyringFingerprint *string
+	ActiveKEKVersion   *uint32
+	LastSeen           time.Time
+	Age                time.Duration
+}
+
 // Database stores board keys, key check values, the encryption mode and replica heartbeats.
 type Database interface {
 	// GetBoardKey returns the key of the board or sql.ErrNoRows when the board has none.
@@ -60,6 +88,23 @@ type Database interface {
 	// UpsertReplica inserts or updates the heartbeat of the instance, sets last_seen to now and deletes the
 	// heartbeats of instances not seen for a day.
 	UpsertReplica(ctx context.Context, replica DatabaseReplica) error
+
+	// GetMode returns the stored mode without locking it.
+	GetMode(ctx context.Context) (Mode, error)
+	// BoardKeyStats returns the number of board keys, the oldest created_at and the oldest rewrapped_at per key
+	// encryption key version, in ascending order of the version.
+	BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error)
+	// ListBoardKeysToRewrap returns up to limit board keys with kek_version <> activeVersion whose board sorts after
+	// after (uuid.Nil() for the first page), ordered by board.
+	ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error)
+	// UpdateBoardKeyWrap replaces the wrapped key and its key encryption key version of the board key and sets
+	// rewrapped_at to now, but only while the stored row still has the kek_version, dek_version and wrapped_key of
+	// old. It reports whether the row was updated; false means it was changed or deleted in the meantime.
+	UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error)
+	// CountNotes returns the number of notes stored as plaintext and as ciphertext.
+	CountNotes(ctx context.Context) (DatabaseNoteCounts, error)
+	// GetReplicaHeartbeats returns all heartbeats ordered by instance id.
+	GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error)
 }
 
 type database struct {
@@ -158,4 +203,28 @@ func (d *database) UpsertReplica(ctx context.Context, replica DatabaseReplica) e
 		Where("last_seen < now() - interval '1 day'").
 		Exec(ctx)
 	return err
+}
+
+func (d *database) GetMode(ctx context.Context) (Mode, error) {
+	panic("not implemented")
+}
+
+func (d *database) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
+	panic("not implemented")
+}
+
+func (d *database) ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error) {
+	panic("not implemented")
+}
+
+func (d *database) UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error) {
+	panic("not implemented")
+}
+
+func (d *database) CountNotes(ctx context.Context) (DatabaseNoteCounts, error) {
+	panic("not implemented")
+}
+
+func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error) {
+	panic("not implemented")
 }
