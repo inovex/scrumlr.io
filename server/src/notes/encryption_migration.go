@@ -2,13 +2,31 @@ package notes
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"uuid"
 
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
+
+	"scrumlr.io/server/contentcrypto"
+	"scrumlr.io/server/contentkeys"
 )
+
+// Conversion of stored notes between plaintext and ciphertext, for the encryption command line.
+//
+// A conversion pages through the boards with notes in the old form and hands them to its workers. A worker
+// converts the notes of a board in batches, each in a short transaction that first takes the advisory lock of the
+// board for conversions without waiting (pg_try_advisory_xact_lock); a board held by another conversion is skipped
+// and handled by a later run. Rows are never locked for longer than one update: a note is read, converted and then
+// updated only while it still has the text that was read, so an edit saved by a server in the meantime is kept and
+// counted as changed. Every update is complete on its own, so a conversion can run next to the servers, be stopped
+// at any time and simply be repeated.
 
 // MaxConversionBatchSize is the most notes a conversion reads and updates in one transaction.
 const MaxConversionBatchSize = 500
@@ -16,6 +34,17 @@ const MaxConversionBatchSize = 500
 // PlaintextLockConstraint is the name of the check constraint that refuses plaintext note texts once all notes are
 // encrypted. Its name is fixed, so later migrations and the command line know it.
 const PlaintextLockConstraint = "notes_text_must_be_encrypted"
+
+// DefaultLockTimeout is the lock timeout of the schema changes of the plaintext lock and of DeleteBoardKeys when no
+// positive timeout is given.
+const DefaultLockTimeout = 5 * time.Second
+
+// conversionLockClass is the first key of the advisory locks of conversions; the second key is the hash of the
+// board id.
+const conversionLockClass = 96986337
+
+// boardPageSize is the number of boards a conversion reads at once.
+const boardPageSize = 1000
 
 var (
 	// ErrConversionMode is returned when the cipher of a conversion does not work in the needed mode.
@@ -34,7 +63,8 @@ type ConversionOptions struct {
 	DryRun bool
 	// BatchSize is the number of notes read and updated per transaction; zero uses MaxConversionBatchSize.
 	BatchSize int
-	// MaxRowsPerSecond limits the converted notes per second over all workers; zero means no limit.
+	// MaxRowsPerSecond limits the converted notes per second over all workers; zero means no limit. A limit below
+	// the batch size shrinks the batches, so a transaction never holds a board for long.
 	MaxRowsPerSecond int
 	// Workers is the number of boards converted at the same time; zero means one.
 	Workers int
@@ -58,7 +88,7 @@ type ConversionResult struct {
 	Notes int
 	// Changed is the number of notes skipped because they changed while the conversion handled them.
 	Changed int
-	// Remaining is the number of notes still in the old form after the run.
+	// Remaining is the number of notes still in the old form after the run; it is not determined after an error.
 	Remaining int
 }
 
@@ -74,58 +104,498 @@ type conversionHooks struct {
 	beforeUpdate func(ctx context.Context, note uuid.UUID)
 }
 
-// EncryptStoredNotes encrypts the notes stored as plaintext with cipher, which must be in mode on.
+// EncryptStoredNotes encrypts the notes stored as plaintext with cipher, which must be in mode on: it sets text_enc
+// and text_length and clears text. Board keys are created on first use like in the server.
 func EncryptStoredNotes(ctx context.Context, db *bun.DB, cipher NoteTextCipher, opts ConversionOptions) (ConversionResult, error) {
-	panic("not implemented")
+	return convertStoredNotes(ctx, db, cipher, true, opts, conversionHooks{})
 }
 
-// DecryptStoredNotes stores the encrypted notes as plaintext again; cipher must be in mode decrypt.
+// DecryptStoredNotes stores the encrypted notes as plaintext again; cipher must be in mode decrypt. text_length
+// stays, text_enc is cleared. Board keys are kept, see DeleteBoardKeys.
 func DecryptStoredNotes(ctx context.Context, db *bun.DB, cipher NoteTextCipher, opts ConversionOptions) (ConversionResult, error) {
-	panic("not implemented")
+	return convertStoredNotes(ctx, db, cipher, false, opts, conversionHooks{})
 }
 
 func convertStoredNotes(ctx context.Context, db *bun.DB, cipher NoteTextCipher, encrypt bool, opts ConversionOptions, hooks conversionHooks) (ConversionResult, error) {
-	panic("not implemented")
+	needed := contentkeys.ModeDecrypt
+	if encrypt {
+		needed = contentkeys.ModeOn
+	}
+	if cipher == nil || cipher.Mode() != needed {
+		return ConversionResult{}, fmt.Errorf("%w: the conversion needs mode %s", ErrConversionMode, needed)
+	}
+	opts, err := opts.normalized()
+	if err != nil {
+		return ConversionResult{}, err
+	}
+
+	c := &conversion{
+		db:      db,
+		cipher:  cipher,
+		encrypt: encrypt,
+		opts:    opts,
+		hooks:   hooks,
+		pacer:   &rowPacer{perSecond: opts.MaxRowsPerSecond, now: time.Now, sleep: sleepContext},
+	}
+	if opts.DryRun {
+		return c.dryRun(ctx)
+	}
+	if err := c.run(ctx); err != nil {
+		return c.totals(), err
+	}
+	result := c.totals()
+	result.Remaining, err = c.count(ctx)
+	if err != nil {
+		return result, fmt.Errorf("unable to count the remaining notes: %w", err)
+	}
+	return result, nil
+}
+
+// conversion is one run of convertStoredNotes.
+type conversion struct {
+	db      *bun.DB
+	cipher  NoteTextCipher
+	encrypt bool
+	opts    ConversionOptions
+	hooks   conversionHooks
+	pacer   *rowPacer
+
+	mu     sync.Mutex
+	result ConversionResult
+}
+
+// pending is the condition of the notes the conversion still has to convert, for the notes table with alias.
+func (c *conversion) pending(alias string) string {
+	if c.encrypt {
+		return alias + ".text_enc IS NULL"
+	}
+	return alias + ".text_enc IS NOT NULL"
+}
+
+func (c *conversion) totals() ConversionResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.result
+}
+
+func (c *conversion) count(ctx context.Context) (int, error) {
+	n, err := c.db.NewSelect().TableExpr("notes AS n").Where(c.pending("n")).Count(ctx)
+	return int(n), err
+}
+
+func (c *conversion) dryRun(ctx context.Context) (ConversionResult, error) {
+	var counts struct {
+		Boards int `bun:"boards"`
+		Notes  int `bun:"notes"`
+	}
+	err := c.db.NewSelect().
+		TableExpr("notes AS n").
+		ColumnExpr("count(DISTINCT n.board) AS boards").
+		ColumnExpr("count(*) AS notes").
+		Where(c.pending("n")).
+		Scan(ctx, &counts)
+	if err != nil {
+		return ConversionResult{}, fmt.Errorf("unable to count the notes to convert: %w", err)
+	}
+	return ConversionResult{Boards: counts.Boards, Notes: counts.Notes, Remaining: counts.Notes}, nil
+}
+
+// run hands the boards with pending notes to the workers until all are handled or one fails.
+func (c *conversion) run(ctx context.Context) error {
+	group, ctx := errgroup.WithContext(ctx)
+	boards := make(chan uuid.UUID)
+	group.Go(func() error {
+		defer close(boards)
+		after := uuid.Nil()
+		for {
+			var page []struct {
+				ID uuid.UUID `bun:"id"`
+			}
+			err := c.db.NewSelect().
+				TableExpr("boards AS b").
+				Column("b.id").
+				Where("b.id > ?", after).
+				Where("EXISTS (SELECT 1 FROM notes AS n WHERE n.board = b.id AND "+c.pending("n")+")").
+				Order("b.id").
+				Limit(int64(boardPageSize)).
+				Scan(ctx, &page)
+			if err != nil {
+				return fmt.Errorf("unable to read the boards to convert: %w", err)
+			}
+			for _, board := range page {
+				select {
+				case boards <- board.ID:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			if len(page) < boardPageSize {
+				return nil
+			}
+			after = page[len(page)-1].ID
+		}
+	})
+	for range c.opts.Workers {
+		group.Go(func() error {
+			for board := range boards {
+				if err := c.board(ctx, board); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	return group.Wait()
+}
+
+// conversionRow is a pending note as the conversion reads it.
+type conversionRow struct {
+	ID      uuid.UUID `bun:"id"`
+	Text    *string   `bun:"text"`
+	TextEnc []byte    `bun:"text_enc"`
+}
+
+// board converts the pending notes of the board in batches, each in its own transaction.
+func (c *conversion) board(ctx context.Context, board uuid.UUID) error {
+	after := uuid.Nil()
+	converted, locked := 0, false
+	for {
+		var rows []conversionRow
+		batchConverted, batchChanged := 0, 0
+		err := c.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			got, err := lockBoardForConversion(ctx, tx, board)
+			if err != nil {
+				return err
+			}
+			if !got {
+				locked = true
+				return nil
+			}
+			err = tx.NewSelect().
+				TableExpr("notes AS n").
+				Column("n.id", "n.text", "n.text_enc").
+				Where("n.board = ?", board).
+				Where(c.pending("n")).
+				Where("n.id > ?", after).
+				Order("n.id").
+				Limit(int64(c.opts.BatchSize)).
+				Scan(ctx, &rows)
+			if err != nil {
+				return fmt.Errorf("unable to read the notes: %w", err)
+			}
+			for _, row := range rows {
+				updated, err := c.convert(ctx, tx, board, row)
+				if err != nil {
+					return err
+				}
+				if updated {
+					batchConverted++
+				} else {
+					batchChanged++
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("board %s: %w", board, err)
+		}
+		if locked {
+			break
+		}
+		converted += batchConverted
+		c.mu.Lock()
+		c.result.Notes += batchConverted
+		c.result.Changed += batchChanged
+		c.mu.Unlock()
+		if err := c.pacer.wait(ctx, len(rows)); err != nil {
+			return err
+		}
+		if len(rows) < c.opts.BatchSize {
+			break
+		}
+		after = rows[len(rows)-1].ID
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if converted > 0 {
+		c.result.Boards++
+	}
+	if locked {
+		c.result.LockedBoards++
+	}
+	if c.opts.Progress != nil {
+		c.opts.Progress(ConversionProgress{Boards: c.result.Boards, Notes: c.result.Notes})
+	}
+	return nil
+}
+
+// convert converts one note and updates it only while it still has the text that was read. It reports whether the
+// note was updated. Errors name the note, never its text.
+func (c *conversion) convert(ctx context.Context, tx bun.Tx, board uuid.UUID, row conversionRow) (bool, error) {
+	update := tx.NewUpdate().Table("notes").Where("id = ?", row.ID)
+	if c.encrypt {
+		if row.Text == nil {
+			return false, nil
+		}
+		sealed, err := c.cipher.Seal(ctx, contentcrypto.FieldNoteText, board, row.ID, *row.Text)
+		if err != nil {
+			return false, fmt.Errorf("unable to encrypt the text of note %s: %w", row.ID, err)
+		}
+		update = update.
+			Set("text = NULL").
+			Set("text_enc = ?", sealed).
+			Set("text_length = ?", utf8.RuneCountInString(*row.Text)).
+			Where("text_enc IS NULL").
+			Where("text = ?", *row.Text)
+	} else {
+		text, err := c.cipher.Open(ctx, contentcrypto.FieldNoteText, board, row.ID, row.TextEnc)
+		if err != nil {
+			return false, fmt.Errorf("unable to decrypt the text of note %s: %w", row.ID, err)
+		}
+		update = update.
+			Set("text = ?", text).
+			Set("text_enc = NULL").
+			Set("text_length = ?", utf8.RuneCountInString(text)).
+			Where("text IS NULL").
+			Where("text_enc = ?", row.TextEnc)
+	}
+	if c.hooks.beforeUpdate != nil {
+		c.hooks.beforeUpdate(ctx, row.ID)
+	}
+	res, err := update.Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("unable to store note %s: %w", row.ID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 // lockBoardForConversion takes the transaction level advisory lock of the board for conversions, without waiting.
 func lockBoardForConversion(ctx context.Context, tx bun.IDB, board uuid.UUID) (bool, error) {
-	panic("not implemented")
+	var locked bool
+	err := tx.NewRaw("SELECT pg_try_advisory_xact_lock(?, hashtext(?::text))", conversionLockClass, board.String()).Scan(ctx, &locked)
+	if err != nil {
+		return false, fmt.Errorf("unable to lock the board for the conversion: %w", err)
+	}
+	return locked, nil
 }
 
 // normalized returns the options with defaults or ErrInvalidConversionOptions.
 func (o ConversionOptions) normalized() (ConversionOptions, error) {
-	panic("not implemented")
+	if o.BatchSize < 0 || o.BatchSize > MaxConversionBatchSize {
+		return o, fmt.Errorf("%w: the batch size must be between 1 and %d", ErrInvalidConversionOptions, MaxConversionBatchSize)
+	}
+	if o.Workers < 0 {
+		return o, fmt.Errorf("%w: the number of workers cannot be negative", ErrInvalidConversionOptions)
+	}
+	if o.MaxRowsPerSecond < 0 {
+		return o, fmt.Errorf("%w: the rate limit cannot be negative", ErrInvalidConversionOptions)
+	}
+	if o.BatchSize == 0 {
+		o.BatchSize = MaxConversionBatchSize
+	}
+	if o.Workers == 0 {
+		o.Workers = 1
+	}
+	if o.MaxRowsPerSecond > 0 && o.MaxRowsPerSecond < o.BatchSize {
+		o.BatchSize = o.MaxRowsPerSecond
+	}
+	return o, nil
 }
 
-// DeleteBoardKeys deletes all board keys once no note is encrypted any more and returns their number.
+// DeleteBoardKeys deletes all board keys once no note is encrypted any more and returns their number; otherwise it
+// returns ErrEncryptedNotesRemain and deletes nothing. It blocks writes on notes for the check and the deletion
+// (SHARE lock, waiting at most DefaultLockTimeout), so no encrypted note can appear in between.
 func DeleteBoardKeys(ctx context.Context, db *bun.DB) (int, error) {
-	panic("not implemented")
+	var deleted int64
+	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := setLockTimeout(ctx, tx, DefaultLockTimeout); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "LOCK TABLE notes IN SHARE MODE"); err != nil {
+			return fmt.Errorf("unable to lock the notes: %w", err)
+		}
+		encrypted, err := tx.NewSelect().TableExpr("notes AS n").Where("n.text_enc IS NOT NULL").Exists(ctx)
+		if err != nil {
+			return err
+		}
+		if encrypted {
+			return ErrEncryptedNotesRemain
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM board_keys")
+		if err != nil {
+			return err
+		}
+		deleted, err = res.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return int(deleted), nil
 }
 
 // GetPlaintextLock returns the state of the constraint PlaintextLockConstraint.
 func GetPlaintextLock(ctx context.Context, db bun.IDB) (PlaintextLockState, error) {
-	panic("not implemented")
+	var validated bool
+	err := db.NewRaw("SELECT convalidated FROM pg_constraint WHERE conrelid = 'notes'::regclass AND conname = ?",
+		PlaintextLockConstraint).Scan(ctx, &validated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PlaintextLockState{}, nil
+	}
+	if err != nil {
+		return PlaintextLockState{}, fmt.Errorf("unable to read the plaintext lock: %w", err)
+	}
+	return PlaintextLockState{Present: true, Validated: validated}, nil
 }
 
-// LockPlaintext sets the constraint PlaintextLockConstraint and reports whether it changed anything.
+// LockPlaintext sets the constraint PlaintextLockConstraint (CHECK (text IS NULL)) and reports whether it changed
+// anything. It refuses with ErrPlaintextNotesRemain while a note has a plaintext text.
+//
+// The constraint is added NOT VALID in a first transaction, which needs the exclusive lock on notes only for a
+// moment, and validated in a second one, which scans the notes without blocking reads and writes. Both wait at most
+// lockTimeout (DefaultLockTimeout when zero or less) for their lock. If a plaintext note appeared in between, the
+// validation fails, the constraint is removed again and ErrPlaintextNotesRemain is returned. A lock that was added
+// but not validated is validated by the next call.
 func LockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (bool, error) {
-	panic("not implemented")
+	state, err := GetPlaintextLock(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if state.Present && state.Validated {
+		return false, nil
+	}
+	plaintext, err := db.NewSelect().TableExpr("notes AS n").Where("n.text IS NOT NULL").Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("unable to check for plaintext notes: %w", err)
+	}
+	if plaintext {
+		return false, ErrPlaintextNotesRemain
+	}
+
+	if !state.Present {
+		err = db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			if err := setLockTimeout(ctx, tx, lockTimeout); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "ALTER TABLE notes ADD CONSTRAINT "+PlaintextLockConstraint+" CHECK (text IS NULL) NOT VALID")
+			return err
+		})
+		if err != nil {
+			return false, fmt.Errorf("unable to add the plaintext lock: %w", err)
+		}
+	}
+
+	err = db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := setLockTimeout(ctx, tx, lockTimeout); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "ALTER TABLE notes VALIDATE CONSTRAINT "+PlaintextLockConstraint)
+		return err
+	})
+	if sqlState(err) == "23514" {
+		if _, unlockErr := UnlockPlaintext(ctx, db, lockTimeout); unlockErr != nil {
+			return false, fmt.Errorf("%w; the lock could not be removed again: %w", ErrPlaintextNotesRemain, unlockErr)
+		}
+		return false, ErrPlaintextNotesRemain
+	}
+	if err != nil {
+		return false, fmt.Errorf("unable to validate the plaintext lock, it refuses new plaintext but is not validated; "+
+			"run lock again or unlock: %w", err)
+	}
+	return true, nil
 }
 
-// UnlockPlaintext removes the constraint PlaintextLockConstraint and reports whether it existed.
+// UnlockPlaintext removes the constraint PlaintextLockConstraint and reports whether it existed. It waits at most
+// lockTimeout (DefaultLockTimeout when zero or less) for the exclusive lock on notes.
 func UnlockPlaintext(ctx context.Context, db *bun.DB, lockTimeout time.Duration) (bool, error) {
-	panic("not implemented")
+	state, err := GetPlaintextLock(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if !state.Present {
+		return false, nil
+	}
+	err = db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := setLockTimeout(ctx, tx, lockTimeout); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "ALTER TABLE notes DROP CONSTRAINT IF EXISTS "+PlaintextLockConstraint)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("unable to remove the plaintext lock: %w", err)
+	}
+	return true, nil
 }
 
-// rowPacer limits rows per second over all workers.
+// setLockTimeout limits the wait for locks to the rest of the transaction.
+func setLockTimeout(ctx context.Context, tx bun.Tx, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = DefaultLockTimeout
+	}
+	_, err := tx.ExecContext(ctx, "SELECT set_config('lock_timeout', ?, true)", fmt.Sprintf("%dms", timeout.Milliseconds()))
+	if err != nil {
+		return fmt.Errorf("unable to set the lock timeout: %w", err)
+	}
+	return nil
+}
+
+// sqlState returns the SQLSTATE of a database error or "".
+func sqlState(err error) string {
+	var driver interface{ SQLState() string }
+	if err == nil || !errors.As(err, &driver) {
+		return ""
+	}
+	return driver.SQLState()
+}
+
+// rowPacer limits rows per second over all workers. Each batch is accounted after it was converted: it may not end
+// before its rows fit into the rate, counted from the end of the previous batch. A slow batch needs no pause, but it
+// is no credit for a burst afterwards.
 type rowPacer struct {
 	perSecond int
 	now       func() time.Time
 	sleep     func(ctx context.Context, d time.Duration) error
+
+	mu   sync.Mutex
+	last time.Time
 }
 
 // wait accounts n rows that were just converted and waits until they fit into the rate.
 func (p *rowPacer) wait(ctx context.Context, n int) error {
-	panic("not implemented")
+	if p == nil || p.perSecond <= 0 || n <= 0 {
+		return nil
+	}
+	p.mu.Lock()
+	now := p.now()
+	if p.last.IsZero() {
+		p.last = now
+	}
+	due := p.last.Add(time.Duration(n) * time.Second / time.Duration(p.perSecond))
+	p.last = due
+	if due.Before(now) {
+		p.last = now
+	}
+	p.mu.Unlock()
+	if wait := due.Sub(now); wait > 0 {
+		return p.sleep(ctx, wait)
+	}
+	return nil
+}
+
+// sleepContext waits for d or until ctx is done.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
