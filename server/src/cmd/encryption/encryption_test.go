@@ -503,6 +503,12 @@ func TestDecrypt_KeepsTheBoardKeysWithoutTheOption(t *testing.T) {
 func TestDecrypt_DeletesTheBoardKeysWhenNothingIsEncryptedAnyMore(t *testing.T) {
 	k := newTestKey(t)
 	backend := decryptBackend(t, notes.ConversionResult{Boards: 2, Notes: 8})
+	backend.EXPECT().Status(mock.Anything, (*contentcrypto.Keyring)(nil)).Return(contentkeys.StatusReport{
+		Replicas: []contentkeys.ReplicaStatus{
+			{InstanceID: "scrumlr-backend-0", Mode: contentkeys.ModeDecrypt},
+			{InstanceID: "old-pod", Mode: contentkeys.ModeOn, Stale: true},
+		},
+	}, nil)
 	backend.EXPECT().DeleteBoardKeys(mock.Anything).Return(2, nil)
 	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
 	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
@@ -515,6 +521,25 @@ func TestDecrypt_DeletesTheBoardKeysWhenNothingIsEncryptedAnyMore(t *testing.T) 
 	require.NoError(t, r.err)
 	assert.JSONEq(t, `{"direction":"decrypt","dryRun":false,"completed":true,"boards":2,"lockedBoards":0,"notes":8,`+
 		`"changed":0,"remaining":0,"boardKeysDeleted":2}`, r.out)
+}
+
+func TestDecrypt_KeepsTheBoardKeysWhileAReplicaRunsInModeOn(t *testing.T) {
+	k := newTestKey(t)
+	backend := decryptBackend(t, notes.ConversionResult{Boards: 1, Notes: 2})
+	backend.EXPECT().Status(mock.Anything, (*contentcrypto.Keyring)(nil)).Return(contentkeys.StatusReport{
+		Replicas: []contentkeys.ReplicaStatus{{InstanceID: "scrumlr-backend-1", Mode: contentkeys.ModeOn}},
+	}, nil)
+	backend.EXPECT().WriteAudit(mock.Anything, entryWith(auditlog.ActionEncryptionMigrationStarted)).Return(nil)
+	backend.EXPECT().WriteAudit(mock.Anything, mock.MatchedBy(func(e auditlog.Entry) bool {
+		d, ok := e.Details.(auditlog.EncryptionMigrationFinishedDetails)
+		return ok && !d.Completed && d.BoardKeysDeleted == 0
+	})).Return(nil)
+	// no DeleteBoardKeys expected: the replica could still encrypt with a cached board key
+
+	r := run(t, backend, args(k.flags(), "encryption", "decrypt", "--delete-board-keys")...)
+
+	require.Error(t, r.err)
+	assert.Contains(t, r.err.Error(), "scrumlr-backend-1")
 }
 
 func TestDecrypt_KeepsTheBoardKeysWhileEncryptedNotesRemain(t *testing.T) {

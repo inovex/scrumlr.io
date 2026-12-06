@@ -38,6 +38,7 @@ import (
 	"scrumlr.io/server/cmd/admin"
 	"scrumlr.io/server/cmd/boards"
 	"scrumlr.io/server/cmd/database"
+	"scrumlr.io/server/cmd/encryption"
 	"scrumlr.io/server/cmd/healthcheck"
 	"scrumlr.io/server/logger"
 	"scrumlr.io/server/realtime"
@@ -63,6 +64,7 @@ func main() {
 			database.RegisterDatabaseCommands(),
 			boards.RegisterBoardCommands(),
 			admin.Command(),
+			encryption.Command(),
 		},
 		Flags: []cli.Flag{
 			&cli.IntFlag{
