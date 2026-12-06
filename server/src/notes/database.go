@@ -2,6 +2,7 @@ package notes
 
 import (
 	"context"
+	"database/sql"
 
 	"uuid"
 
@@ -24,40 +25,68 @@ func NewNotesDatabase(database *bun.DB, cipher NoteTextCipher) NotesDatabase {
 }
 
 func (d *DB) CreateNote(ctx context.Context, insert DatabaseNoteInsert) (DatabaseNote, error) {
-	var note DatabaseNote
-	_, err := d.db.NewInsert().
-		Model(&insert).
+	id := uuid.New()
+	text, err := d.storeText(ctx, insert.Board, id, insert.Text)
+	if err != nil {
+		return DatabaseNote{}, err
+	}
+
+	var row databaseNoteRow
+	_, err = d.db.NewInsert().
+		Model(&databaseNoteWrite{ID: id, Author: insert.Author, Board: insert.Board, Column: insert.Column, Text: text.Text, TextEnc: text.TextEnc, TextLength: text.Length}).
 		Value("rank", "coalesce((SELECT COUNT(*) as rank FROM notes WHERE board = ? AND \"column\" = ? AND stack IS NULL), 0)", insert.Board, insert.Column).
 		Returning("*").
-		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, insert.Board), &note)
+		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, insert.Board), &row)
+	if err != nil {
+		return DatabaseNote{}, err
+	}
 
-	return note, err
+	return row.note(insert.Text), nil
 }
 
 func (d *DB) ImportNote(ctx context.Context, insert DatabaseNoteImport) (DatabaseNote, error) {
-	var note DatabaseNote
-	_, err := d.db.NewInsert().
-		Model(&insert).
-		Returning("*").
-		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, insert.Board), &note)
+	id := uuid.New()
+	text, err := d.storeText(ctx, insert.Board, id, insert.Text)
+	if err != nil {
+		return DatabaseNote{}, err
+	}
 
-	return note, err
+	write := databaseNoteWrite{ID: id, Author: insert.Author, Board: insert.Board, Text: text.Text, TextEnc: text.TextEnc, TextLength: text.Length}
+	if insert.Position != nil {
+		write.Column = insert.Position.Column
+		write.Rank = insert.Position.Rank
+		write.Stack = insert.Position.Stack
+	}
+
+	var row databaseNoteRow
+	_, err = d.db.NewInsert().
+		Model(&write).
+		Returning("*").
+		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, insert.Board), &row)
+	if err != nil {
+		return DatabaseNote{}, err
+	}
+
+	return row.note(insert.Text), nil
 }
 
 func (d *DB) Get(ctx context.Context, id uuid.UUID) (DatabaseNote, error) {
-	var note DatabaseNote
+	var row databaseNoteRow
 	err := d.db.NewSelect().
-		Model((*DatabaseNote)(nil)).
+		Model(&row).
 		Where("id = ?", id).
-		Scan(ctx, &note)
+		Scan(ctx)
+	if err != nil {
+		return DatabaseNote{}, err
+	}
 
-	return note, err
+	return d.toNote(ctx, row)
 }
 
 func (d *DB) GetAll(ctx context.Context, board uuid.UUID, columns ...uuid.UUID) ([]DatabaseNote, error) {
-	var notes []DatabaseNote
+	var rows []databaseNoteRow
 	query := d.db.NewSelect().
-		Model((*DatabaseNote)(nil)).
+		Model(&rows).
 		Where("board = ?", board)
 
 	if len(columns) > 0 {
@@ -66,37 +95,74 @@ func (d *DB) GetAll(ctx context.Context, board uuid.UUID, columns ...uuid.UUID) 
 
 	err := query.
 		OrderExpr("\"column\", stack DESC, rank DESC").
-		Scan(ctx, &notes)
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	return notes, err
+	return d.toNotes(ctx, rows)
 }
 
 func (d *DB) GetChildNotes(ctx context.Context, parentNote uuid.UUID) ([]DatabaseNote, error) {
-	var notes []DatabaseNote
+	var rows []databaseNoteRow
 	err := d.db.NewSelect().
-		Model((*DatabaseNote)(nil)).
+		Model(&rows).
 		Where("stack = ?", parentNote).
 		Order("rank ASC").
-		Scan(ctx, &notes)
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	return notes, err
+	return d.toNotes(ctx, rows)
 }
 
 func (d *DB) UpdateNote(ctx context.Context, caller uuid.UUID, update DatabaseNoteUpdate) (DatabaseNote, error) {
 	var note DatabaseNote
 	var err error
 
+	var text *storedText
+	if update.Text != nil {
+		stored, err := d.storeText(ctx, update.Board, update.ID, *update.Text)
+		if err != nil {
+			return DatabaseNote{}, err
+		}
+		text = &stored
+	}
+
 	if update.Text != nil && update.Position == nil {
-		note, err = d.updateNoteText(ctx, update)
+		note, err = d.updateNoteText(ctx, update, *text)
 	} else if update.Position != nil {
 		if update.Position.Stack == nil {
-			note, err = d.updateNoteWithoutStack(ctx, update)
+			note, err = d.updateNoteWithoutStack(ctx, update, text)
 		} else {
-			note, err = d.updateNoteWithStack(ctx, update)
+			note, err = d.updateNoteWithStack(ctx, update, text)
 		}
 	}
 
 	return note, err
+}
+
+// setText sets the stored text of a note: plaintext or ciphertext, the other column NULL, and its length.
+func setText(query *bun.UpdateQuery, text storedText) *bun.UpdateQuery {
+	return query.
+		Set("text = ?", text.Text).
+		Set("text_enc = ?", text.TextEnc).
+		Set("text_length = ?", text.Length)
+}
+
+// updatedNote returns the note an update returned; a text set by the update is known and not opened again.
+func (d *DB) updatedNote(ctx context.Context, rows []databaseNoteRow, err error, update DatabaseNoteUpdate) (DatabaseNote, error) {
+	if err != nil {
+		return DatabaseNote{}, err
+	}
+	if len(rows) == 0 {
+		return DatabaseNote{}, sql.ErrNoRows
+	}
+	if update.Text != nil {
+		return rows[0].note(*update.Text), nil
+	}
+	return d.toNote(ctx, rows[0])
 }
 
 func (d *DB) DeleteNote(ctx context.Context, caller uuid.UUID, boardID uuid.UUID, id uuid.UUID, deleteStack bool) error {
@@ -146,7 +212,8 @@ func (d *DB) DeleteNote(ctx context.Context, caller uuid.UUID, boardID uuid.UUID
 				})
 		})
 
-	var notes []DatabaseNote
+	// the deleted row is not read: its text is not needed, so a ciphertext is not opened
+	var notes []databaseNoteRow
 
 	if deleteStack {
 		_, err := d.db.NewDelete().
@@ -194,21 +261,19 @@ func (d *DB) DeleteNote(ctx context.Context, caller uuid.UUID, boardID uuid.UUID
 	return err
 }
 
-func (d *DB) updateNoteText(ctx context.Context, update DatabaseNoteUpdate) (DatabaseNote, error) {
-	var note DatabaseNote
-	_, err := d.db.NewUpdate().
-		Model(&update).
-		Column("text", "edited").
+func (d *DB) updateNoteText(ctx context.Context, update DatabaseNoteUpdate, text storedText) (DatabaseNote, error) {
+	var rows []databaseNoteRow
+	_, err := setText(d.db.NewUpdate().Model((*databaseNoteRow)(nil)), text).
+		Set("edited = ?", update.Edited).
 		Where("id = ?", update.ID).
 		Where("board = ?", update.Board).
-		Where("id = ?", update.ID).
 		Returning("*").
-		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &note)
+		Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &rows)
 
-	return note, err
+	return d.updatedNote(ctx, rows, err, update)
 }
 
-func (d *DB) updateNoteWithoutStack(ctx context.Context, update DatabaseNoteUpdate) (DatabaseNote, error) {
+func (d *DB) updateNoteWithoutStack(ctx context.Context, update DatabaseNoteUpdate, text *storedText) (DatabaseNote, error) {
 	// select previous configuration of note to update
 	previous := d.db.NewSelect().
 		Model((*DatabaseNote)(nil)).
@@ -295,17 +360,17 @@ func (d *DB) updateNoteWithoutStack(ctx context.Context, update DatabaseNoteUpda
 		Where("id = ?", update.ID).
 		Where("board = ?", update.Board).
 		Returning("*")
-	if update.Text != nil {
-		query = query.Set("text = ?", &update.Text)
+	if text != nil {
+		query = setText(query, *text)
 	}
 
-	var note []DatabaseNote
-	_, err := query.Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &note)
+	var rows []databaseNoteRow
+	_, err := query.Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &rows)
 
-	return note[0], err
+	return d.updatedNote(ctx, rows, err, update)
 }
 
-func (d *DB) updateNoteWithStack(ctx context.Context, update DatabaseNoteUpdate) (DatabaseNote, error) {
+func (d *DB) updateNoteWithStack(ctx context.Context, update DatabaseNoteUpdate, text *storedText) (DatabaseNote, error) {
 	// select previous configuration of note to update
 	previous := d.db.NewSelect().
 		Model((*DatabaseNote)(nil)).
@@ -441,26 +506,29 @@ func (d *DB) updateNoteWithStack(ctx context.Context, update DatabaseNoteUpdate)
 		Where("id = ?", update.ID).
 		Where("board = ?", update.Board).
 		Returning("*")
-	if update.Text != nil {
-		query = query.Set("text = ?", &update.Text)
+	if text != nil {
+		query = setText(query, *text)
 	}
 
-	var note []DatabaseNote
-	_, err := query.Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &note)
+	var rows []databaseNoteRow
+	_, err := query.Exec(common.ContextWithValues(ctx, "Database", d, identifiers.BoardIdentifier, update.Board), &rows)
 
-	return note[0], err
+	return d.updatedNote(ctx, rows, err, update)
 }
 
 func (d *DB) GetStack(ctx context.Context, noteID uuid.UUID) ([]DatabaseNote, error) {
-	var notes []DatabaseNote
+	var rows []databaseNoteRow
 	err := d.db.NewSelect().
-		Model(&notes).
+		Model(&rows).
 		Where("id = ?", noteID).
 		WhereOr("stack = ?", noteID).
 		OrderExpr("rank ASC NULLS FIRST").
 		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	return notes, err
+	return d.toNotes(ctx, rows)
 }
 
 func (d *DB) GetPrecondition(ctx context.Context, id uuid.UUID, board uuid.UUID, caller uuid.UUID) (Precondition, error) {
@@ -492,12 +560,15 @@ func (d *DB) GetPrecondition(ctx context.Context, id uuid.UUID, board uuid.UUID,
 }
 
 func (d *DB) GetByUserAndBoard(ctx context.Context, user uuid.UUID, board uuid.UUID) ([]DatabaseNote, error) {
-	var notes []DatabaseNote
+	var rows []databaseNoteRow
 	err := d.db.NewSelect().
-		Model((*DatabaseNote)(nil)).
+		Model(&rows).
 		Where("note.board = ?", board).
 		Where("note.author = ?", user).
-		Scan(ctx, &notes)
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	return notes, err
+	return d.toNotes(ctx, rows)
 }
