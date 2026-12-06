@@ -685,6 +685,20 @@ func run(ctx context.Context, cli *cli.Command) error {
 	columnTemplateService := initializer.InitializeColumnTemplateService()
 	boardTemplateService := initializer.InitializeBoardTemplateService(columnTemplateService)
 
+	// flags are checked before the content encryption starts, which may store a changed mode
+	auditRetentionDays := cli.Int("audit-retention-days")
+	if auditRetentionDays < 1 {
+		return fmt.Errorf("audit-retention-days must be at least 1, got %d", auditRetentionDays)
+	}
+	var backupRetentionDays *int
+	if cli.IsSet("backup-retention-days") {
+		days := cli.Int("backup-retention-days")
+		if days < 1 {
+			return fmt.Errorf("backup-retention-days must be at least 1, got %d", days)
+		}
+		backupRetentionDays = &days
+	}
+
 	// changes of instance admins are recorded after they were made (best effort)
 	auditWriter := initializer.InitializeAuditWriter()
 	// checks the content encryption configuration before the server accepts requests; the notes, board and data
@@ -761,10 +775,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 	boardTemplateRoutes := routesInitializer.InitializeBoardTemplateRoutes(boardTemplateApi)
 	columnTemplateRoutes := routesInitializer.InitializeColumnTemplateRoutes(columnTemplateApi)
 	recommendedTemplateRoutes := boardtemplates.NewRecommendedTemplatesRouter(instanceTemplateService)
-	auditRetentionDays := cli.Int("audit-retention-days")
-	if auditRetentionDays < 1 {
-		return fmt.Errorf("audit-retention-days must be at least 1, got %d", auditRetentionDays)
-	}
 
 	adminAuditLogRoutes := auditlog.NewRouter(auditlog.NewAPI(initializer.InitializeAuditLogService(auditRetentionDays)))
 	adminSettingsRoutes := instancesettings.NewRouter(instancesettings.NewAPI(settingsService, instancesettings.WithAuditWriter(auditWriter)))
@@ -773,14 +783,6 @@ func run(ctx context.Context, cli *cli.Command) error {
 	instanceAdminService := initializer.InitializeInstanceAdminService()
 	adminAdminsRoutes := users.NewAdminsRouter(instanceAdminService, users.WithAuditWriter(auditWriter))
 	adminLookupAPI := adminlookup.NewAPI(initializer.InitializeAdminLookupService(auditWriter))
-	var backupRetentionDays *int
-	if cli.IsSet("backup-retention-days") {
-		days := cli.Int("backup-retention-days")
-		if days < 1 {
-			return fmt.Errorf("backup-retention-days must be at least 1, got %d", days)
-		}
-		backupRetentionDays = &days
-	}
 	dataProtectionAPI := dataprotection.NewAPI(initializer.InitializeDataProtectionService(auditWriter, boardService, noteService, sessionService, backupRetentionDays))
 
 	s := api.New(
