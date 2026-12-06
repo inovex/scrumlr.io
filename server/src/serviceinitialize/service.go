@@ -48,8 +48,8 @@ type ServiceInitializer struct {
 	checkOrigin     bool
 	cache           *cache.Cache
 	client          *http.Client
-	// contentKeys seals and opens board contents; nil until InitializeContentKeyService started it
-	contentKeys *contentkeys.Service
+	// contentKeys seals and opens board contents; nil until InitializeContentKeyService or UseContentKeys set it
+	contentKeys ContentKeys
 }
 
 func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cache, passwordEncoder encoder.PasswordEncoder) ServiceInitializer {
@@ -67,7 +67,7 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 
 func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService, settings instancesettings.Reader) boards.BoardService {
 	boardDB := boards.NewBoardDatabase(init.db, init.clock)
-	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, init.boardKeyForgetter())
+	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, init.requireContentKeys("board"))
 
 	return boardService
 }
@@ -174,7 +174,7 @@ func (init *ServiceInitializer) InitializeContentKeyService(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	init.contentKeys = service
+	init.UseContentKeys(service)
 	return service, nil
 }
 
@@ -186,29 +186,13 @@ type ContentKeys interface {
 
 // UseContentKeys sets the content key service of the services initialized afterwards.
 func (init *ServiceInitializer) UseContentKeys(keys ContentKeys) {
-	panic("not implemented")
+	init.contentKeys = keys
 }
 
-// noteTextCipher is the content key service for the notes; without one the notes are stored as plaintext.
-func (init *ServiceInitializer) noteTextCipher() notes.NoteTextCipher {
+// requireContentKeys stops the start of a service that would otherwise store contents without knowing the mode.
+func (init *ServiceInitializer) requireContentKeys(service string) ContentKeys {
 	if init.contentKeys == nil {
-		return nil
-	}
-	return init.contentKeys
-}
-
-// boardKeyForgetter is the content key service for board deletions; without one there are no keys to forget.
-func (init *ServiceInitializer) boardKeyForgetter() boards.BoardKeyForgetter {
-	if init.contentKeys == nil {
-		return nil
-	}
-	return init.contentKeys
-}
-
-// deletedBoardKeyForgetter is the content key service for the deletions of admins.
-func (init *ServiceInitializer) deletedBoardKeyForgetter() dataprotection.BoardKeyForgetter {
-	if init.contentKeys == nil {
-		return nil
+		panic("serviceinitialize: the " + service + " service needs the content key service; initialize it first")
 	}
 	return init.contentKeys
 }
@@ -240,12 +224,12 @@ func (init *ServiceInitializer) InitializeDataProtectionService(audit auditlog.W
 		revocation.NewPublisher(init.broker, init.clock),
 		init.clock,
 		backupRetentionDays,
-		init.deletedBoardKeyForgetter(),
+		init.requireContentKeys("data protection"),
 	)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {
-	notesDB := notes.NewNotesDatabase(init.db, init.noteTextCipher())
+	notesDB := notes.NewNotesDatabase(init.db, init.requireContentKeys("notes"))
 	boardsDB := boards.NewBoardDatabase(init.db, init.clock)
 	boardLastModifiedUpdater := boards.NewLastModifiedUpdater(boardsDB, init.clock)
 	notesService := notes.NewNotesService(notesDB, init.broker, init.cache, boardLastModifiedUpdater)

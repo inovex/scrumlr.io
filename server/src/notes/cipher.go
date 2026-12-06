@@ -23,12 +23,15 @@ type NoteTextCipher interface {
 // plaintext and opens nothing.
 type PlaintextCipher struct{}
 
-func (PlaintextCipher) Mode() contentkeys.Mode { panic("not implemented") }
+// Mode is off.
+func (PlaintextCipher) Mode() contentkeys.Mode { return contentkeys.ModeOff }
 
+// Seal fails: in mode off nothing is encrypted.
 func (PlaintextCipher) Seal(context.Context, contentcrypto.Field, uuid.UUID, uuid.UUID, string) ([]byte, error) {
-	panic("not implemented")
+	return nil, contentkeys.ErrNotWriting
 }
 
+// Open fails: in mode off there are no keys.
 func (PlaintextCipher) Open(context.Context, contentcrypto.Field, uuid.UUID, uuid.UUID, []byte) (string, error) {
-	panic("not implemented")
+	return "", contentkeys.ErrEncryptionOff
 }

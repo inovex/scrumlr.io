@@ -16,8 +16,12 @@ type DB struct {
 	cipher NoteTextCipher
 }
 
-// NewNotesDatabase stores and reads note texts as plaintext or ciphertext, depending on the mode of the cipher.
+// NewNotesDatabase stores and reads note texts as plaintext or ciphertext, depending on the mode of the cipher. The
+// cipher is required, also in mode off (PlaintextCipher), so a missing key service never means plaintext.
 func NewNotesDatabase(database *bun.DB, cipher NoteTextCipher) NotesDatabase {
+	if cipher == nil {
+		panic("notes: a note text cipher is required to store note texts")
+	}
 	db := new(DB)
 	db.db = database
 	db.cipher = cipher

@@ -21,6 +21,9 @@ const maxNoteTextLength = 2048
 // errNoteTextLength is returned for an empty note text or one with more than maxNoteTextLength characters.
 var errNoteTextLength = fmt.Errorf("note text must have between 1 and %d characters", maxNoteTextLength)
 
+// errNoText is returned for a stored note that has neither a plaintext nor a ciphertext.
+var errNoText = errors.New("note has neither a text nor an encrypted text")
+
 // errCiphertextWhileOff is returned when a note text is encrypted although content encryption is off.
 var errCiphertextWhileOff = errors.New("note text is encrypted but content encryption is off")
 
@@ -63,9 +66,6 @@ type storedText struct {
 }
 
 func (d *DB) mode() contentkeys.Mode {
-	if d.cipher == nil {
-		return contentkeys.ModeOff
-	}
 	return d.cipher.Mode()
 }
 
@@ -90,7 +90,7 @@ func (d *DB) storeText(ctx context.Context, board, note uuid.UUID, text string) 
 func (d *DB) readText(ctx context.Context, row databaseNoteRow) (string, error) {
 	if row.TextEnc == nil {
 		if row.Text == nil {
-			return "", nil
+			return "", fmt.Errorf("note %s: %w", row.ID, errNoText)
 		}
 		return *row.Text, nil
 	}
