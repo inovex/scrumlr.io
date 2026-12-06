@@ -85,6 +85,9 @@ func start(ctx context.Context, cfg Config, db Database, audit auditlog.Writer, 
 		if err := checkOff(ctx, db); err != nil {
 			return nil, err
 		}
+		if err := checkPlaintextUnlocked(ctx, db, cfg.Mode); err != nil {
+			return nil, err
+		}
 	} else {
 		ring, err = LoadKeyring(cfg)
 		if err != nil {
@@ -94,6 +97,9 @@ func start(ctx context.Context, cfg Config, db Database, audit auditlog.Writer, 
 			return nil, fmt.Errorf("%w: mode %s needs the keys or the keys file", ErrKeyringRequired, cfg.Mode)
 		}
 		missing, err = checkKeyring(ctx, cfg, db, ring)
+		if err == nil && cfg.Mode == ModeDecrypt {
+			err = checkPlaintextUnlocked(ctx, db, cfg.Mode)
+		}
 		if err != nil {
 			ring.Close()
 			return nil, err

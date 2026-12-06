@@ -163,15 +163,7 @@ func rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, wr
 // checkRewrapKeyring makes sure the active key is confirmed, every key matches its stored check value and all live
 // replicas run with the active key.
 func checkRewrapKeyring(ctx context.Context, db Database, keyring *contentcrypto.Keyring, heartbeatInterval time.Duration) error {
-	if heartbeatInterval <= 0 {
-		heartbeatInterval = DefaultHeartbeatInterval
-	}
 	active := keyring.ActiveVersion()
-	activeFingerprint, err := keyring.Fingerprint(active)
-	if err != nil {
-		return fmt.Errorf("rewrap: fingerprint of the active key version %d: %w", active, err)
-	}
-
 	checks, err := db.GetKeyChecks(ctx)
 	if err != nil {
 		return fmt.Errorf("rewrap: read the check values: %w", err)
@@ -193,21 +185,35 @@ func checkRewrapKeyring(ctx context.Context, db Database, keyring *contentcrypto
 		}
 	}
 
+	return checkLiveReplicasUseActiveKey(ctx, db, keyring, heartbeatInterval, "rewrap")
+}
+
+// checkLiveReplicasUseActiveKey returns ErrRolloutIncomplete unless every replica that is not stale reports the
+// active version and the active fingerprint of keyring. Stale replicas are ignored. operation prefixes the errors.
+func checkLiveReplicasUseActiveKey(ctx context.Context, db Database, keyring *contentcrypto.Keyring, heartbeatInterval time.Duration, operation string) error {
+	if heartbeatInterval <= 0 {
+		heartbeatInterval = DefaultHeartbeatInterval
+	}
+	active := keyring.ActiveVersion()
+	activeFingerprint, err := keyring.Fingerprint(active)
+	if err != nil {
+		return fmt.Errorf("%s: fingerprint of the active key version %d: %w", operation, active, err)
+	}
 	heartbeats, err := db.GetReplicaHeartbeats(ctx)
 	if err != nil {
-		return fmt.Errorf("rewrap: read the replicas: %w", err)
+		return fmt.Errorf("%s: read the replicas: %w", operation, err)
 	}
 	for _, h := range heartbeats {
 		if isStale(h.Age, heartbeatInterval) {
 			continue
 		}
 		if h.ActiveKEKVersion == nil || h.KeyringFingerprint == nil {
-			return fmt.Errorf("rewrap: %w: replica %s runs without content encryption keys; finish the rollout first",
-				ErrRolloutIncomplete, h.InstanceID)
+			return fmt.Errorf("%s: %w: replica %s runs without content encryption keys; finish the rollout first",
+				operation, ErrRolloutIncomplete, h.InstanceID)
 		}
 		if *h.ActiveKEKVersion != active || *h.KeyringFingerprint != activeFingerprint {
-			return fmt.Errorf("rewrap: %w: replica %s runs with active version %d (fingerprint %s) instead of version %d (fingerprint %s); "+
-				"finish the rollout first", ErrRolloutIncomplete, h.InstanceID, *h.ActiveKEKVersion, *h.KeyringFingerprint, active, activeFingerprint)
+			return fmt.Errorf("%s: %w: replica %s runs with active version %d (fingerprint %s) instead of version %d (fingerprint %s); "+
+				"finish the rollout first", operation, ErrRolloutIncomplete, h.InstanceID, *h.ActiveKEKVersion, *h.KeyringFingerprint, active, activeFingerprint)
 		}
 	}
 	return nil
