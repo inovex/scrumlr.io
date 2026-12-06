@@ -349,6 +349,9 @@ func validateDecisions(plan DeletionPlan, decisions []BoardDecision) error {
 // afterUserDeletion tells the boards about the deletion and revokes the sessions of the user. Failures are logged
 // only: the deletion is committed.
 func (s *service) afterUserDeletion(ctx context.Context, userID uuid.UUID, result userDeletion) {
+	for _, board := range result.deleted {
+		s.forgetBoardKey(board)
+	}
 	ctx = context.WithoutCancel(ctx)
 	log := logger.FromContext(ctx)
 	for _, board := range result.deleted {
@@ -396,11 +399,19 @@ func (s *service) DeleteBoard(ctx context.Context, actor, boardID uuid.UUID, req
 		return BoardDeletionReceipt{}, err
 	}
 
+	s.forgetBoardKey(boardID)
 	ctx = context.WithoutCancel(ctx)
 	if err := s.notifier.BoardDeleted(ctx, boardID); err != nil {
 		logger.FromContext(ctx).Errorw("unable to announce the deletion of a board", "board", boardID, "err", err)
 	}
 	return receipt, nil
+}
+
+// forgetBoardKey drops the cached content key of a board whose deletion is committed.
+func (s *service) forgetBoardKey(boardID uuid.UUID) {
+	if s.keys != nil {
+		s.keys.ForgetBoard(boardID)
+	}
 }
 
 // deleteBoardInTx counts and deletes a board and writes its audit entry. causedByUser is the deleted user whose

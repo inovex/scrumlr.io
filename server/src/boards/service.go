@@ -548,6 +548,9 @@ func (service *Service) Delete(ctx context.Context, id uuid.UUID) error {
 		return CreateBoardError(Internal, "failed to delete board", err)
 	}
 
+	if service.keys != nil {
+		service.keys.ForgetBoard(id)
+	}
 	service.deletedBoard(ctx, id)
 	boardDeletedCounter.Add(ctx, 1)
 
