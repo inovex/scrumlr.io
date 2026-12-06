@@ -15,4 +15,22 @@
 // Every replica reports its instance id (configured, else the hostname, i.e. the pod or container name, else a
 // random UUID), release, mode and active key in encryption_replicas right after the start and then periodically.
 // Heartbeats older than a day are deleted.
+//
+// # Rotation
+//
+// A key encryption key is rotated without touching a note: add the new version to the keyring of every replica,
+// make it active (and confirm its escrow), then call [Rewrap]. Rewrap unwraps the data key of each board key that
+// is not wrapped with the active version and wraps the same data key with the active version; the data key and its
+// version stay, so all sealed values remain readable. It works in batches, can be limited in rate, has a dry run
+// and only updates a board key that is unchanged since it was read, so it can run next to the server, be
+// cancelled at any time and simply be repeated.
+//
+// [Status] reports the stored mode, the board keys per key version with their oldest creation and rewrap, the
+// stored check values compared with a keyring, the notes per stored form and the replicas with their heartbeats,
+// including whether all replicas that are not stale run with the same active key. It contains fingerprints only.
+//
+// [CanRetireVersion] tells from a status report whether a version can be retired: it is neither active nor used by
+// a board key. Then remove the version from the keyring of every replica and destroy the key. Backups taken while
+// board keys were wrapped with it stay readable with that key until their retention ends; deleted boards in them
+// become unreadable only once the key is destroyed.
 package contentkeys

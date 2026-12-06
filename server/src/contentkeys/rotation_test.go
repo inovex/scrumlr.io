@@ -73,11 +73,12 @@ func newRewrapDB(t *testing.T) (*MockDatabase, *rewrapStore) {
 		}).Maybe()
 	db.EXPECT().UpdateBoardKeyWrap(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
 		func(ctx context.Context, old DatabaseBoardKey, kek uint32, wrapped []byte) (bool, error) {
-			if err := ctx.Err(); err != nil {
-				return false, err
-			}
 			if s.beforeUpdate != nil {
 				s.beforeUpdate(old)
+			}
+			// like a database query, a cancelled context fails the statement
+			if err := ctx.Err(); err != nil {
+				return false, err
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()

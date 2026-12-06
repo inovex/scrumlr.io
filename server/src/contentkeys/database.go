@@ -206,25 +206,99 @@ func (d *database) UpsertReplica(ctx context.Context, replica DatabaseReplica) e
 }
 
 func (d *database) GetMode(ctx context.Context) (Mode, error) {
-	panic("not implemented")
+	var mode Mode
+	err := d.db.NewSelect().Table("encryption_settings").Column("mode").Where("id").Scan(ctx, &mode)
+	return mode, err
 }
 
 func (d *database) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
-	panic("not implemented")
+	stats := []DatabaseKEKVersionStats{}
+	err := d.db.NewSelect().
+		Model((*DatabaseBoardKey)(nil)).
+		Column("kek_version").
+		ColumnExpr("count(*) AS board_keys").
+		ColumnExpr("min(created_at) AS oldest_created_at").
+		ColumnExpr("min(rewrapped_at) AS oldest_rewrapped_at").
+		Group("kek_version").
+		Order("kek_version").
+		Scan(ctx, &stats)
+	return stats, err
 }
 
 func (d *database) ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error) {
-	panic("not implemented")
+	keys := []DatabaseBoardKey{}
+	err := d.db.NewSelect().
+		Model(&keys).
+		Where("kek_version <> ?", activeVersion).
+		Where("board > ?", after).
+		Order("board").
+		Limit(int64(limit)).
+		Scan(ctx)
+	return keys, err
 }
 
 func (d *database) UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error) {
-	panic("not implemented")
+	res, err := d.db.NewUpdate().
+		Model((*DatabaseBoardKey)(nil)).
+		Set("kek_version = ?", kekVersion).
+		Set("wrapped_key = ?", wrappedKey).
+		Set("rewrapped_at = now()").
+		Where("board = ?", old.Board).
+		Where("kek_version = ?", old.KEKVersion).
+		Where("dek_version = ?", old.DEKVersion).
+		Where("wrapped_key = ?", old.WrappedKey).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 func (d *database) CountNotes(ctx context.Context) (DatabaseNoteCounts, error) {
-	panic("not implemented")
+	var counts DatabaseNoteCounts
+	err := d.db.NewSelect().
+		Table("notes").
+		ColumnExpr("count(*) FILTER (WHERE text_enc IS NULL) AS plaintext").
+		ColumnExpr("count(*) FILTER (WHERE text_enc IS NOT NULL) AS encrypted").
+		Scan(ctx, &counts)
+	return counts, err
+}
+
+// replicaHeartbeatRow is a row of encryption_replicas with its age in seconds by the clock of the database.
+type replicaHeartbeatRow struct {
+	bun.BaseModel      `bun:"table:encryption_replicas"`
+	InstanceID         string    `bun:"instance_id"`
+	Release            string    `bun:"release"`
+	Mode               Mode      `bun:"mode"`
+	KeyringFingerprint *string   `bun:"keyring_fingerprint"`
+	ActiveKEKVersion   *uint32   `bun:"active_kek_version"`
+	LastSeen           time.Time `bun:"last_seen"`
+	AgeSeconds         float64   `bun:"age_seconds"`
 }
 
 func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error) {
-	panic("not implemented")
+	var rows []replicaHeartbeatRow
+	err := d.db.NewSelect().
+		Model(&rows).
+		Column("instance_id", "release", "mode", "keyring_fingerprint", "active_kek_version", "last_seen").
+		ColumnExpr("extract(epoch FROM now() - last_seen)::float8 AS age_seconds").
+		Order("instance_id").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	heartbeats := make([]DatabaseReplicaHeartbeat, 0, len(rows))
+	for _, r := range rows {
+		heartbeats = append(heartbeats, DatabaseReplicaHeartbeat{
+			InstanceID:         r.InstanceID,
+			Release:            r.Release,
+			Mode:               r.Mode,
+			KeyringFingerprint: r.KeyringFingerprint,
+			ActiveKEKVersion:   r.ActiveKEKVersion,
+			LastSeen:           r.LastSeen,
+			Age:                time.Duration(r.AgeSeconds * float64(time.Second)),
+		})
+	}
+	return heartbeats, nil
 }
