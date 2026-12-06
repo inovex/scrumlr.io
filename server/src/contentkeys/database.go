@@ -2,6 +2,8 @@ package contentkeys
 
 import (
 	"context"
+	"database/sql"
+	"time"
 
 	"uuid"
 
@@ -36,6 +38,42 @@ type DatabaseReplica struct {
 	ActiveKEKVersion   *uint32 `bun:"active_kek_version"`
 }
 
+// DatabaseKEKVersionStats summarizes the board keys wrapped with one key encryption key version.
+// OldestRewrappedAt is nil when none of them was rewrapped.
+type DatabaseKEKVersionStats struct {
+	KEKVersion        uint32     `bun:"kek_version"`
+	BoardKeys         int        `bun:"board_keys"`
+	OldestCreatedAt   time.Time  `bun:"oldest_created_at"`
+	OldestRewrappedAt *time.Time `bun:"oldest_rewrapped_at"`
+}
+
+// DatabaseNoteCounts is the number of notes stored as plaintext (text) and as ciphertext (text_enc).
+type DatabaseNoteCounts struct {
+	Plaintext int `bun:"plaintext"`
+	Encrypted int `bun:"encrypted"`
+}
+
+// DatabaseReplicaHeartbeat is a row of encryption_replicas with the time since its last heartbeat, measured by the
+// clock of the database.
+type DatabaseReplicaHeartbeat struct {
+	InstanceID         string
+	Release            string
+	Mode               Mode
+	KeyringFingerprint *string
+	ActiveKEKVersion   *uint32
+	LastSeen           time.Time
+	Age                time.Duration
+}
+
+// DatabaseStatusSnapshot is everything Status reads from the database, taken at one moment.
+type DatabaseStatusSnapshot struct {
+	Mode       Mode
+	BoardKeys  []DatabaseKEKVersionStats
+	KeyChecks  []DatabaseKeyCheck
+	Notes      DatabaseNoteCounts
+	Heartbeats []DatabaseReplicaHeartbeat
+}
+
 // Database stores board keys, key check values, the encryption mode and replica heartbeats.
 type Database interface {
 	// GetBoardKey returns the key of the board or sql.ErrNoRows when the board has none.
@@ -60,6 +98,23 @@ type Database interface {
 	// UpsertReplica inserts or updates the heartbeat of the instance, sets last_seen to now and deletes the
 	// heartbeats of instances not seen for a day.
 	UpsertReplica(ctx context.Context, replica DatabaseReplica) error
+
+	// BoardKeyStats returns the number of board keys, the oldest created_at and the oldest rewrapped_at per key
+	// encryption key version, in ascending order of the version.
+	BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error)
+	// ListBoardKeysToRewrap returns up to limit board keys with kek_version <> activeVersion whose board sorts after
+	// after (uuid.Nil() for the first page), ordered by board.
+	ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error)
+	// UpdateBoardKeyWrap replaces the wrapped key and its key encryption key version of the board key and sets
+	// rewrapped_at to now, but only while the stored row still has the kek_version, dek_version and wrapped_key of
+	// old. It reports whether the row was updated; false means it was changed or deleted in the meantime.
+	UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error)
+	// GetReplicaHeartbeats returns all heartbeats ordered by instance id.
+	GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error)
+	// StatusSnapshot reads the stored mode, the board key stats, the check values, the note counts (a count over
+	// the whole notes table) and the heartbeats in one read-only REPEATABLE READ transaction, so all parts describe
+	// the same moment.
+	StatusSnapshot(ctx context.Context) (DatabaseStatusSnapshot, error)
 }
 
 type database struct {
@@ -158,4 +213,127 @@ func (d *database) UpsertReplica(ctx context.Context, replica DatabaseReplica) e
 		Where("last_seen < now() - interval '1 day'").
 		Exec(ctx)
 	return err
+}
+
+func (d *database) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
+	return boardKeyStats(ctx, d.db)
+}
+
+func boardKeyStats(ctx context.Context, db bun.IDB) ([]DatabaseKEKVersionStats, error) {
+	stats := []DatabaseKEKVersionStats{}
+	err := db.NewSelect().
+		Model((*DatabaseBoardKey)(nil)).
+		Column("kek_version").
+		ColumnExpr("count(*) AS board_keys").
+		ColumnExpr("min(created_at) AS oldest_created_at").
+		ColumnExpr("min(rewrapped_at) AS oldest_rewrapped_at").
+		Group("kek_version").
+		Order("kek_version").
+		Scan(ctx, &stats)
+	return stats, err
+}
+
+func (d *database) ListBoardKeysToRewrap(ctx context.Context, activeVersion uint32, after uuid.UUID, limit int) ([]DatabaseBoardKey, error) {
+	keys := []DatabaseBoardKey{}
+	err := d.db.NewSelect().
+		Model(&keys).
+		Where("kek_version <> ?", activeVersion).
+		Where("board > ?", after).
+		Order("board").
+		Limit(int64(limit)).
+		Scan(ctx)
+	return keys, err
+}
+
+func (d *database) UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey, kekVersion uint32, wrappedKey []byte) (bool, error) {
+	res, err := d.db.NewUpdate().
+		Model((*DatabaseBoardKey)(nil)).
+		Set("kek_version = ?", kekVersion).
+		Set("wrapped_key = ?", wrappedKey).
+		Set("rewrapped_at = now()").
+		Where("board = ?", old.Board).
+		Where("kek_version = ?", old.KEKVersion).
+		Where("dek_version = ?", old.DEKVersion).
+		Where("wrapped_key = ?", old.WrappedKey).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// replicaHeartbeatRow is a row of encryption_replicas with its age in seconds by the clock of the database.
+type replicaHeartbeatRow struct {
+	bun.BaseModel      `bun:"table:encryption_replicas"`
+	InstanceID         string    `bun:"instance_id"`
+	Release            string    `bun:"release"`
+	Mode               Mode      `bun:"mode"`
+	KeyringFingerprint *string   `bun:"keyring_fingerprint"`
+	ActiveKEKVersion   *uint32   `bun:"active_kek_version"`
+	LastSeen           time.Time `bun:"last_seen"`
+	AgeSeconds         float64   `bun:"age_seconds"`
+}
+
+func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error) {
+	return replicaHeartbeats(ctx, d.db)
+}
+
+func replicaHeartbeats(ctx context.Context, db bun.IDB) ([]DatabaseReplicaHeartbeat, error) {
+	var rows []replicaHeartbeatRow
+	err := db.NewSelect().
+		Model(&rows).
+		Column("instance_id", "release", "mode", "keyring_fingerprint", "active_kek_version", "last_seen").
+		ColumnExpr("extract(epoch FROM now() - last_seen)::float8 AS age_seconds").
+		Order("instance_id").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	heartbeats := make([]DatabaseReplicaHeartbeat, 0, len(rows))
+	for _, r := range rows {
+		heartbeats = append(heartbeats, DatabaseReplicaHeartbeat{
+			InstanceID:         r.InstanceID,
+			Release:            r.Release,
+			Mode:               r.Mode,
+			KeyringFingerprint: r.KeyringFingerprint,
+			ActiveKEKVersion:   r.ActiveKEKVersion,
+			LastSeen:           r.LastSeen,
+			Age:                time.Duration(r.AgeSeconds * float64(time.Second)),
+		})
+	}
+	return heartbeats, nil
+}
+
+func (d *database) StatusSnapshot(ctx context.Context) (DatabaseStatusSnapshot, error) {
+	var snapshot DatabaseStatusSnapshot
+	opts := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	err := d.db.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewSelect().Table("encryption_settings").Column("mode").Where("id").Scan(ctx, &snapshot.Mode); err != nil {
+			return err
+		}
+		var err error
+		if snapshot.BoardKeys, err = boardKeyStats(ctx, tx); err != nil {
+			return err
+		}
+		snapshot.KeyChecks = []DatabaseKeyCheck{}
+		if err := tx.NewSelect().Model(&snapshot.KeyChecks).Order("kek_version").Scan(ctx); err != nil {
+			return err
+		}
+		// counts the whole notes table
+		err = tx.NewSelect().
+			Table("notes").
+			ColumnExpr("count(*) FILTER (WHERE text_enc IS NULL) AS plaintext").
+			ColumnExpr("count(*) FILTER (WHERE text_enc IS NOT NULL) AS encrypted").
+			Scan(ctx, &snapshot.Notes)
+		if err != nil {
+			return err
+		}
+		snapshot.Heartbeats, err = replicaHeartbeats(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return DatabaseStatusSnapshot{}, err
+	}
+	return snapshot, nil
 }
