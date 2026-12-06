@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/stretchr/testify/mock"
 	"log"
 	"net/http"
+	"scrumlr.io/server/contentkeys"
 	"testing"
 	"time"
 
@@ -105,7 +107,9 @@ func (suite *BoardServiceIntegrationTestSuite) SetupTest() {
 
 	database := NewBoardDatabase(db, clock)
 	boardLastModifiedUpdater := NewLastModifiedUpdater(database, clock)
-	noteDatabase := notes.NewNotesDatabase(db)
+	noteCipher := notes.NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	noteDatabase := notes.NewNotesDatabase(db, noteCipher)
 	noteService := notes.NewNotesService(noteDatabase, broker, ch, boardLastModifiedUpdater)
 	columnDatabase := columns.NewColumnsDatabase(db)
 	columnService := columns.NewColumnService(columnDatabase, broker, noteService, boardLastModifiedUpdater)
@@ -115,7 +119,9 @@ func (suite *BoardServiceIntegrationTestSuite) SetupTest() {
 	sessionRequestService := sessionrequests.NewSessionRequestService(sessionRequestDatabase, broker, sessionService)
 	userDatabase := users.NewUserDatabase(db)
 	userService := users.NewUserService(userDatabase, broker, sessionService, noteService)
-	suite.service = NewBoardService(database, broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, clock, passwordEncoder, newStaticSettings(instancesettings.Defaults()))
+	keyForgetter := NewMockBoardKeyForgetter(suite.T())
+	keyForgetter.EXPECT().ForgetBoard(mock.Anything).Maybe()
+	suite.service = NewBoardService(database, broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, clock, passwordEncoder, newStaticSettings(instancesettings.Defaults()), keyForgetter)
 }
 
 func (suite *BoardServiceIntegrationTestSuite) initTestData() {

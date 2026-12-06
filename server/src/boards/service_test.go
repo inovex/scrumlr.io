@@ -42,6 +42,7 @@ type BoardServiceTestSuite struct {
 	votingMock         *votings.MockVotingService
 	userService        *users.MockUserService
 	settings           *staticSettings
+	keyForgetter       *MockBoardKeyForgetter
 
 	broker              *realtime.Broker
 	mockBroker          *realtime.MockClient
@@ -81,7 +82,11 @@ func (suite *BoardServiceTestSuite) SetupTest() {
 
 	suite.settings = newStaticSettings(instancesettings.Defaults())
 
-	suite.service = NewBoardService(suite.mockBoardDatabase, suite.broker, suite.sessionsMock, suite.sessionRequestMock, suite.columnMock, suite.noteMock, suite.reactionMock, suite.votingMock, suite.userService, suite.mockClock, suite.mockPasswordEncoder, suite.settings)
+	// tests of the board deletion assert the forgetting of the board key with their own mock
+	suite.keyForgetter = NewMockBoardKeyForgetter(suite.T())
+	suite.keyForgetter.EXPECT().ForgetBoard(mock.Anything).Maybe()
+
+	suite.service = NewBoardService(suite.mockBoardDatabase, suite.broker, suite.sessionsMock, suite.sessionRequestMock, suite.columnMock, suite.noteMock, suite.reactionMock, suite.votingMock, suite.userService, suite.mockClock, suite.mockPasswordEncoder, suite.settings, suite.keyForgetter)
 
 	suite.boardID = uuid.New()
 	suite.userID = uuid.New()

@@ -11,12 +11,15 @@ import (
 )
 
 type DB struct {
-	db *bun.DB
+	db     *bun.DB
+	cipher NoteTextCipher
 }
 
-func NewNotesDatabase(database *bun.DB) NotesDatabase {
+// NewNotesDatabase stores and reads note texts as plaintext or ciphertext, depending on the mode of the cipher.
+func NewNotesDatabase(database *bun.DB, cipher NoteTextCipher) NotesDatabase {
 	db := new(DB)
 	db.db = database
+	db.cipher = cipher
 	return db
 }
 

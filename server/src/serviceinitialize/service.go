@@ -63,7 +63,7 @@ func NewServiceInitializer(db *bun.DB, broker *realtime.Broker, cache *cache.Cac
 
 func (init *ServiceInitializer) InitializeBoardService(sessionService sessions.SessionService, sessionRequestService sessionrequests.SessionRequestService, columnService columns.ColumnService, noteService notes.NotesService, reactionService reactions.ReactionService, votingService votings.VotingService, userService users.UserService, settings instancesettings.Reader) boards.BoardService {
 	boardDB := boards.NewBoardDatabase(init.db, init.clock)
-	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings)
+	boardService := boards.NewBoardService(boardDB, init.broker, sessionService, sessionRequestService, columnService, noteService, reactionService, votingService, userService, init.clock, init.passwordEncoder, settings, nil)
 
 	return boardService
 }
@@ -194,11 +194,12 @@ func (init *ServiceInitializer) InitializeDataProtectionService(audit auditlog.W
 		revocation.NewPublisher(init.broker, init.clock),
 		init.clock,
 		backupRetentionDays,
+		nil,
 	)
 }
 
 func (init *ServiceInitializer) InitializeNotesService() notes.NotesService {
-	notesDB := notes.NewNotesDatabase(init.db)
+	notesDB := notes.NewNotesDatabase(init.db, nil)
 	boardsDB := boards.NewBoardDatabase(init.db, init.clock)
 	boardLastModifiedUpdater := boards.NewLastModifiedUpdater(boardsDB, init.clock)
 	notesService := notes.NewNotesService(notesDB, init.broker, init.cache, boardLastModifiedUpdater)

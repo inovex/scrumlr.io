@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"log"
+	"scrumlr.io/server/contentkeys"
 	"slices"
 	"testing"
 	"time"
@@ -104,7 +105,9 @@ func (suite *UserServiceIntegrationTestsuite) SetupTest() {
 	require.NoError(suite.T(), err, "Failed to connect to nats cache")
 
 	boardLastModifiedUpdater := common.NewSimpleBoardLastModifiedUpdater(db)
-	noteDatabase := notes.NewNotesDatabase(db)
+	noteCipher := notes.NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	noteDatabase := notes.NewNotesDatabase(db, noteCipher)
 	noteService := notes.NewNotesService(noteDatabase, broker, ch, boardLastModifiedUpdater)
 	columnDatabase := columns.NewColumnsDatabase(db)
 	columnService := columns.NewColumnService(columnDatabase, broker, noteService, boardLastModifiedUpdater)

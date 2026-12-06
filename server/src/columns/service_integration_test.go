@@ -3,6 +3,7 @@ package columns
 import (
 	"context"
 	"log"
+	"scrumlr.io/server/contentkeys"
 	"testing"
 
 	"uuid"
@@ -66,7 +67,9 @@ func (suite *ColumnServiceIntegrationTestSuite) SetupTest() {
 	ch, err := cache.NewNats(suite.natsConnectionString, "scrumlr-test-columns")
 	require.NoError(suite.T(), err, "Failed to connect to nats cache")
 
-	notesDatabase := notes.NewNotesDatabase(db)
+	noteCipher := notes.NewMockNoteTextCipher(suite.T())
+	noteCipher.EXPECT().Mode().Return(contentkeys.ModeOff).Maybe()
+	notesDatabase := notes.NewNotesDatabase(db, noteCipher)
 	boardLastModifiedUpdater := common.NewSimpleBoardLastModifiedUpdater(db)
 	noteService := notes.NewNotesService(notesDatabase, broker, ch, boardLastModifiedUpdater)
 	database := NewColumnsDatabase(db)

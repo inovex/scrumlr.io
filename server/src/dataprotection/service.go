@@ -23,6 +23,11 @@ type Revoker interface {
 	Revoke(ctx context.Context, userID uuid.UUID) error
 }
 
+// BoardKeyForgetter drops the cached content key of a deleted board (*contentkeys.Service).
+type BoardKeyForgetter interface {
+	ForgetBoard(boardID uuid.UUID)
+}
+
 // Service deletes users and boards and transfers boards for admins.
 type Service interface {
 	// PreviewUserDeletion returns the plan of deleting the user.
@@ -42,11 +47,13 @@ type service struct {
 	revoker             Revoker
 	clock               timeprovider.TimeProvider
 	backupRetentionDays *int
+	keys                BoardKeyForgetter
 }
 
 // NewService returns the Service. backupRetentionDays is the configured backup rotation; nil shows a general notice.
-func NewService(db Database, audit auditlog.Writer, notifier Notifier, revoker Revoker, clock timeprovider.TimeProvider, backupRetentionDays *int) Service {
-	return &service{db: db, audit: audit, notifier: notifier, revoker: revoker, clock: clock, backupRetentionDays: backupRetentionDays}
+// keys drops the cached content keys of deleted boards.
+func NewService(db Database, audit auditlog.Writer, notifier Notifier, revoker Revoker, clock timeprovider.TimeProvider, backupRetentionDays *int, keys BoardKeyForgetter) Service {
+	return &service{db: db, audit: audit, notifier: notifier, revoker: revoker, clock: clock, backupRetentionDays: backupRetentionDays, keys: keys}
 }
 
 // errGone ends a transaction whose user or board does not exist (anymore); the caller then looks for the audit
