@@ -28,7 +28,8 @@ type RewrapOptions struct {
 	BatchSize int
 	// DryRun only counts the board keys that would be rewrapped and checks that they can be unwrapped.
 	DryRun bool
-	// MaxPerSecond limits the rewrapped board keys per second; zero or less means no limit.
+	// MaxPerSecond limits the rewrapped board keys per second; zero or less means no limit. After a stall (e.g. a
+	// slow database) the schedule restarts, so the run does not write a burst to catch up.
 	MaxPerSecond int
 	// HeartbeatInterval is the heartbeat interval of the replicas; a replica whose last heartbeat is older than two
 	// intervals is stale and not checked. Zero or less uses DefaultHeartbeatInterval.
@@ -55,10 +56,17 @@ type pacer struct {
 }
 
 // Rewrap wraps the data key of every board key whose key encryption key version is not the active version of
-// wrapper anew with the active version. The data key and its version stay, so no note is touched.
+// keyring anew with the active version. The data key and its version stay, so no note is touched.
 //
-// Before anything is written, Rewrap fails with ErrKeyVersionMissing when board keys use a version the wrapper
-// lacks. It reads the board keys in batches ordered by board and updates each one only while it is unchanged
+// Before a board key is opened, also in a dry run, Rewrap checks the keyring and fails with
+//   - ErrActiveKeyNotConfirmed when no check value is stored for the active version: a server has to start with
+//     the key first, which confirms its escrow and records its check value;
+//   - ErrWrongKey when a key of the keyring does not match the check value stored for its version;
+//   - ErrRolloutIncomplete when a live replica (see RewrapOptions.HeartbeatInterval) reports another active
+//     version, another fingerprint of it or no keyring at all;
+//   - ErrKeyVersionMissing when board keys use a version the keyring lacks.
+//
+// Then it reads the board keys in batches ordered by board and updates each one only while it is unchanged
 // (same key versions and wrapped key); a board key changed or deleted in the meantime is skipped and counted.
 // A board key that cannot be unwrapped stops the run with an error naming the board. Every update is complete on
 // its own, so a run stopped by an error or by ctx leaves only valid board keys and can simply be repeated.
@@ -75,13 +83,16 @@ func rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, wr
 	if batchSize <= 0 {
 		batchSize = DefaultRewrapBatchSize
 	}
-	active := wrapper.ActiveVersion()
+	active := keyring.ActiveVersion()
+	if err := checkRewrapKeyring(ctx, db, keyring, opts.HeartbeatInterval); err != nil {
+		return result, err
+	}
 
 	inUse, err := db.KEKVersionsInUse(ctx)
 	if err != nil {
 		return result, fmt.Errorf("rewrap: read the key versions of the board keys: %w", err)
 	}
-	available := wrapper.Versions()
+	available := keyring.Versions()
 	for _, v := range inUse {
 		if !slices.Contains(available, v) {
 			return result, fmt.Errorf("rewrap: %w: board keys use version %d, which the keyring lacks", ErrKeyVersionMissing, v)
@@ -102,8 +113,14 @@ func rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, wr
 			}
 			if opts.MaxPerSecond > 0 && !opts.DryRun {
 				// the n-th write starts no earlier than n/MaxPerSecond after the start
-				due := started.Add(time.Duration(written) * time.Second / time.Duration(opts.MaxPerSecond))
-				if wait := due.Sub(pace.now()); wait > 0 {
+				step := time.Second / time.Duration(opts.MaxPerSecond)
+				now := pace.now()
+				due := started.Add(time.Duration(written) * step)
+				if now.Sub(due) > max(step, time.Second) {
+					// fallen behind, e.g. after a stall of the database: restart the schedule instead of catching up
+					started, written, due = now, 0, now
+				}
+				if wait := due.Sub(now); wait > 0 {
 					if err := pace.sleep(ctx, wait); err != nil {
 						return result, err
 					}
@@ -141,6 +158,59 @@ func rewrap(ctx context.Context, db Database, keyring *contentcrypto.Keyring, wr
 		}
 	}
 	return result, nil
+}
+
+// checkRewrapKeyring makes sure the active key is confirmed, every key matches its stored check value and all live
+// replicas run with the active key.
+func checkRewrapKeyring(ctx context.Context, db Database, keyring *contentcrypto.Keyring, heartbeatInterval time.Duration) error {
+	if heartbeatInterval <= 0 {
+		heartbeatInterval = DefaultHeartbeatInterval
+	}
+	active := keyring.ActiveVersion()
+	activeFingerprint, err := keyring.Fingerprint(active)
+	if err != nil {
+		return fmt.Errorf("rewrap: fingerprint of the active key version %d: %w", active, err)
+	}
+
+	checks, err := db.GetKeyChecks(ctx)
+	if err != nil {
+		return fmt.Errorf("rewrap: read the check values: %w", err)
+	}
+	if !slices.ContainsFunc(checks, func(c DatabaseKeyCheck) bool { return c.KEKVersion == active }) {
+		return fmt.Errorf("rewrap: %w: no check value is stored for the active version %d; "+
+			"start a server with this key first, so it is confirmed and recorded", ErrActiveKeyNotConfirmed, active)
+	}
+	for _, c := range checks {
+		if !keyring.Has(c.KEKVersion) {
+			continue
+		}
+		fp, err := keyring.Fingerprint(c.KEKVersion)
+		if err != nil {
+			return fmt.Errorf("rewrap: fingerprint of key version %d: %w", c.KEKVersion, err)
+		}
+		if fp != c.CheckValue {
+			return fmt.Errorf("rewrap: %w: the key of version %d does not match its stored check value", ErrWrongKey, c.KEKVersion)
+		}
+	}
+
+	heartbeats, err := db.GetReplicaHeartbeats(ctx)
+	if err != nil {
+		return fmt.Errorf("rewrap: read the replicas: %w", err)
+	}
+	for _, h := range heartbeats {
+		if isStale(h.Age, heartbeatInterval) {
+			continue
+		}
+		if h.ActiveKEKVersion == nil || h.KeyringFingerprint == nil {
+			return fmt.Errorf("rewrap: %w: replica %s runs without content encryption keys; finish the rollout first",
+				ErrRolloutIncomplete, h.InstanceID)
+		}
+		if *h.ActiveKEKVersion != active || *h.KeyringFingerprint != activeFingerprint {
+			return fmt.Errorf("rewrap: %w: replica %s runs with active version %d (fingerprint %s) instead of version %d (fingerprint %s); "+
+				"finish the rollout first", ErrRolloutIncomplete, h.InstanceID, *h.ActiveKEKVersion, *h.KeyringFingerprint, active, activeFingerprint)
+		}
+	}
+	return nil
 }
 
 // rewrapOne unwraps the data key of the board key and, unless dryRun, wraps it with the active version and stores

@@ -2,6 +2,7 @@ package contentkeys
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"uuid"
@@ -214,15 +215,13 @@ func (d *database) UpsertReplica(ctx context.Context, replica DatabaseReplica) e
 	return err
 }
 
-func (d *database) GetMode(ctx context.Context) (Mode, error) {
-	var mode Mode
-	err := d.db.NewSelect().Table("encryption_settings").Column("mode").Where("id").Scan(ctx, &mode)
-	return mode, err
+func (d *database) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
+	return boardKeyStats(ctx, d.db)
 }
 
-func (d *database) BoardKeyStats(ctx context.Context) ([]DatabaseKEKVersionStats, error) {
+func boardKeyStats(ctx context.Context, db bun.IDB) ([]DatabaseKEKVersionStats, error) {
 	stats := []DatabaseKEKVersionStats{}
-	err := d.db.NewSelect().
+	err := db.NewSelect().
 		Model((*DatabaseBoardKey)(nil)).
 		Column("kek_version").
 		ColumnExpr("count(*) AS board_keys").
@@ -264,16 +263,6 @@ func (d *database) UpdateBoardKeyWrap(ctx context.Context, old DatabaseBoardKey,
 	return n == 1, err
 }
 
-func (d *database) CountNotes(ctx context.Context) (DatabaseNoteCounts, error) {
-	var counts DatabaseNoteCounts
-	err := d.db.NewSelect().
-		Table("notes").
-		ColumnExpr("count(*) FILTER (WHERE text_enc IS NULL) AS plaintext").
-		ColumnExpr("count(*) FILTER (WHERE text_enc IS NOT NULL) AS encrypted").
-		Scan(ctx, &counts)
-	return counts, err
-}
-
 // replicaHeartbeatRow is a row of encryption_replicas with its age in seconds by the clock of the database.
 type replicaHeartbeatRow struct {
 	bun.BaseModel      `bun:"table:encryption_replicas"`
@@ -287,8 +276,12 @@ type replicaHeartbeatRow struct {
 }
 
 func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaHeartbeat, error) {
+	return replicaHeartbeats(ctx, d.db)
+}
+
+func replicaHeartbeats(ctx context.Context, db bun.IDB) ([]DatabaseReplicaHeartbeat, error) {
 	var rows []replicaHeartbeatRow
-	err := d.db.NewSelect().
+	err := db.NewSelect().
 		Model(&rows).
 		Column("instance_id", "release", "mode", "keyring_fingerprint", "active_kek_version", "last_seen").
 		ColumnExpr("extract(epoch FROM now() - last_seen)::float8 AS age_seconds").
@@ -313,5 +306,34 @@ func (d *database) GetReplicaHeartbeats(ctx context.Context) ([]DatabaseReplicaH
 }
 
 func (d *database) StatusSnapshot(ctx context.Context) (DatabaseStatusSnapshot, error) {
-	panic("not implemented")
+	var snapshot DatabaseStatusSnapshot
+	opts := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	err := d.db.RunInTx(ctx, opts, func(ctx context.Context, tx bun.Tx) error {
+		if err := tx.NewSelect().Table("encryption_settings").Column("mode").Where("id").Scan(ctx, &snapshot.Mode); err != nil {
+			return err
+		}
+		var err error
+		if snapshot.BoardKeys, err = boardKeyStats(ctx, tx); err != nil {
+			return err
+		}
+		snapshot.KeyChecks = []DatabaseKeyCheck{}
+		if err := tx.NewSelect().Model(&snapshot.KeyChecks).Order("kek_version").Scan(ctx); err != nil {
+			return err
+		}
+		// counts the whole notes table
+		err = tx.NewSelect().
+			Table("notes").
+			ColumnExpr("count(*) FILTER (WHERE text_enc IS NULL) AS plaintext").
+			ColumnExpr("count(*) FILTER (WHERE text_enc IS NOT NULL) AS encrypted").
+			Scan(ctx, &snapshot.Notes)
+		if err != nil {
+			return err
+		}
+		snapshot.Heartbeats, err = replicaHeartbeats(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return DatabaseStatusSnapshot{}, err
+	}
+	return snapshot, nil
 }

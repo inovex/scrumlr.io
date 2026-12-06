@@ -143,17 +143,22 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 			Fingerprint:   h.KeyringFingerprint,
 			ActiveVersion: h.ActiveKEKVersion,
 			LastSeen:      h.LastSeen,
-			Stale:         h.Age > 2*heartbeatInterval,
+			Stale:         isStale(h.Age, heartbeatInterval),
 		}
 		report.Replicas = append(report.Replicas, r)
 		if r.Stale {
 			continue
 		}
+		report.LiveReplicas++
 		if !seen {
 			agreed, seen = r.Fingerprint, true
 		} else if !sameFingerprint(agreed, r.Fingerprint) {
 			report.ReplicasAgree = false
 		}
+	}
+	if report.LiveReplicas == 0 {
+		// without a live replica there is nothing that agrees
+		report.ReplicasAgree = false
 	}
 	slices.SortFunc(report.Replicas, func(a, b ReplicaStatus) int {
 		switch {
@@ -166,6 +171,11 @@ func Status(ctx context.Context, db Database, keyring *contentcrypto.Keyring, he
 		}
 	})
 	return report, nil
+}
+
+// isStale reports whether a heartbeat of the given age is older than two heartbeat intervals.
+func isStale(age, heartbeatInterval time.Duration) bool {
+	return age > 2*heartbeatInterval
 }
 
 // compareChecks compares the stored check values with the keyring; a nil keyring compares nothing.
@@ -233,19 +243,28 @@ type RetireCheck struct {
 // CanRetireVersion returns no error when the key encryption key version can be removed from the keyring: it is
 // neither the active version of the keyring the report was made with, nor the active version a replica that is not
 // stale reports, and no board key is wrapped with it. Otherwise it returns ErrVersionActive or ErrVersionInUse.
+// Stale replicas that last reported the version as active do not prevent it; each one is named in a warning of the
+// returned RetireCheck, because it may still run unnoticed.
 func CanRetireVersion(report StatusReport, version uint32) (RetireCheck, error) {
+	var check RetireCheck
 	if report.KeyringVerified && report.ActiveVersion == version {
-		return RetireCheck{}, fmt.Errorf("%w: version %d is the active version of the keyring", ErrVersionActive, version)
+		return check, fmt.Errorf("%w: version %d is the active version of the keyring", ErrVersionActive, version)
 	}
 	for _, r := range report.Replicas {
-		if !r.Stale && r.ActiveVersion != nil && *r.ActiveVersion == version {
+		if r.ActiveVersion == nil || *r.ActiveVersion != version {
+			continue
+		}
+		if !r.Stale {
 			return RetireCheck{}, fmt.Errorf("%w: replica %s uses version %d as its active version", ErrVersionActive, r.InstanceID, version)
 		}
+		check.Warnings = append(check.Warnings, fmt.Sprintf(
+			"replica %s last reported version %d as its active version at %s; make sure it no longer runs",
+			r.InstanceID, version, r.LastSeen.Format(time.RFC3339)))
 	}
 	for _, k := range report.BoardKeys {
 		if k.Version == version && k.BoardKeys > 0 {
 			return RetireCheck{}, fmt.Errorf("%w: %d board keys are wrapped with version %d, rewrap them first", ErrVersionInUse, k.BoardKeys, version)
 		}
 	}
-	return RetireCheck{}, nil
+	return check, nil
 }
