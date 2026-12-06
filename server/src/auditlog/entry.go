@@ -98,23 +98,27 @@ const maxTextLength = 64
 
 // actionTargets maps every action to the type of its target; actions without target map to "".
 var actionTargets = map[Action]TargetType{
-	ActionSettingsUpdated:       TargetTypeSetting,
-	ActionProviderCreated:       TargetTypeProvider,
-	ActionProviderDeleted:       TargetTypeProvider,
-	ActionProviderEnabled:       TargetTypeProvider,
-	ActionProviderDisabled:      TargetTypeProvider,
-	ActionTemplateCreated:       TargetTypeTemplate,
-	ActionTemplateUpdated:       TargetTypeTemplate,
-	ActionTemplateDeleted:       TargetTypeTemplate,
-	ActionAdminGranted:          TargetTypeUser,
-	ActionAdminRevoked:          TargetTypeUser,
-	ActionUserSearched:          "",
-	ActionUserExported:          TargetTypeUser,
-	ActionUserDeleted:           TargetTypeUser,
-	ActionBoardDeleted:          TargetTypeBoard,
-	ActionBoardOwnerTransferred: TargetTypeBoard,
-	ActionAccessDenied:          "",
-	ActionEncryptionModeChanged: TargetTypeSetting,
+	ActionSettingsUpdated:             TargetTypeSetting,
+	ActionProviderCreated:             TargetTypeProvider,
+	ActionProviderDeleted:             TargetTypeProvider,
+	ActionProviderEnabled:             TargetTypeProvider,
+	ActionProviderDisabled:            TargetTypeProvider,
+	ActionTemplateCreated:             TargetTypeTemplate,
+	ActionTemplateUpdated:             TargetTypeTemplate,
+	ActionTemplateDeleted:             TargetTypeTemplate,
+	ActionAdminGranted:                TargetTypeUser,
+	ActionAdminRevoked:                TargetTypeUser,
+	ActionUserSearched:                "",
+	ActionUserExported:                TargetTypeUser,
+	ActionUserDeleted:                 TargetTypeUser,
+	ActionBoardDeleted:                TargetTypeBoard,
+	ActionBoardOwnerTransferred:       TargetTypeBoard,
+	ActionAccessDenied:                "",
+	ActionEncryptionModeChanged:       TargetTypeSetting,
+	ActionEncryptionMigrationStarted:  "",
+	ActionEncryptionMigrationFinished: "",
+	ActionEncryptionLocked:            "",
+	ActionEncryptionUnlocked:          "",
 }
 
 // AllActions returns every action that can be written and filtered.
@@ -137,6 +141,10 @@ func AllActions() []Action {
 		ActionBoardOwnerTransferred,
 		ActionAccessDenied,
 		ActionEncryptionModeChanged,
+		ActionEncryptionMigrationStarted,
+		ActionEncryptionMigrationFinished,
+		ActionEncryptionLocked,
+		ActionEncryptionUnlocked,
 	}
 }
 
@@ -345,7 +353,19 @@ func (e Entry) validateTicketRef() error {
 	return nil
 }
 
+// isCommandLineAction reports whether only the server command line records the action.
+func isCommandLineAction(action Action) bool {
+	switch action {
+	case ActionEncryptionMigrationStarted, ActionEncryptionMigrationFinished, ActionEncryptionLocked, ActionEncryptionUnlocked:
+		return true
+	}
+	return false
+}
+
 func (e Entry) validateActor() error {
+	if isCommandLineAction(e.Action) && e.Actor.Type != ActorTypeCLI {
+		return invalid("%s is only recorded by the command line", e.Action)
+	}
 	switch e.Actor.Type {
 	case ActorTypeAdmin:
 		if e.Actor.ID == nil {
@@ -498,7 +518,24 @@ type EncryptionMigrationStartedDetails struct {
 }
 
 func (EncryptionMigrationStartedDetails) allowedFor(action Action) bool {
-	panic("not implemented")
+	return action == ActionEncryptionMigrationStarted
+}
+
+func (d EncryptionMigrationStartedDetails) validate() error {
+	if err := validateDirection(d.Direction); err != nil {
+		return err
+	}
+	if d.Workers < 1 || d.MaxRowsPerSecond < 0 {
+		return invalid("a migration needs at least one worker and a rate limit of zero or more")
+	}
+	return nil
+}
+
+func validateDirection(direction string) error {
+	if direction != EncryptionDirectionEncrypt && direction != EncryptionDirectionDecrypt {
+		return invalid("unknown migration direction %q", direction)
+	}
+	return nil
 }
 
 // EncryptionMigrationFinishedDetails are the details of encryption.migration_finished: the counters of the run.
@@ -515,7 +552,19 @@ type EncryptionMigrationFinishedDetails struct {
 }
 
 func (EncryptionMigrationFinishedDetails) allowedFor(action Action) bool {
-	panic("not implemented")
+	return action == ActionEncryptionMigrationFinished
+}
+
+func (d EncryptionMigrationFinishedDetails) validate() error {
+	if err := validateDirection(d.Direction); err != nil {
+		return err
+	}
+	for _, count := range []int{d.Boards, d.LockedBoards, d.Notes, d.Changed, d.Remaining, d.BoardKeysDeleted} {
+		if count < 0 {
+			return invalid("the counters of a migration cannot be negative")
+		}
+	}
+	return nil
 }
 
 // EncryptionLockDetails are the details of encryption.locked and encryption.unlocked: the name of the constraint.
@@ -524,25 +573,37 @@ type EncryptionLockDetails struct {
 }
 
 func (EncryptionLockDetails) allowedFor(action Action) bool {
-	panic("not implemented")
+	return action == ActionEncryptionLocked || action == ActionEncryptionUnlocked
+}
+
+func (d EncryptionLockDetails) validate() error {
+	if d.Constraint == "" || utf8.RuneCountInString(d.Constraint) > maxTextLength {
+		return invalid("the constraint name must have 1 to %d characters", maxTextLength)
+	}
+	return nil
 }
 
 // EncryptionMigrationStarted records the start of a run that encrypts or decrypts the stored note texts.
 func EncryptionMigrationStarted(direction string, workers, maxRowsPerSecond int) Entry {
-	panic("not implemented")
+	return cliEntry(ActionEncryptionMigrationStarted,
+		EncryptionMigrationStartedDetails{Direction: direction, Workers: workers, MaxRowsPerSecond: maxRowsPerSecond})
+}
+
+func cliEntry(action Action, details Details) Entry {
+	return Entry{Action: action, Actor: CLIActor(), Outcome: OutcomeSuccess, Details: details}
 }
 
 // EncryptionMigrationFinished records the end of a run that encrypts or decrypts the stored note texts.
 func EncryptionMigrationFinished(details EncryptionMigrationFinishedDetails) Entry {
-	panic("not implemented")
+	return cliEntry(ActionEncryptionMigrationFinished, details)
 }
 
 // EncryptionLocked records setting the constraint that refuses plaintext note texts.
 func EncryptionLocked(constraint string) Entry {
-	panic("not implemented")
+	return cliEntry(ActionEncryptionLocked, EncryptionLockDetails{Constraint: constraint})
 }
 
 // EncryptionUnlocked records removing the constraint that refuses plaintext note texts.
 func EncryptionUnlocked(constraint string) Entry {
-	panic("not implemented")
+	return cliEntry(ActionEncryptionUnlocked, EncryptionLockDetails{Constraint: constraint})
 }
