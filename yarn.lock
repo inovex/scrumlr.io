@@ -4224,15 +4224,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:^27.2.6":
-  version: 27.2.6
-  resolution: "i18next@npm:27.2.6"
+"i18next@npm:^27.2.9":
+  version: 27.2.9
+  resolution: "i18next@npm:27.2.9"
   peerDependencies:
     typescript: ^5 || ^6 || ^7
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/3b6355b61219ba78899f53b312be51197bbac6510b691eced43d0366a8b7d97d9b7a729ff66b2678dafabc6f9e5508a99441be1e4b214a1c75bcf1d69d8610ba
+  checksum: 10c0/cfc18ce50ceebb9d55444facdc725ca71449e03426ff1bbf60ac148aaed42c330401201c041eeaa155d5eecd08e50279b5c28eb2d498826a6326d4ea89c88ee4
   languageName: node
   linkType: hard
 
@@ -6405,7 +6405,7 @@ __metadata:
     globals: "npm:^17.14.0"
     happy-dom: "npm:^21.0.4"
     husky: "npm:^9.1.7"
-    i18next: "npm:^27.2.6"
+    i18next: "npm:^27.2.9"
     i18next-browser-languagedetector: "npm:^8.3.1"
     i18next-fs-backend: "npm:^2.7.1"
     js-cookie: "npm:^3.0.8"
