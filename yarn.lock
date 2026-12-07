@@ -3006,10 +3006,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"emoji-picker-element@npm:^1.29.1":
-  version: 1.29.1
-  resolution: "emoji-picker-element@npm:1.29.1"
-  checksum: 10c0/a00a542b9bca5bfd79b08382f65fc2191217326df73c65f75286f1b27042ff33b0f8c2fd23a97e164037ca5b42ce852181f43e8152a4e9bc69ad6f5dcdc74df1
+"emoji-picker-element@npm:^1.30.0":
+  version: 1.30.0
+  resolution: "emoji-picker-element@npm:1.30.0"
+  checksum: 10c0/a2a1f2bd8c53632d1d372bcb9988562cadaaa446fefe15f960afc5163e8716196c9802f005ce65bb644a12d36d459749152ee7c7ba0af25e8dfc7767f11c8f59
   languageName: node
   linkType: hard
 
@@ -6418,7 +6418,7 @@ __metadata:
     classnames: "npm:^2.5.1"
     cross-env: "npm:^10.1.0"
     cypress: "npm:^16.4.0"
-    emoji-picker-element: "npm:^1.29.1"
+    emoji-picker-element: "npm:^1.30.0"
     eslint: "npm:10.15.0"
     eslint-config-airbnb: "npm:19.0.4"
     eslint-config-airbnb-typescript: "npm:^17.1.0"
