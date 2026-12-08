@@ -267,8 +267,13 @@ func (suite *SessionServiceIntegrationTestSuite) Test_Disconnect() {
 	// then
 	suite.Nil(err)
 
+	// the other participants must learn that the user went offline
+	msgSession := <-events
 	msgColumn := <-events
 	msgNote := <-events
+	suite.Equal(realtime.BoardEventSessionUpdated, msgSession.Type)
+	suite.Equal(false, msgSession.Data.(map[string]any)["connected"])
+	suite.Equal(userId.String(), msgSession.Data.(map[string]any)["id"])
 	suite.Equal(realtime.BoardEventColumnsUpdated, msgColumn.Type)
 	suite.Equal(realtime.BoardEventNotesSync, msgNote.Type)
 }

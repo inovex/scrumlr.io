@@ -50,7 +50,7 @@ func TestOpenBoardSocket(t *testing.T) {
 	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
 		Return(nil)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
-		Return(nil)
+		Return(nil).Once()
 
 	mockNoteService := notes.NewMockNotesService(t)
 	mockNoteService.EXPECT().HandleWebSocketMessage(mock.Anything, boardId, userId, connection, mock.Anything).
@@ -59,7 +59,7 @@ func TestOpenBoardSocket(t *testing.T) {
 	mockBoardConnection := NewMockBoardConnectionManager(t)
 	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
 		Return(nil)
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, boardId, userId)
+	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
 
@@ -121,14 +121,14 @@ func TestOpenBoardSocketFailedToRegister(t *testing.T) {
 	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
 		Return(nil)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
-		Return(nil)
+		Return(nil).Once()
 
 	mockNoteService := notes.NewMockNotesService(t)
 
 	mockBoardConnection := NewMockBoardConnectionManager(t)
 	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
 		Return(errors.New("failed to register client"))
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, boardId, userId)
+	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
 
@@ -154,8 +154,6 @@ func TestOpenBoardSocketFailedToSendInitEvent(t *testing.T) {
 		Return(errors.New("failed to send init event"))
 	connection.EXPECT().Close("failed to send init message").
 		Return(nil).Once()
-	connection.EXPECT().Close("normal close").
-		Return(nil).Once()
 
 	ws := websocket.NewMockUpgrader(t)
 	ws.EXPECT().Accept(mock.Anything, mock.Anything, false).
@@ -165,14 +163,14 @@ func TestOpenBoardSocketFailedToSendInitEvent(t *testing.T) {
 	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
 		Return(nil)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
-		Return(nil)
+		Return(nil).Once()
 
 	mockNoteService := notes.NewMockNotesService(t)
 
 	mockBoardConnection := NewMockBoardConnectionManager(t)
 	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
 		Return(nil)
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, boardId, userId)
+	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
 
@@ -379,10 +377,12 @@ func TestCloseSocketDisconnect(t *testing.T) {
 
 	mockSessionService := sessions.NewMockSessionService(t)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
-		Return(nil)
+		Return(nil).Once()
 
 	eventListener := new(eventListener)
 	eventListener.sessionService = mockSessionService
+	eventListener.presence = newPresenceTracker()
+	eventListener.presence.Join(boardId, userId, func() {}) // the connection being closed
 
 	eventListener.closeSocket(ctx, mockWebsocketConnection, reason, &boardId, &userId, true)
 }
@@ -404,6 +404,8 @@ func TestCloseSocketdisconnectFailed(t *testing.T) {
 
 	eventListener := new(eventListener)
 	eventListener.sessionService = mockSessionService
+	eventListener.presence = newPresenceTracker()
+	eventListener.presence.Join(boardId, userId, func() {}) // the connection being closed
 
 	eventListener.closeSocket(ctx, mockWebsocketConnection, reason, &boardId, &userId, true)
 }

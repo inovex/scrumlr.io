@@ -28,7 +28,7 @@ type EventListener interface {
 
 type BoardConnectionManager interface {
 	Register(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error
-	Unregister(ctx context.Context, boardId, userId uuid.UUID)
+	Unregister(ctx context.Context, connection websocket.Connection, boardId uuid.UUID)
 }
 
 type SessionRequestConnectionManager interface {
@@ -45,6 +45,8 @@ type eventListener struct {
 
 	sessionService sessions.SessionService
 	noteService    notes.NotesService
+
+	presence *presenceTracker
 }
 
 func NewEventListener(
@@ -64,6 +66,7 @@ func NewEventListener(
 
 	listener.sessionService = sessionService
 	listener.noteService = noteService
+	listener.presence = newPresenceTracker()
 
 	return listener
 }
@@ -86,16 +89,19 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	closeReason := "normal close"
 	defer func() {
-		listener.boardConnection.Unregister(ctx, boardId, userId)
-		listener.closeSocket(ctx, connection, "normal close", &boardId, &userId, true)
+		listener.boardConnection.Unregister(ctx, connection, boardId)
+		listener.closeSocket(ctx, connection, closeReason, &boardId, &userId, true)
 	}()
 
-	err = listener.sessionService.Connect(ctx, boardId, userId)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("failed to connect session"))
-		log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", err)
-	}
+	listener.presence.Join(boardId, userId, func() {
+		err := listener.sessionService.Connect(ctx, boardId, userId)
+		if err != nil {
+			otel.RecordErrorSpan(span, err, new("failed to connect session"))
+			log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", err)
+		}
+	})
 
 	err = listener.boardConnection.Register(ctx, connection, boardId, userId)
 	if err != nil {
@@ -113,7 +119,7 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		reason := "failed to send init message"
 		otel.RecordErrorSpan(span, err, &reason)
 		log.Errorw(reason, "board", boardId, "user", userId, "err", err)
-		listener.closeSocket(ctx, connection, reason, &boardId, &userId, true)
+		closeReason = reason
 		return
 	}
 
@@ -206,11 +212,15 @@ func (listener *eventListener) closeSocket(ctx context.Context, connection webso
 	websocketOpenedCounter.Add(ctx, -1)
 
 	if disconnect && boardId != nil && userId != nil {
-		err = listener.sessionService.Disconnect(ctx, *boardId, *userId)
-		if err != nil {
-			otel.RecordErrorSpan(span, err, new("failed to disconnect session"))
-			log.Warnw("failed to disconnected session", "board", boardId, "user", userId, "err", err)
-		}
+		// only the last open connection of the user on this board disconnects the session
+		listener.presence.Leave(*boardId, *userId, func() {
+			// the request context ends with the connection; persisting the disconnect must not
+			err := listener.sessionService.Disconnect(context.WithoutCancel(ctx), *boardId, *userId)
+			if err != nil {
+				otel.RecordErrorSpan(span, err, new("failed to disconnect session"))
+				log.Warnw("failed to disconnected session", "board", boardId, "user", userId, "err", err)
+			}
+		})
 	}
 }
 

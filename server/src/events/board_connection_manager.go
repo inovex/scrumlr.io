@@ -28,8 +28,11 @@ type BoardSubscription struct {
 	mux           sync.RWMutex
 	boardId       uuid.UUID
 	eventsChannel chan *realtime.BoardEvent
-	clients       map[uuid.UUID]websocket.Connection
-	cancel        context.CancelFunc
+	// clients maps every open connection to the user it belongs to. A user can hold
+	// several connections at once (multiple tabs, or a reconnect that overlaps with
+	// the old connection), so connections - not users - are the keys.
+	clients map[websocket.Connection]uuid.UUID
+	cancel  context.CancelFunc
 }
 
 func NewBoardConnectionManager(rt *realtime.Broker, clock timeprovider.TimeProvider, filter eventfilter.EventFilter) BoardConnectionManager {
@@ -63,7 +66,7 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 		subscription = &BoardSubscription{
 			boardId:       boardId,
 			eventsChannel: channel,
-			clients:       make(map[uuid.UUID]websocket.Connection),
+			clients:       make(map[websocket.Connection]uuid.UUID),
 			cancel:        cancel,
 		}
 
@@ -73,13 +76,13 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 	}
 
 	subscription.mux.Lock()
-	subscription.clients[userId] = connection
+	subscription.clients[connection] = userId
 	subscription.mux.Unlock()
 
 	return nil
 }
 
-func (manager *boardConnectionManager) Unregister(ctx context.Context, boardId, userId uuid.UUID) {
+func (manager *boardConnectionManager) Unregister(ctx context.Context, connection websocket.Connection, boardId uuid.UUID) {
 	ctx, span := tracer.Start(ctx, "scrumlr.events.board_connection_manager.unregister")
 	defer span.End()
 	log := logger.FromContext(ctx)
@@ -94,7 +97,7 @@ func (manager *boardConnectionManager) Unregister(ctx context.Context, boardId, 
 	}
 
 	subscription.mux.Lock()
-	delete(subscription.clients, userId)
+	delete(subscription.clients, connection)
 	if len(subscription.clients) == 0 {
 		subscription.cancel()
 		delete(manager.subscriptions, boardId)
@@ -120,13 +123,13 @@ func (manager *boardConnectionManager) broadcast(ctx context.Context, subscripti
 	log := logger.FromContext(ctx)
 
 	subscription.mux.RLock()
-	clients := make(map[uuid.UUID]websocket.Connection, len(subscription.clients))
-	for userId, connection := range subscription.clients {
-		clients[userId] = connection
+	clients := make(map[websocket.Connection]uuid.UUID, len(subscription.clients))
+	for connection, userId := range subscription.clients {
+		clients[connection] = userId
 	}
 	subscription.mux.RUnlock()
 
-	for userId, connection := range clients {
+	for connection, userId := range clients {
 		filteredEvent := manager.filter.Filter(ctx, event, subscription.boardId, userId)
 
 		err := connection.WriteJSON(ctx, filteredEvent)

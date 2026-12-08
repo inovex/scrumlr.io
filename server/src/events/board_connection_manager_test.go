@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"scrumlr.io/server/eventfilter"
 	"scrumlr.io/server/realtime"
 	"scrumlr.io/server/timeprovider"
 	"scrumlr.io/server/websocket"
+	"uuid"
 )
 
 func TestBoardConnectionManagerRegister(t *testing.T) {
@@ -26,9 +26,11 @@ func TestBoardConnectionManagerRegister(t *testing.T) {
 		Data: boardId,
 	}
 
+	delivered := make(chan struct{}, 2)
 	connection := websocket.NewMockConnection(t)
 	connection.EXPECT().WriteJSON(mock.Anything, &event).
-		Return(nil)
+		Return(nil).
+		Run(func(context.Context, any) { delivered <- struct{}{} })
 
 	boardChannel := make(chan *realtime.BoardEvent)
 
@@ -52,6 +54,7 @@ func TestBoardConnectionManagerRegister(t *testing.T) {
 
 	boardChannel <- &event
 	close(boardChannel)
+	waitForDeliveries(t, delivered, 1)
 }
 
 func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
@@ -66,12 +69,15 @@ func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
 		Data: boardId,
 	}
 
+	delivered := make(chan struct{}, 2)
 	firstUserConnection := websocket.NewMockConnection(t)
 	firstUserConnection.EXPECT().WriteJSON(mock.Anything, &event).
-		Return(nil)
+		Return(nil).
+		Run(func(context.Context, any) { delivered <- struct{}{} })
 	secondUserConnection := websocket.NewMockConnection(t)
 	secondUserConnection.EXPECT().WriteJSON(mock.Anything, &event).
-		Return(nil)
+		Return(nil).
+		Run(func(context.Context, any) { delivered <- struct{}{} })
 
 	boardChannel := make(chan *realtime.BoardEvent)
 
@@ -99,6 +105,20 @@ func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
 
 	boardChannel <- &event
 	close(boardChannel)
+	waitForDeliveries(t, delivered, 2)
+}
+
+// waitForDeliveries blocks until the asynchronous broadcast reached the expected number
+// of connections, so the mock expectations are not asserted before the event arrived.
+func waitForDeliveries(t *testing.T, delivered chan struct{}, expected int) {
+	t.Helper()
+	for range expected {
+		select {
+		case <-delivered:
+		case <-time.After(time.Second):
+			t.Fatal("event was not delivered to all connections")
+		}
+	}
 }
 
 func TestBoardConnectionManagerRegisterFailedToGetBoardChannel(t *testing.T) {
@@ -157,7 +177,7 @@ func TestBoardConnectionManagerUnregister(t *testing.T) {
 	err := manager.Register(ctx, connection, boardId, userId)
 	assert.NoError(t, err)
 
-	manager.Unregister(ctx, boardId, userId)
+	manager.Unregister(ctx, connection, boardId)
 
 	mgr := manager.(*boardConnectionManager)
 	mgr.mux.RLock()
@@ -197,7 +217,7 @@ func TestBoardConnectionManagerUnregisterPartialClients(t *testing.T) {
 	err = manager.Register(ctx, secondUserConnection, boardId, secondUserId)
 	assert.NoError(t, err)
 
-	manager.Unregister(ctx, boardId, firstUserId)
+	manager.Unregister(ctx, firstUserConnection, boardId)
 
 	mgr := manager.(*boardConnectionManager)
 	mgr.mux.RLock()
@@ -215,7 +235,6 @@ func TestBoardConnectionManagerUnregisterNonExistingSubscription(t *testing.T) {
 	ctx := t.Context()
 
 	boardId := uuid.New()
-	userId := uuid.New()
 
 	mockBroker := realtime.NewMockClient(t)
 	broker := new(realtime.Broker)
@@ -228,7 +247,7 @@ func TestBoardConnectionManagerUnregisterNonExistingSubscription(t *testing.T) {
 	manager := NewBoardConnectionManager(broker, clock, filter)
 
 	assert.NotPanics(t, func() {
-		manager.Unregister(ctx, boardId, userId)
+		manager.Unregister(ctx, websocket.NewMockConnection(t), boardId)
 	})
 }
 

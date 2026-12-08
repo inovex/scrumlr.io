@@ -13,6 +13,8 @@ const (
 )
 
 // Connection abstracts a WebSocket connection
+// Connection is used as a map key to track every open connection, so implementations
+// must be comparable (e.g. pointer types).
 type Connection interface {
 	WriteJSON(ctx context.Context, data any) error
 	Read(ctx context.Context) (MessageType, []byte, error)
