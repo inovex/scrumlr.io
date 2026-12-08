@@ -344,11 +344,6 @@ func decodeBytea(value string) ([]byte, error) {
 	return hex.DecodeString(value[1:])
 }
 
-// encodeBytea is how a value appears in a statement, to search statements for it.
-func encodeBytea(value []byte) string {
-	return hex.EncodeToString(value)
-}
-
 // parseInsert reads the column list and the first row of values of an INSERT statement.
 func parseInsert(query string) ([]string, []string, error) {
 	loc := insertNotesPattern.FindStringIndex(query)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -248,7 +249,7 @@ func TestKeyring_FormattingNeverRevealsKeys(t *testing.T) {
 			assert.NotContains(t, out, part)
 		}
 		assert.NotContains(t, out, hex.EncodeToString(key)[:16])
-		assert.NotContains(t, out, strings.Trim(fmt.Sprint(key[:8]), "[]"), "decimal byte listing")
+		assert.NotContains(t, out, decimalBytes(key[:8]), "decimal byte listing")
 		assert.NotContains(t, out, fmt.Sprintf("%#v", key[:8])[len("[]byte{"):30], "Go byte literal")
 		assert.NotContains(t, out, string(key[:8]), "raw bytes")
 	}
@@ -280,7 +281,7 @@ func assertNoKeyMaterial(t *testing.T, out string, key []byte) {
 		assert.NotContains(t, out, part, "base64")
 	}
 	assert.NotContains(t, out, hex.EncodeToString(key[:8]), "hex")
-	assert.NotContains(t, out, strings.Trim(fmt.Sprint(key[:6]), "[]"), "decimal byte listing")
+	assert.NotContains(t, out, decimalBytes(key[:6]), "decimal byte listing")
 	assert.NotContains(t, out, strings.Trim(fmt.Sprintf("%#v", key[:6])[len("[]byte{"):], "}"), "Go byte literal")
 	assert.NotContains(t, out, string(key[:8]), "raw bytes")
 }
@@ -347,4 +348,13 @@ func errorsIsAny(err error, targets ...error) bool {
 		}
 	}
 	return false
+}
+
+// decimalBytes lists the bytes as decimal numbers, the way fmt prints a byte slice with %v.
+func decimalBytes(value []byte) string {
+	numbers := make([]string, len(value))
+	for i, b := range value {
+		numbers[i] = strconv.Itoa(int(b))
+	}
+	return strings.Join(numbers, " ")
 }
