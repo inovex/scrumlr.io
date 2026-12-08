@@ -451,6 +451,18 @@ func main() {
 					"Without it (or without auth-callback-host and session-secret) custom login providers are not available",
 				Required: false,
 			},
+			&cli.BoolFlag{
+				Name: "auth-providers-allow-private-networks",
+				Sources: cli.NewValueSourceChain(
+					cli.EnvVar(authproviders.AllowPrivateNetworksEnv),
+					toml.TOML("auth-providers-allow-private-networks", altsrc.NewStringPtrSourcer(&tomlconfigFile)),
+				),
+				Usage: "allows login providers added in the admin UI to be reached at private, loopback or link-local addresses " +
+					"(e.g. an identity provider in the company network). Without it the server only connects to public addresses " +
+					"for these providers, so admins cannot make it send requests into its own network",
+				Required: false,
+				Value:    false,
+			},
 			&cli.StringFlag{
 				Name: "password-encoder",
 				Sources: cli.NewValueSourceChain(
@@ -733,7 +745,8 @@ func run(ctx context.Context, cli *cli.Command) error {
 
 	// login providers: the deployment providers and the custom OIDC providers stored in the database
 	settingsCipher, customProvidersRedirectURIBase := customLoginProviderSetup(ctx, cli, basePath)
-	loginProviders := initializer.InitializeLoginProviderRegistry(authConfig, settingsCipher, customProvidersRedirectURIBase)
+	providerEgress := authproviders.EgressPolicy{AllowPrivateNetworks: cli.Bool("auth-providers-allow-private-networks")}
+	loginProviders := initializer.InitializeLoginProviderRegistry(authConfig, settingsCipher, customProvidersRedirectURIBase, providerEgress)
 	if err := loginProviders.Reconcile(ctx); err != nil {
 		log.Warnw("unable to load the login providers, they are loaded again in the background", "err", err)
 	}
@@ -756,7 +769,7 @@ func run(ctx context.Context, cli *cli.Command) error {
 	}
 
 	infoService := initializer.InitializeInfoService(authConfig, feedbackService, settingsService, info.WithLoginProviders(loginProviders))
-	loginProviderService := initializer.InitializeLoginProviderService(loginProviders, settingsCipher, customProvidersRedirectURIBase, settingsService, userService)
+	loginProviderService := initializer.InitializeLoginProviderService(loginProviders, settingsCipher, customProvidersRedirectURIBase, settingsService, userService, providerEgress)
 
 	apiInitializer := serviceinitialize.NewApiInitializer(basePath)
 	healthApi := apiInitializer.InitializeHealthApi(healthService)

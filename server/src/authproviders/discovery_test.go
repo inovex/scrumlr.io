@@ -16,7 +16,7 @@ import (
 func TestDiscoverer_ReturnsIssuerAndEndpoints(t *testing.T) {
 	server, discoveryURL := newDiscoveryServer(t)
 
-	discovery, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+	discovery, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 	require.NoError(t, err)
 	assert.Equal(t, Discovery{
@@ -30,7 +30,7 @@ func TestDiscoverer_AllowsPlainHTTPForLocalhost(t *testing.T) {
 	_, discoveryURL := newDiscoveryServer(t)
 	localhostURL := strings.Replace(discoveryURL, "127.0.0.1", "localhost", 1)
 
-	_, err := NewDiscoverer().Discover(t.Context(), localhostURL)
+	_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), localhostURL)
 
 	assert.NoError(t, err)
 }
@@ -39,7 +39,7 @@ func TestDiscoverer_NonSuccessStatusFails(t *testing.T) {
 	for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
 		discoveryURL := newFailingDiscoveryServer(t, status)
 
-		_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+		_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 		assert.Error(t, err, "status %d", status)
 	}
@@ -51,7 +51,7 @@ func TestDiscoverer_InvalidJSONFails(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	_, err := NewDiscoverer().Discover(t.Context(), server.URL)
+	_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), server.URL)
 
 	assert.Error(t, err)
 }
@@ -67,7 +67,7 @@ func TestDiscoverer_DocumentWithoutRequiredFieldFails(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			_, err := NewDiscoverer().Discover(t.Context(), server.URL)
+			_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), server.URL)
 
 			assert.Error(t, err)
 		})
@@ -83,7 +83,7 @@ func TestDiscoverer_RejectsNonHTTPSURLsWithoutRequest(t *testing.T) {
 		"file:///etc/passwd",
 		"//sso.example.invalid/.well-known/openid-configuration",
 	} {
-		_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+		_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 		assert.Error(t, err, "%q", discoveryURL)
 	}
@@ -102,7 +102,7 @@ func TestDiscoverer_DoesNotFollowRedirects(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	_, err := NewDiscoverer().Discover(t.Context(), server.URL+"/start")
+	_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), server.URL+"/start")
 
 	assert.Error(t, err)
 	assert.False(t, redirected.Load(), "a redirect could lead to an internal address")
@@ -116,7 +116,7 @@ func TestDiscoverer_TimesOut(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	discoverer := &Discoverer{Timeout: 50 * time.Millisecond, MaxBytes: DefaultDiscoveryMaxBytes}
+	discoverer := &Discoverer{Timeout: 50 * time.Millisecond, MaxBytes: DefaultDiscoveryMaxBytes, Egress: allowLocalNetwork}
 
 	start := time.Now()
 	_, err := discoverer.Discover(t.Context(), server.URL)
@@ -133,7 +133,7 @@ func TestDiscoverer_RejectsDocumentsAboveTheSizeLimit(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(document)
 	}))
 	t.Cleanup(server.Close)
-	discoverer := &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: 1024}
+	discoverer := &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: 1024, Egress: allowLocalNetwork}
 
 	_, err := discoverer.Discover(t.Context(), server.URL)
 
@@ -142,7 +142,7 @@ func TestDiscoverer_RejectsDocumentsAboveTheSizeLimit(t *testing.T) {
 
 func TestDiscoverer_AcceptsDocumentsBelowTheSizeLimit(t *testing.T) {
 	_, discoveryURL := newDiscoveryServer(t)
-	discoverer := &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: 1024}
+	discoverer := &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: 1024, Egress: allowLocalNetwork}
 
 	_, err := discoverer.Discover(t.Context(), discoveryURL)
 

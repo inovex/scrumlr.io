@@ -108,7 +108,7 @@ export const DeleteUser = () => {
     loadRequest.current += 1;
     const request = loadRequest.current;
     setState({status: "loading"});
-    Promise.allSettled([AdminUsersAPI.getUser(id), AdminUsersAPI.getDeletionPreview(id)]).then(([userResult, planResult]) => {
+    void Promise.allSettled([AdminUsersAPI.getUser(id), AdminUsersAPI.getDeletionPreview(id)]).then(([userResult, planResult]) => {
       if (request !== loadRequest.current) return;
       if (userResult.status === "fulfilled") {
         setUser(userResult.value);

@@ -14,8 +14,8 @@ import (
 )
 
 // closeFrom starts a server that accepts a websocket and closes it with the given function, and returns the
-// close error the client receives together with the server side connection.
-func closeFrom(t *testing.T, closeConnection func(connection Connection) error) (error, Connection) {
+// server side connection together with the close error the client receives.
+func closeFrom(t *testing.T, closeConnection func(connection Connection) error) (Connection, error) {
 	t.Helper()
 
 	accepted := make(chan Connection, 1)
@@ -37,7 +37,7 @@ func closeFrom(t *testing.T, closeConnection func(connection Connection) error) 
 
 	client, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http"), nil)
 	require.NoError(t, err)
-	defer client.CloseNow()
+	defer func() { _ = client.CloseNow() }()
 
 	_, _, readErr := client.Read(ctx)
 
@@ -48,11 +48,11 @@ func closeFrom(t *testing.T, closeConnection func(connection Connection) error) 
 		t.Fatal("the server did not close the connection")
 	}
 
-	return readErr, <-accepted
+	return <-accepted, readErr
 }
 
 func TestWebSocketConnection_CloseWithStatusSendsTheGivenStatusAndReason(t *testing.T) {
-	readErr, _ := closeFrom(t, func(connection Connection) error {
+	_, readErr := closeFrom(t, func(connection Connection) error {
 		return connection.CloseWithStatus(StatusAccountDeleted, "account deleted")
 	})
 
@@ -63,7 +63,7 @@ func TestWebSocketConnection_CloseWithStatusSendsTheGivenStatusAndReason(t *test
 }
 
 func TestWebSocketConnection_CloseKeepsTheNormalClosureStatus(t *testing.T) {
-	readErr, _ := closeFrom(t, func(connection Connection) error {
+	_, readErr := closeFrom(t, func(connection Connection) error {
 		return connection.Close("normal close")
 	})
 
@@ -74,7 +74,7 @@ func TestWebSocketConnection_CloseKeepsTheNormalClosureStatus(t *testing.T) {
 }
 
 func TestWebSocketConnection_ClosedWithStatusReportsTheStatusAfterCloseWithStatus(t *testing.T) {
-	_, connection := closeFrom(t, func(connection Connection) error {
+	connection, _ := closeFrom(t, func(connection Connection) error {
 		return connection.CloseWithStatus(StatusAccountDeleted, "account deleted")
 	})
 
@@ -84,7 +84,7 @@ func TestWebSocketConnection_ClosedWithStatusReportsTheStatusAfterCloseWithStatu
 }
 
 func TestWebSocketConnection_ClosedWithStatusIsFalseForNormallyClosedConnections(t *testing.T) {
-	_, connection := closeFrom(t, func(connection Connection) error {
+	connection, _ := closeFrom(t, func(connection Connection) error {
 		return connection.Close("normal close")
 	})
 

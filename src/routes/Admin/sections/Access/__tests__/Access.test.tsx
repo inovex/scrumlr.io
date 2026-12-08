@@ -1,4 +1,4 @@
-import {screen, waitFor, within} from "@testing-library/react";
+import {cleanup, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {Provider} from "react-redux";
@@ -89,6 +89,8 @@ describe("Anonymous access section", () => {
   afterEach(() => {
     document.getElementById("portal")?.remove();
     // also drops queued one-time results of a test that ended early
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
   });
 

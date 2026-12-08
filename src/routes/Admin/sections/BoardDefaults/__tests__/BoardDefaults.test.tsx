@@ -1,4 +1,4 @@
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {cleanup, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {Provider} from "react-redux";
@@ -133,6 +133,8 @@ describe("Board defaults section", () => {
 
   afterEach(() => {
     document.getElementById("portal")?.remove();
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
   });
 

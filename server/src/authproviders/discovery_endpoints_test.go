@@ -33,7 +33,7 @@ func TestDiscoverer_RejectsPlainHTTPEndpointsOfRemoteHosts(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			discoveryURL := newDiscoveryServerWithEndpoint(t, field, "http://sso.example.invalid/"+field)
 
-			_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+			_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 			require.Error(t, err, "the client secret or tokens could be sent in plain text")
 			assert.Contains(t, err.Error(), field, "the message must name the endpoint")
@@ -45,7 +45,7 @@ func TestDiscoverer_RejectsRelativeAndNonHTTPSEndpoints(t *testing.T) {
 	for _, value := range []string{"/token", "ftp://sso.example.invalid/token", "not a url"} {
 		discoveryURL := newDiscoveryServerWithEndpoint(t, "token_endpoint", value)
 
-		_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+		_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 		assert.Error(t, err, "%q", value)
 	}
@@ -56,13 +56,13 @@ func TestDiscoverer_AcceptsHTTPSEndpointsAndMissingOptionalEndpoints(t *testing.
 		t.Run(field, func(t *testing.T) {
 			discoveryURL := newDiscoveryServerWithEndpoint(t, field, "")
 
-			_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+			_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 
 			assert.NoError(t, err)
 		})
 	}
 	discoveryURL := newDiscoveryServerWithEndpoint(t, "token_endpoint", "https://sso.example.invalid/token")
-	_, err := NewDiscoverer().Discover(t.Context(), discoveryURL)
+	_, err := NewDiscoverer(allowLocalNetwork).Discover(t.Context(), discoveryURL)
 	assert.NoError(t, err)
 }
 
@@ -90,7 +90,7 @@ func TestTest_PlainHTTPTokenEndpointIsReported(t *testing.T) {
 func TestRegistry_DefaultBuildWithPlainHTTPTokenEndpointSetsErrorStatus(t *testing.T) {
 	discoveryURL := newDiscoveryServerWithEndpoint(t, "token_endpoint", "http://sso.example.invalid/token")
 	db := newFakeDatabase()
-	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase})
+	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase, Egress: allowLocalNetwork})
 	storedCustomProvider(t, db, newTestCipher(t, 1), "acme-plain", discoveryURL, true)
 
 	require.NoError(t, registry.Reconcile(t.Context()))

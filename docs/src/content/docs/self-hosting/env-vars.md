@@ -340,6 +340,29 @@ This needs to be configured if you are using an authentication provider.
 SESSION_SECRET=''
 ```
 
+### Settings Encryption Key
+
+A base64 encoded 32 byte key that encrypts secrets stored in the database, e.g. the client secrets of login providers
+added in the admin UI. Generate one with `openssl rand -base64 32`. Without it (or without
+[SCRUMLR_AUTH_CALLBACK_HOST](#auth-callback-host) and [SESSION_SECRET](#session-secret)) login providers cannot be
+added in the admin UI.
+
+```ini
+SCRUMLR_SETTINGS_ENCRYPTION_KEY=''
+```
+
+### Login Providers in Private Networks
+
+Login providers added in the admin UI are only reached at public addresses: the server refuses to connect to
+loopback, private, link-local and other internal addresses for them, also when a host name resolves to such an
+address. This keeps admins from making the server send requests into its own network. Set this to `true` if the
+identity provider runs in a private network, e.g. a Keycloak in the company network. With `true` the proxy settings
+of the environment (`HTTPS_PROXY`) apply to these requests as well. Default is `false`.
+
+```ini
+SCRUMLR_AUTH_PROVIDERS_ALLOW_PRIVATE_NETWORKS=false
+```
+
 ### Feedback Webhook URL
 
 A webhook URL to which feedback should be sent.

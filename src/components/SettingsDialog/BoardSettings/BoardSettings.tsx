@@ -77,7 +77,7 @@ export const BoardSettings = () => {
     if (policy === "PUBLIC" || policy === "BY_INVITE") {
       setPassword("");
       lastSubmittedPassword.current = "";
-      savePolicy({accessPolicy: policy}).then((saved) => {
+      void savePolicy({accessPolicy: policy}).then((saved) => {
         if (saved) showPolicyChanged(policy);
       });
     }
@@ -87,13 +87,13 @@ export const BoardSettings = () => {
     if (password.length >= MIN_PASSWORD_LENGTH && password !== lastSubmittedPassword.current) {
       const submittedPassword = password;
       lastSubmittedPassword.current = submittedPassword;
-      savePolicy({accessPolicy: "BY_PASSPHRASE", passphrase: submittedPassword}).then((saved) => {
+      void savePolicy({accessPolicy: "BY_PASSPHRASE", passphrase: submittedPassword}).then((saved) => {
         if (!saved) {
           // allow submitting the same password again
           lastSubmittedPassword.current = "";
           return;
         }
-        navigator.clipboard.writeText(submittedPassword).then(() => showPolicyChanged("BY_PASSPHRASE"));
+        void navigator.clipboard.writeText(submittedPassword).then(() => showPolicyChanged("BY_PASSPHRASE"));
       });
     }
   };

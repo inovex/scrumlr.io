@@ -1,4 +1,4 @@
-import {screen, waitFor, within} from "@testing-library/react";
+import {cleanup, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {API} from "api";
@@ -110,6 +110,8 @@ describe("Adding a custom OpenID Connect provider", () => {
   });
 
   afterEach(() => {
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
     removePortal();
   });
@@ -362,6 +364,7 @@ describe("Adding a custom OpenID Connect provider", () => {
 
       await waitFor(() => expect(API.createProvider).toHaveBeenCalledTimes(1));
       expect(sentRequest().id).toBe(validId);
+      await listHeading();
     });
   });
 
@@ -502,6 +505,7 @@ describe("Adding a custom OpenID Connect provider", () => {
 
       await waitFor(() => expect(API.createProvider).toHaveBeenCalledTimes(1));
       expect(sentRequest().enabled).toBe(true);
+      await listHeading();
     });
   });
 
