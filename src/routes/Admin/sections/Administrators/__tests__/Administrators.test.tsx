@@ -1,4 +1,4 @@
-import {render, screen, waitFor, within} from "@testing-library/react";
+import {cleanup, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {Provider} from "react-redux";
@@ -50,7 +50,7 @@ const TEXT = {
   remove: /^remove/i,
   selfReason: /you can.t remove yourself\. ask another administrator\./i,
   lastReason: /the last administrator can.t be removed\. add another administrator first\./i,
-  removeDialog: (name: string) => new RegExp(`remove ${name.replace(".", "\\.")} as administrator\\?`, "i"),
+  removeDialogName: (name: string) => new RegExp(`remove ${name.replace(".", "\\.")} as administrator\\?`, "i"),
   removeAccept: /^remove administrator$/i,
   cancel: /^cancel$/i,
   removed: (name: string) => new RegExp(`${name.replace(".", "\\.")} is no longer an administrator`, "i"),
@@ -115,7 +115,7 @@ const findRowOf = async (name: string) => {
 const removeButtonOf = (row: HTMLElement) => within(row).getByRole("button", {name: TEXT.remove});
 
 // the portal around the dialog has an unnamed dialog role of its own, so the confirmation is found by its title
-const removeDialog = (name: string) => screen.findByRole("dialog", {name: TEXT.removeDialog(name)});
+const removeDialog = (name: string) => screen.findByRole("dialog", {name: TEXT.removeDialogName(name)});
 
 const liveRegions = () => Array.from(document.querySelectorAll('[aria-live="polite"]'));
 
@@ -161,6 +161,8 @@ describe("Administrators section", () => {
   afterEach(() => {
     document.getElementById("portal")?.remove();
     // also drops queued one-time results of a test that ended early
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
   });
 
@@ -254,7 +256,7 @@ describe("Administrators section", () => {
 
       await userEvent.click(removeButtonOf(await findRowOf("Manuel B.")));
 
-      expect(screen.queryByRole("dialog", {name: TEXT.removeDialog("Manuel B.")})).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", {name: TEXT.removeDialogName("Manuel B.")})).not.toBeInTheDocument();
       expect(API.removeInstanceAdmin).not.toHaveBeenCalled();
     });
 
@@ -280,7 +282,7 @@ describe("Administrators section", () => {
 
       await userEvent.click(remove);
 
-      expect(screen.queryByRole("dialog", {name: TEXT.removeDialog("Anna K.")})).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog", {name: TEXT.removeDialogName("Anna K.")})).not.toBeInTheDocument();
       expect(API.removeInstanceAdmin).not.toHaveBeenCalled();
     });
   });
@@ -314,7 +316,7 @@ describe("Administrators section", () => {
       await userEvent.click(removeButtonOf(await findRowOf("Anna K.")));
       await userEvent.click(within(await removeDialog("Anna K.")).getByRole("button", {name: TEXT.cancel}));
 
-      await waitFor(() => expect(screen.queryByRole("dialog", {name: TEXT.removeDialog("Anna K.")})).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: TEXT.removeDialogName("Anna K.")})).not.toBeInTheDocument());
       expect(API.removeInstanceAdmin).not.toHaveBeenCalled();
       expect(rowOf("Anna K.")).toBeInTheDocument();
     });
@@ -382,10 +384,10 @@ describe("Administrators section", () => {
 
       await userEvent.click(removeButtonOf(await findRowOf("Anna K.")));
       await userEvent.click(within(await removeDialog("Anna K.")).getByRole("button", {name: TEXT.removeAccept}));
-      await waitFor(() => expect(screen.queryByRole("dialog", {name: TEXT.removeDialog("Anna K.")})).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole("dialog", {name: TEXT.removeDialogName("Anna K.")})).not.toBeInTheDocument());
 
       await userEvent.click(removeButtonOf(rowOf("Anna K.")));
-      const secondDialog = screen.queryByRole("dialog", {name: TEXT.removeDialog("Anna K.")});
+      const secondDialog = screen.queryByRole("dialog", {name: TEXT.removeDialogName("Anna K.")});
       if (secondDialog) {
         await userEvent.click(within(secondDialog).getByRole("button", {name: TEXT.removeAccept}));
       }

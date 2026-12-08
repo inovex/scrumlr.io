@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {Provider} from "react-redux";
@@ -252,6 +252,8 @@ describe("Audit log section", () => {
 
   afterEach(() => {
     document.getElementById("portal")?.remove();
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
   });
 

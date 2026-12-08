@@ -6,5 +6,5 @@
  * @param target the element to focus, resolved when the focus is moved
  */
 export const focusOnceDialogClosed = (target: () => HTMLElement | null | undefined) => {
-  Promise.resolve().then(() => target()?.focus());
+  void Promise.resolve().then(() => target()?.focus());
 };

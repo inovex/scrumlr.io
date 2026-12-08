@@ -1,4 +1,4 @@
-import {screen, waitFor, within} from "@testing-library/react";
+import {cleanup, screen, waitFor, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {Mock} from "vitest";
 import {API} from "api";
@@ -64,6 +64,8 @@ describe("Sign-in providers section", () => {
   });
 
   afterEach(() => {
+    // unmount first: effects of a still mounted page must not reach the reset mocks
+    cleanup();
     vi.resetAllMocks();
     removePortal();
   });
