@@ -60,14 +60,28 @@ func NewAuthContext(checker UserExistenceChecker) func(http.Handler) http.Handle
 
 // deleteJWTCookie expires the jwt cookie like a logout, also the one of the subdomain.
 func deleteJWTCookie(w http.ResponseWriter, r *http.Request) {
-	cookie := http.Cookie{Name: "jwt", Value: "deleted", Path: "/", MaxAge: -1, Expires: time.UnixMilli(0)}
-	common.SealCookie(r, &cookie)
-	http.SetCookie(w, &cookie)
+	http.SetCookie(w, expiredJWTCookie(r, ""))
 
 	if common.GetHostWithoutPort(r) != common.GetTopLevelHost(r) {
-		cookieWithSubdomain := http.Cookie{Name: "jwt", Value: "deleted", Path: "/", MaxAge: -1, Expires: time.UnixMilli(0)}
-		common.SealCookie(r, &cookieWithSubdomain)
-		cookieWithSubdomain.Domain = common.GetHostWithoutPort(r)
-		http.SetCookie(w, &cookieWithSubdomain)
+		http.SetCookie(w, expiredJWTCookie(r, common.GetHostWithoutPort(r)))
 	}
+}
+
+// expiredJWTCookie returns a jwt cookie that replaces the current one and expires right away. An empty domain stands
+// for the top level host.
+func expiredJWTCookie(r *http.Request, domain string) *http.Cookie {
+	cookie := &http.Cookie{
+		Name:     "jwt",
+		Value:    "deleted",
+		Path:     "/",
+		MaxAge:   -1,
+		Expires:  time.UnixMilli(0),
+		HttpOnly: true,
+		Secure:   common.GetProtocol(r) == "https",
+	}
+	common.SealCookie(r, cookie)
+	if domain != "" {
+		cookie.Domain = domain
+	}
+	return cookie
 }

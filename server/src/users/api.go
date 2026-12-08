@@ -16,7 +16,6 @@ import (
 )
 
 const parseUUIDFailureMessage = "unable to parse uuid"
-const fetchUserFailureMessage = "could not fetch user"
 const improperUserIDMessage = "invalid or missing user identifier in context"
 
 type UserService interface {
