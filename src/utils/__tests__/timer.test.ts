@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import {Timer} from "utils/timer";
 
 describe("Timer", () => {
@@ -52,6 +53,44 @@ describe("Timer", () => {
     it("should return undefined if the input date is undefined", () => {
       const newDate = Timer.removeOffsetFromDate(undefined, 0);
       expect(newDate).toBeUndefined();
+    });
+  });
+
+  describe("formatTimeLeft", () => {
+    it("shows minutes and seconds below one hour", () => {
+      expect(Timer.formatTimeLeft({h: 0, m: 5, s: 7})).toBe("05:07");
+      expect(Timer.formatTimeLeft({h: 0, m: 0, s: 0})).toBe("00:00");
+    });
+
+    it("includes hours from one hour on", () => {
+      expect(Timer.formatTimeLeft({h: 1, m: 0, s: 30})).toBe("1:00:30");
+      expect(Timer.formatTimeLeft({h: 2, m: 15, s: 9})).toBe("2:15:09");
+    });
+
+    it("round-trips any remaining duration", () => {
+      fc.assert(
+        fc.property(fc.integer({min: 0, max: 23}), fc.integer({min: 0, max: 59}), fc.integer({min: 0, max: 59}), (h, m, s) => {
+          const parts = Timer.formatTimeLeft({h, m, s}).split(":").map(Number);
+          const [ph, pm, ps] = parts.length === 3 ? parts : [0, ...parts];
+          expect(parts.length).toBe(h > 0 ? 3 : 2);
+          expect(ph * 3600 + pm * 60 + ps).toBe(h * 3600 + m * 60 + s);
+        })
+      );
+    });
+  });
+
+  describe("isTimeUp", () => {
+    it("is false while only seconds are left", () => {
+      expect(Timer.isTimeUp({h: 0, m: 0, s: 1})).toBe(false);
+      expect(Timer.isTimeUp({h: 0, m: 0, s: 0})).toBe(true);
+    });
+
+    it("is true only when no hours, minutes and seconds are left", () => {
+      fc.assert(
+        fc.property(fc.integer({min: 0, max: 23}), fc.integer({min: 0, max: 59}), fc.integer({min: 0, max: 59}), (h, m, s) => {
+          expect(Timer.isTimeUp({h, m, s})).toBe(h === 0 && m === 0 && s === 0);
+        })
+      );
     });
   });
 });

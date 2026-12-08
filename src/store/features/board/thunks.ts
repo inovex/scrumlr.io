@@ -3,7 +3,6 @@ import {createAsyncThunk} from "@reduxjs/toolkit";
 import {SERVER_WEBSOCKET_URL} from "config";
 import {ServerEvent, ClientMessage} from "types/websocket";
 import {API} from "api";
-import {Timer} from "utils/timer";
 import {ApplicationState, retryable} from "store";
 import i18n from "i18n";
 import {Toast} from "utils/Toast";
@@ -100,7 +99,8 @@ export const permittedBoardAccess = createAsyncThunk<
     state: ApplicationState;
   }
 >("board/permittedBoardAccess", async (boardId: string, {dispatch, getState}) => {
-  const {serverTimeOffset} = getState().view;
+  // read the offset live per message: /info may resolve only after the socket has been opened
+  const serverTimeOffset = () => getState().view.serverTimeOffset;
   const self = getState().auth.user!;
   socket = new Socket(`${SERVER_WEBSOCKET_URL}/boards/${boardId}`, {
     timeout: 5000,
@@ -150,7 +150,7 @@ export const permittedBoardAccess = createAsyncThunk<
                 votes: votes ?? [],
                 votings: votings ?? [],
               },
-              serverTimeOffset,
+              serverTimeOffset: serverTimeOffset(),
               self,
             })
           );
@@ -158,12 +158,12 @@ export const permittedBoardAccess = createAsyncThunk<
         }
 
         case "BOARD_UPDATED": {
-          dispatch(updatedBoard({board: message.data, serverTimeOffset}));
+          dispatch(updatedBoard({board: message.data, serverTimeOffset: serverTimeOffset()}));
           break;
         }
 
         case "BOARD_TIMER_UPDATED": {
-          dispatch(updatedBoardTimer({board: message.data, serverTimeOffset}));
+          dispatch(updatedBoardTimer({board: message.data, serverTimeOffset: serverTimeOffset()}));
           break;
         }
 
@@ -334,14 +334,11 @@ export const editBoard = createAsyncThunk<
   }
 >("board/editBoard", async (payload, {dispatch, getState}) => {
   const board = getState().board.data!;
-  const {serverTimeOffset} = getState().view;
   await retryable(
     () =>
       API.editBoard(board.id, {
         sharedNote: board.sharedNote,
         showVoting: board.showVoting,
-        timerStart: Timer.removeOffsetFromDate(board.timerStart, serverTimeOffset),
-        timerEnd: Timer.removeOffsetFromDate(board.timerEnd, serverTimeOffset),
         accessPolicy: payload.accessPolicy,
         passphrase: payload.passphrase,
         allowStacking: payload.allowStacking,
@@ -398,7 +395,6 @@ export const shareNote = createAsyncThunk<
   }
 >("board/shareNote", async (payload, {dispatch, getState}) => {
   const board = getState().board.data!;
-  const {serverTimeOffset} = getState().view;
   const note = getState().notes.find((n) => n.id === payload);
   const column = getState().columns.find((c) => c.id === note?.position.column);
 
@@ -409,8 +405,6 @@ export const shareNote = createAsyncThunk<
       API.editBoard(board.id, {
         sharedNote: payload,
         showVoting: board.showVoting,
-        timerStart: Timer.removeOffsetFromDate(board.timerStart, serverTimeOffset),
-        timerEnd: Timer.removeOffsetFromDate(board.timerEnd, serverTimeOffset),
       }),
     dispatch,
     () => shareNote(payload),
@@ -426,15 +420,12 @@ export const stopSharing = createAsyncThunk<
   }
 >("board/shareNote", async (_payload, {dispatch, getState}) => {
   const board = getState().board.data!;
-  const {serverTimeOffset} = getState().view;
 
   await retryable(
     () =>
       API.editBoard(board.id, {
         sharedNote: undefined,
         showVoting: board.showVoting,
-        timerStart: Timer.removeOffsetFromDate(board.timerStart, serverTimeOffset),
-        timerEnd: Timer.removeOffsetFromDate(board.timerEnd, serverTimeOffset),
       }),
     dispatch,
     stopSharing,
