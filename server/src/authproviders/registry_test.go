@@ -254,7 +254,7 @@ func TestRegistry_DiscoveryFailureSetsErrorStatus(t *testing.T) {
 func TestRegistry_DefaultBuildRegistersProviderInGothUnderItsSlug(t *testing.T) {
 	_, discoveryURL := newDiscoveryServer(t)
 	db := newFakeDatabase()
-	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase})
+	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase, Egress: allowLocalNetwork})
 	storedCustomProvider(t, db, newTestCipher(t, 1), "acme-goth", discoveryURL, true)
 
 	require.NoError(t, registry.Reconcile(t.Context()))
@@ -268,7 +268,7 @@ func TestRegistry_DefaultBuildRegistersProviderInGothUnderItsSlug(t *testing.T) 
 func TestRegistry_DefaultBuildFailingDiscoverySetsErrorStatus(t *testing.T) {
 	discoveryURL := newFailingDiscoveryServer(t, 500)
 	db := newFakeDatabase()
-	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase})
+	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase, Egress: allowLocalNetwork})
 	storedCustomProvider(t, db, newTestCipher(t, 1), "acme-down", discoveryURL, true)
 
 	require.NotPanics(t, func() { require.NoError(t, registry.Reconcile(t.Context())) })
@@ -285,7 +285,7 @@ func TestRegistry_ProvidersAreNeverRemovedFromGoth(t *testing.T) {
 	_, discoveryURL := newDiscoveryServer(t)
 	goth.UseProviders(&fakeGothProvider{name: "registered-before"})
 	db := newFakeDatabase()
-	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase})
+	registry := NewRegistry(RegistryConfig{Database: db, Cipher: newTestCipher(t, 1), RedirectURIBase: testRedirectURIBase, Egress: allowLocalNetwork})
 	storedCustomProvider(t, db, newTestCipher(t, 1), "acme-keep", discoveryURL, true)
 
 	require.NoError(t, registry.Reconcile(t.Context()))

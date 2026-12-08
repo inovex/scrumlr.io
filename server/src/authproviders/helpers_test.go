@@ -277,13 +277,10 @@ func (u *recordingUse) use(providers ...goth.Provider) {
 	}
 }
 
-func (u *recordingUse) registered() []string {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return slices.Clone(u.names)
-}
-
 // --- discovery servers ---
+
+// allowLocalNetwork lets tests reach their httptest servers on the loopback address.
+var allowLocalNetwork = EgressPolicy{AllowPrivateNetworks: true}
 
 // discoveryDocument returns a valid discovery document for the server url.
 func discoveryDocument(serverURL string) map[string]any {
@@ -441,7 +438,7 @@ func newServiceFixture(t *testing.T, opts fixtureOptions) *serviceFixture {
 		RedirectURIBase: redirectBase,
 		Settings:        f.settings,
 		Users:           f.users,
-		Discovery:       NewDiscoverer(),
+		Discovery:       NewDiscoverer(allowLocalNetwork),
 	})
 	return f
 }

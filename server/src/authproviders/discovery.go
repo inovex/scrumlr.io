@@ -33,15 +33,17 @@ type DiscoveryClient interface {
 }
 
 // Discoverer fetches discovery documents defensively: only https (plain http only for loopback hosts),
-// no redirects, a timeout and a size limit. The document must contain issuer, authorization and token endpoint.
+// only to addresses the egress policy allows, no redirects, a timeout and a size limit. The document must contain
+// issuer, authorization and token endpoint.
 type Discoverer struct {
 	Timeout  time.Duration
 	MaxBytes int64
+	Egress   EgressPolicy
 }
 
 // NewDiscoverer returns a Discoverer with the default timeout and size limit.
-func NewDiscoverer() *Discoverer {
-	return &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: DefaultDiscoveryMaxBytes}
+func NewDiscoverer(egress EgressPolicy) *Discoverer {
+	return &Discoverer{Timeout: DefaultDiscoveryTimeout, MaxBytes: DefaultDiscoveryMaxBytes, Egress: egress}
 }
 
 // oidcDocument is the discovery document including the optional endpoints the login needs.
@@ -85,16 +87,12 @@ func (d *Discoverer) fetch(ctx context.Context, discoveryURL string) (oidcDocume
 	}
 	request.Header.Set("Accept", "application/json")
 
-	client := &http.Client{
-		Timeout: timeout,
-		// a redirect could lead to an internal address, it is reported as a non-success status instead
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	response, err := client.Do(request)
+	// a redirect is reported as a non-success status instead of being followed
+	response, err := d.Egress.Client(timeout, false).Do(request)
 	if err != nil {
 		return oidcDocument{}, fmt.Errorf("discovery request failed: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return oidcDocument{}, fmt.Errorf("discovery returned status %d", response.StatusCode)

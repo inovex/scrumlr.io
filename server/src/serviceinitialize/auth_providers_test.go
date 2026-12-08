@@ -3,6 +3,7 @@ package serviceinitialize
 import (
 	"bytes"
 	"encoding/base64"
+	"scrumlr.io/server/authproviders"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,7 +49,7 @@ func TestInitializeLoginProviderRegistry_KnowsDeploymentProviders(t *testing.T) 
 	})
 	authConfig.EXPECT().ProviderError(common.Google).Return(nil)
 
-	registry := initializer.InitializeLoginProviderRegistry(authConfig, nil, "")
+	registry := initializer.InitializeLoginProviderRegistry(authConfig, nil, "", authproviders.EgressPolicy{})
 
 	_, usable := registry.Resolve("google")
 	assert.True(t, usable)
@@ -59,9 +60,9 @@ func TestInitializeLoginProviderService(t *testing.T) {
 	initializer := NewServiceInitializer(nil, &realtime.Broker{}, &cache.Cache{}, encoder.NewMockPasswordEncoder(t))
 	authConfig := auth.NewMockAuth(t)
 	authConfig.EXPECT().Exists(mock.Anything).Return(false)
-	registry := initializer.InitializeLoginProviderRegistry(authConfig, nil, "")
+	registry := initializer.InitializeLoginProviderRegistry(authConfig, nil, "", authproviders.EgressPolicy{})
 
-	service := initializer.InitializeLoginProviderService(registry, nil, "", instancesettings.NewMockSettingsService(t), users.NewMockUserService(t))
+	service := initializer.InitializeLoginProviderService(registry, nil, "", instancesettings.NewMockSettingsService(t), users.NewMockUserService(t), authproviders.EgressPolicy{})
 
 	assert.NotNil(t, service)
 }

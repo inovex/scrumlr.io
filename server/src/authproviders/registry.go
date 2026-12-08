@@ -35,6 +35,8 @@ type OIDCConfig struct {
 	RedirectURI  string
 	DiscoveryURL string
 	Scopes       []string
+	// Egress limits the addresses the discovery and the login requests may connect to.
+	Egress EgressPolicy
 }
 
 // BuildFunc builds the goth provider of a custom OIDC provider. It may do network calls (OIDC discovery)
@@ -56,6 +58,8 @@ type RegistryConfig struct {
 	// Use registers goth providers; nil uses goth.UseProviders. Providers are never removed from goth,
 	// removed or disabled providers are blocked by the registry instead.
 	Use func(providers ...goth.Provider)
+	// Egress limits the addresses custom providers may be reached at.
+	Egress EgressPolicy
 }
 
 // fingerprint identifies the configuration a goth provider was built from. A changed fingerprint (e.g. a provider
@@ -149,9 +153,10 @@ func DeploymentProvidersFrom(a auth.Auth) []DeploymentProvider {
 }
 
 // NewOIDCProvider is the default BuildFunc. It runs the OIDC discovery and names the provider after the slug.
-// The discovery uses the same restrictions as the connection test (https only, no redirects, timeout, size limit).
+// The discovery uses the same restrictions as the connection test (https only, egress policy, no redirects, timeout,
+// size limit); the requests of the login (token, user info) are limited by the egress policy as well.
 func NewOIDCProvider(ctx context.Context, config OIDCConfig) (goth.Provider, error) {
-	document, err := NewDiscoverer().fetch(ctx, config.DiscoveryURL)
+	document, err := NewDiscoverer(config.Egress).fetch(ctx, config.DiscoveryURL)
 	if err != nil {
 		return nil, err
 	}
@@ -169,9 +174,13 @@ func NewOIDCProvider(ctx context.Context, config OIDCConfig) (goth.Provider, err
 	if err != nil {
 		return nil, err
 	}
+	provider.HTTPClient = config.Egress.Client(loginRequestTimeout, true)
 	provider.SetName(config.Slug)
 	return provider, nil
 }
+
+// loginRequestTimeout limits the requests to a custom provider during a login.
+const loginRequestTimeout = 15 * time.Second
 
 // Reconcile loads all stored providers and deployment states and applies them. It returns without waiting
 // for the discovery of new or changed custom providers. On a database error the last known state is kept.
@@ -476,6 +485,7 @@ func (r *Registry) buildProvider(ctx context.Context, row DatabaseProvider) (got
 		RedirectURI:  r.config.RedirectURIBase + row.Slug + "/callback",
 		DiscoveryURL: row.DiscoveryURL,
 		Scopes:       scopes,
+		Egress:       r.config.Egress,
 	})
 	if err != nil {
 		return nil, err
