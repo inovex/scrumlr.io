@@ -1,6 +1,8 @@
 package boards
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -137,12 +139,35 @@ type BoardUpdateRequest struct {
 	// Set the timer end.
 	TimerEnd *time.Time `json:"timerEnd"`
 
-	// Set the note id of the note to share with other users.
+	// Set the note id of the note to share with other users. An explicit null stops sharing.
 	SharedNote *uuid.UUID `json:"sharedNote"`
+
+	// Set when the request contains "sharedNote": null.
+	ClearSharedNote bool `json:"-"`
 
 	ShowVoting *uuid.UUID `json:"showVoting"`
 
 	ID uuid.UUID `json:"-"`
+}
+
+// UnmarshalJSON distinguishes an absent sharedNote (keep it) from an explicit null (stop sharing).
+func (r *BoardUpdateRequest) UnmarshalJSON(data []byte) error {
+	type plainBoardUpdateRequest BoardUpdateRequest
+	var decoded plainBoardUpdateRequest
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+
+	*r = BoardUpdateRequest(decoded)
+	if sharedNote, ok := fields["sharedNote"]; ok && bytes.Equal(bytes.TrimSpace(sharedNote), []byte("null")) {
+		r.ClearSharedNote = true
+	}
+	return nil
 }
 
 // JoinBoardRequest represents the request to create a new participant of a board.

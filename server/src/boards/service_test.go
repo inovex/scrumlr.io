@@ -910,6 +910,23 @@ func (suite *BoardServiceTestSuite) TestUpdate() {
 	suite.Equal(updatedName, *board.Name)
 }
 
+func (suite *BoardServiceTestSuite) TestUpdate_ClearSharedNote() {
+	suite.mockBoardDatabase.EXPECT().UpdateBoard(mock.Anything, DatabaseBoardUpdate{ID: suite.boardID, ClearSharedNote: true}).
+		Return(DatabaseBoard{ID: suite.boardID}, nil)
+	suite.mockBoardDatabase.EXPECT().UpdateBoard(mock.Anything, mock.MatchedBy(func(update DatabaseBoardUpdate) bool {
+		return update.ID == suite.boardID && update.LastModifiedAt.Equal(suite.updatedAt)
+	})).Return(DatabaseBoard{ID: suite.boardID}, nil)
+	suite.columnMock.EXPECT().GetAll(mock.Anything, suite.boardID).Return([]*columns.Column{}, nil)
+	suite.noteMock.EXPECT().GetAll(mock.Anything, suite.boardID).Return([]*notes.Note{}, nil)
+	suite.mockBroker.EXPECT().Publish(mock.Anything, mock.AnythingOfType("string"), mock.Anything).Return(nil)
+	suite.mockClock.EXPECT().Now().Return(suite.updatedAt)
+
+	board, err := suite.service.Update(context.Background(), BoardUpdateRequest{ID: suite.boardID, ClearSharedNote: true})
+
+	suite.Nil(err)
+	suite.Nil(board.SharedNote)
+}
+
 func (suite *BoardServiceTestSuite) TestUpdate_EmptyName() {
 
 	board, err := suite.service.Update(context.Background(), BoardUpdateRequest{ID: suite.boardID, Name: new("")})

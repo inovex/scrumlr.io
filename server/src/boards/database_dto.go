@@ -61,6 +61,7 @@ type DatabaseBoardUpdate struct {
 	TimerStart            *time.Time
 	TimerEnd              *time.Time
 	SharedNote            *uuid.UUID
+	ClearSharedNote       bool `bun:"-"`
 	ShowVoting            *uuid.UUID
 	LastModifiedAt        time.Time
 }

@@ -424,7 +424,8 @@ export const stopSharing = createAsyncThunk<
   await retryable(
     () =>
       API.editBoard(board.id, {
-        sharedNote: undefined,
+        // explicit null: an omitted sharedNote would leave the shared note on the server untouched
+        sharedNote: null,
         showVoting: board.showVoting,
       }),
     dispatch,

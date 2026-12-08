@@ -84,7 +84,9 @@ describe("board thunks", () => {
 
       await store.dispatch(stopSharing());
 
-      expect(API.editBoard).toHaveBeenCalledWith("test-board-id", {sharedNote: undefined, showVoting: "voting-id"});
+      // an explicit null is needed: an omitted sharedNote leaves the shared note on the server untouched
+      expect(API.editBoard).toHaveBeenCalledWith("test-board-id", {sharedNote: null, showVoting: "voting-id"});
+      expect(JSON.parse(JSON.stringify(sentPayload()))).toHaveProperty("sharedNote", null);
     });
 
     it("shareNote does not share notes in hidden columns", async () => {

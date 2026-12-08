@@ -4462,7 +4462,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "sharedNote": {
-                    "description": "Set the note id of the note to share with other users.",
+                    "description": "Set the note id of the note to share with other users. An explicit null stops sharing.",
                     "type": "string"
                 },
                 "showAuthors": {
