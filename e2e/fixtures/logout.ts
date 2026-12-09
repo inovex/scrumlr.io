@@ -12,7 +12,7 @@ export const logoutTest = test.extend<LogoutFixture>({
     await loginAnonymous(page, testInfo.title);
     await acceptCookies(page);
 
-    await page.on("dialog", (dialog) => dialog.accept());
+    page.on("dialog", (dialog) => dialog.accept());
 
     await use({userName: testInfo.title})
   },
