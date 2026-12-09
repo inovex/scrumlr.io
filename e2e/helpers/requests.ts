@@ -1,6 +1,6 @@
 type AccessPolicy = "PUBLIC" | "BY_PASSPHRASE" | "BY_INVITE";
 
-type Color = "backlog-blue" | "goal-green" | "value-violet" | "online-orange" | "planning-pink" | "poker-purple" | "yielding-yellow";
+export type Color = "backlog-blue" | "goal-green" | "value-violet" | "online-orange" | "planning-pink" | "poker-purple" | "yielding-yellow";
 
 type Role = "OWNER" | "MODERATOR" | "PARTICIPANT";
 
@@ -51,27 +51,6 @@ export interface CreateBoardTemplateRequest {
   favourite: boolean;
   columnTemplates: Column[];
 };
-
-export interface CreateNoteRequest {
-  column: string;
-  text: string;
-}
-
-interface NotePosition {
-  column: string;
-  stack?: string | undefined;
-  rank: number;
-}
-
-export interface UpdateNoteRequest {
-  text?: string | undefined;
-  position?: NotePosition | undefined;
-}
-
-export interface CreateReactionRequest {
-  note: string;
-  reactionType: string;
-}
 
 export interface CreateNoteRequest {
   column: string;
