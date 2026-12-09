@@ -25,8 +25,9 @@ const ClientQueueSize = 256
 const ClientWriteTimeout = time.Second * 10
 
 var (
-	errClientQueueFull = errors.New("client event queue is full")
-	errClientWrite     = errors.New("failed to write event to client")
+	errClientQueueFull    = errors.New("client event queue is full")
+	errClientWrite        = errors.New("failed to write event to client")
+	errClientUnregistered = errors.New("client was unregistered")
 )
 
 type boardConnectionManager struct {
@@ -139,7 +140,7 @@ func (manager *boardConnectionManager) Unregister(ctx context.Context, connectio
 
 	client, exists := subscription.clients[connection]
 	if exists {
-		client.cancel(nil)
+		client.cancel(errClientUnregistered)
 		delete(subscription.clients, connection)
 	}
 
@@ -211,7 +212,8 @@ func (client *boardClient) write() {
 	for {
 		// pending events are discarded once the client is unregistered or aborted
 		if client.ctx.Err() != nil {
-			if cause := context.Cause(client.ctx); !errors.Is(cause, context.Canceled) {
+			// only an unregistered client ends silently; write errors may wrap context.Canceled
+			if cause := context.Cause(client.ctx); !errors.Is(cause, errClientUnregistered) {
 				client.abort(cause)
 			}
 			return

@@ -45,6 +45,8 @@ type eventListener struct {
 
 	sessionService sessions.SessionService
 	noteService    notes.NotesService
+
+	sessionLocks *sessionLocks
 }
 
 func NewEventListener(
@@ -64,6 +66,7 @@ func NewEventListener(
 
 	listener.sessionService = sessionService
 	listener.noteService = noteService
+	listener.sessionLocks = newSessionLocks()
 
 	return listener
 }
@@ -86,19 +89,13 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	closeReason := "normal close"
 	defer func() {
-		// the session stays connected as long as the user has another connection to the board
-		stillConnected := listener.boardConnection.Unregister(ctx, connection, boardId, userId)
-		listener.closeSocket(ctx, connection, "normal close", &boardId, &userId, !stillConnected)
+		listener.leaveBoard(ctx, connection, boardId, userId)
+		listener.closeSocket(ctx, connection, closeReason, nil, nil, false)
 	}()
 
-	err = listener.sessionService.Connect(ctx, boardId, userId)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("failed to connect session"))
-		log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", err)
-	}
-
-	err = listener.boardConnection.Register(ctx, connection, boardId, userId)
+	err = listener.joinBoard(ctx, connection, boardId, userId)
 	if err != nil {
 		log.Errorw("failed to register client connection", "boardId", boardId, "userId", userId, "err", err)
 		return
@@ -114,7 +111,9 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		reason := "failed to send init message"
 		otel.RecordErrorSpan(span, err, &reason)
 		log.Errorw(reason, "board", boardId, "user", userId, "err", err)
-		listener.closeSocket(ctx, connection, reason, &boardId, &userId, true)
+		// the deferred leaveBoard and closeSocket clean up; closing here as well would close
+		// the socket twice and disconnect the user even if another tab is still open
+		closeReason = reason
 		return
 	}
 
@@ -235,4 +234,41 @@ func (listener *eventListener) handleWebsocketMessage(ctx context.Context, conne
 	}
 
 	return nil
+}
+
+// joinBoard registers the connection and marks the session as connected. Both happen while
+// holding the user's session lock, see sessionLocks.
+func (listener *eventListener) joinBoard(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) error {
+	var err error
+	listener.sessionLocks.with(boardId, userId, func() {
+		err = listener.boardConnection.Register(ctx, connection, boardId, userId)
+		if err != nil {
+			return
+		}
+
+		connectErr := listener.sessionService.Connect(ctx, boardId, userId)
+		if connectErr != nil {
+			log := logger.FromContext(ctx)
+			log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", connectErr)
+		}
+	})
+	return err
+}
+
+// leaveBoard unregisters the connection and marks the session as disconnected if it was the
+// last connection of the user to the board. Both happen while holding the user's session lock.
+func (listener *eventListener) leaveBoard(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) {
+	listener.sessionLocks.with(boardId, userId, func() {
+		// the session stays connected as long as the user has another connection to the board
+		if listener.boardConnection.Unregister(ctx, connection, boardId, userId) {
+			return
+		}
+
+		// the request context ends with the connection; persisting the disconnect must not
+		err := listener.sessionService.Disconnect(context.WithoutCancel(ctx), boardId, userId)
+		if err != nil {
+			log := logger.FromContext(ctx)
+			log.Warnw("failed to disconnect session", "board", boardId, "user", userId, "err", err)
+		}
+	})
 }

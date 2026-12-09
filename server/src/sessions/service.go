@@ -483,7 +483,17 @@ func (service *BoardSessionService) updatedSession(ctx context.Context, board uu
 		return
 	}
 
+	// The board whose session changed must always be informed, even if the user is no
+	// longer connected to it (e.g. after a disconnect). Otherwise the other participants
+	// keep seeing a stale state such as the user still being online.
+	boardsToNotify := []DatabaseBoardSession{{Board: board, User: userId}}
 	for _, s := range connectedBoards {
+		if s.Board != board {
+			boardsToNotify = append(boardsToNotify, s)
+		}
+	}
+
+	for _, s := range boardsToNotify {
 		userSession, err := service.database.Get(ctx, s.Board, s.User)
 		if err != nil {
 			otel.RecordErrorSpan(span, err, new("failed to get board sessions of user"))

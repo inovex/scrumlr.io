@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"testing"
+	"time"
 
 	"uuid"
 
@@ -267,8 +268,13 @@ func (suite *SessionServiceIntegrationTestSuite) Test_Disconnect() {
 	// then
 	suite.Nil(err)
 
-	msgColumn := <-events
-	msgNote := <-events
+	// the other participants must learn that the user went offline
+	msgSession := nextBoardEvent(suite.T(), events)
+	msgColumn := nextBoardEvent(suite.T(), events)
+	msgNote := nextBoardEvent(suite.T(), events)
+	suite.Equal(realtime.BoardEventSessionUpdated, msgSession.Type)
+	suite.Equal(false, msgSession.Data.(map[string]any)["connected"])
+	suite.Equal(userId.String(), msgSession.Data.(map[string]any)["id"])
 	suite.Equal(realtime.BoardEventColumnsUpdated, msgColumn.Type)
 	suite.Equal(realtime.BoardEventNotesSync, msgNote.Type)
 }
@@ -436,5 +442,17 @@ func (suite *SessionServiceIntegrationTestSuite) seedSessionsTestData(db *bun.DB
 		if err := testDbTemplates.InsertSession(db, s.userID, s.boardID, string(s.role), s.banned, s.ready, s.connected, s.raisedHand); err != nil {
 			log.Fatalf("Failed to insert session: %s", err)
 		}
+	}
+}
+
+// nextBoardEvent fails the test instead of hanging when an expected event is not published.
+func nextBoardEvent(t *testing.T, events chan *realtime.BoardEvent) *realtime.BoardEvent {
+	t.Helper()
+	select {
+	case event := <-events:
+		return event
+	case <-time.After(5 * time.Second):
+		t.Fatal("expected board event was not published")
+		return nil
 	}
 }
