@@ -50,7 +50,6 @@
     "use-sound": "^5.0.0"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
     "@eslint/compat": "^2.1.1",
     "@eslint/eslintrc": "^3.3.7",
     "@eslint/js": "^10.0.1",
