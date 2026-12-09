@@ -2,20 +2,35 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"uuid"
+
+	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"scrumlr.io/server/boards"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
+	"scrumlr.io/server/logger"
+	"scrumlr.io/server/sessionrequests"
 	"scrumlr.io/server/sessions"
 	"scrumlr.io/server/users"
 )
+
+func runMiddleware(middleware func(http.Handler) http.Handler, request *http.Request) (int, bool) {
+	recorder := httptest.NewRecorder()
+	nextCalled := false
+	middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		nextCalled = true
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(recorder, request)
+	return recorder.Code, nextCalled
+}
 
 func TestAnonymousBoardCreationContext(t *testing.T) {
 	userID := uuid.New()
@@ -264,4 +279,263 @@ func TestBoardModeratorContext_DoesNotExists(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, rr.Code)
 	assert.False(t, nextCalled)
+}
+
+func TestBoardCandidateContextCoverage(t *testing.T) {
+	boardID, userID := uuid.New(), uuid.New()
+	for _, test := range []struct {
+		name   string
+		param  string
+		exists bool
+		err    error
+		code   int
+		next   bool
+	}{
+		{"invalid id", "invalid", false, nil, http.StatusBadRequest, false},
+		{"service error", boardID.String(), false, errors.New("failed"), http.StatusInternalServerError, false},
+		{"request missing", boardID.String(), false, nil, http.StatusNotFound, false},
+		{"candidate exists", boardID.String(), true, nil, http.StatusNoContent, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			requestService := sessionrequests.NewMockSessionRequestService(t)
+			if test.param != "invalid" {
+				requestService.EXPECT().Exists(mock.Anything, boardID, userID).Return(test.exists, test.err)
+			}
+			server := &Server{sessionRequests: requestService}
+			request := handlerRequestForContext(identifiers.UserIdentifier, userID)
+			routeContext := chi.NewRouteContext()
+			routeContext.URLParams.Add("id", test.param)
+			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
+
+			code, next := runMiddleware(server.BoardCandidateContext, request)
+			if code != test.code || next != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			}
+		})
+	}
+}
+
+func TestBoardParticipantContextCoverage(t *testing.T) {
+	boardID, userID := uuid.New(), uuid.New()
+	for _, test := range []struct {
+		name   string
+		param  string
+		exists bool
+		banned bool
+		err    error
+		banErr error
+		code   int
+		next   bool
+	}{
+		{"invalid id", "invalid", false, false, nil, nil, http.StatusBadRequest, false},
+		{"session error", boardID.String(), false, false, errors.New("failed"), nil, http.StatusInternalServerError, false},
+		{"not a participant", boardID.String(), false, false, nil, nil, http.StatusForbidden, false},
+		{"ban lookup error", boardID.String(), true, false, nil, errors.New("failed"), http.StatusInternalServerError, false},
+		{"banned participant", boardID.String(), true, true, nil, nil, http.StatusForbidden, false},
+		{"participant allowed", boardID.String(), true, false, nil, nil, http.StatusNoContent, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service := sessions.NewMockSessionService(t)
+			if test.param != "invalid" {
+				service.EXPECT().Exists(mock.Anything, boardID, userID).Return(test.exists, test.err)
+				if test.exists {
+					service.EXPECT().IsParticipantBanned(mock.Anything, boardID, userID).Return(test.banned, test.banErr)
+				}
+			}
+			server := &Server{sessions: service}
+			request := handlerRequestForContext(identifiers.UserIdentifier, userID)
+			routeContext := chi.NewRouteContext()
+			routeContext.URLParams.Add("id", test.param)
+			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
+			code, next := runMiddleware(server.BoardParticipantContext, request)
+			if code != test.code || next != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			}
+		})
+	}
+}
+
+func TestBoardEditableContextCoverage(t *testing.T) {
+	boardID, userID := uuid.New(), uuid.New()
+	for _, test := range []struct {
+		name     string
+		isMod    bool
+		locked   bool
+		modErr   error
+		boardErr error
+		code     int
+		next     bool
+	}{
+		{"moderator may edit locked board", true, true, nil, nil, http.StatusNoContent, true},
+		{"participant may edit unlocked board", false, false, nil, nil, http.StatusNoContent, true},
+		{"participant cannot edit locked board", false, true, nil, nil, http.StatusForbidden, false},
+		{"role lookup error", false, false, errors.New("failed"), nil, http.StatusInternalServerError, false},
+		{"board lookup error", false, false, nil, errors.New("failed"), http.StatusBadRequest, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sessionService := sessions.NewMockSessionService(t)
+			sessionService.EXPECT().ModeratorSessionExists(mock.Anything, boardID, userID).Return(test.isMod, test.modErr)
+			boardService := boards.NewMockBoardService(t)
+			if test.modErr == nil {
+				boardService.EXPECT().Get(mock.Anything, boardID).Return(&boards.Board{IsLocked: test.locked}, test.boardErr)
+			}
+			server := &Server{sessions: sessionService, boards: boardService}
+			request := handlerRequestForContext(identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID)
+			code, next := runMiddleware(server.BoardEditableContext, request)
+			if code != test.code || next != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			}
+		})
+	}
+}
+
+func TestBoardAuthenticatedContextCoverage(t *testing.T) {
+	boardID, userID := uuid.New(), uuid.New()
+	for _, test := range []struct {
+		name    string
+		param   string
+		account common.AccountType
+		err     error
+		code    int
+		next    bool
+	}{
+		{"invalid board", "invalid", common.Google, nil, http.StatusBadRequest, false},
+		{"user lookup error", boardID.String(), common.Google, errors.New("failed"), http.StatusInternalServerError, false},
+		{"anonymous user denied", boardID.String(), common.Anonymous, nil, http.StatusForbidden, false},
+		{"authenticated user allowed", boardID.String(), common.Google, nil, http.StatusNoContent, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service := users.NewMockUserService(t)
+			if test.param != "invalid" {
+				service.EXPECT().Get(mock.Anything, userID).Return(&users.User{AccountType: test.account}, test.err)
+			}
+			server := &Server{users: service}
+			request := handlerRequestForContext(identifiers.UserIdentifier, userID)
+			routeContext := chi.NewRouteContext()
+			routeContext.URLParams.Add("id", test.param)
+			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
+			code, next := runMiddleware(server.BoardAuthenticatedContext, request)
+			if code != test.code || next != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			}
+		})
+	}
+}
+
+func TestAnonymousContextCoverage(t *testing.T) {
+	userID := uuid.New()
+	t.Run("anonymous login disabled", func(t *testing.T) {
+		for _, test := range []struct {
+			disabled bool
+			code     int
+			next     bool
+		}{{false, http.StatusNoContent, true}, {true, http.StatusForbidden, false}} {
+			server := &Server{anonymousLoginDisabled: test.disabled}
+			code, next := runMiddleware(server.AnonymousLoginDisabledContext, handlerRequestForContext())
+			if code != test.code || next != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			}
+		}
+	})
+
+	t.Run("custom template creation", func(t *testing.T) {
+		for _, test := range []struct {
+			name     string
+			account  common.AccountType
+			allow    bool
+			fetchErr error
+			withID   bool
+			code     int
+			next     bool
+		}{
+			{"missing user", common.Anonymous, false, nil, false, http.StatusInternalServerError, false},
+			{"lookup error", common.Anonymous, true, errors.New("failed"), true, http.StatusInternalServerError, false},
+			{"anonymous denied", common.Anonymous, false, nil, true, http.StatusForbidden, false},
+			{"anonymous allowed", common.Anonymous, true, nil, true, http.StatusNoContent, true},
+			{"registered user allowed", common.Google, false, nil, true, http.StatusNoContent, true},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				service := users.NewMockUserService(t)
+				if test.withID {
+					service.EXPECT().Get(mock.Anything, userID).Return(&users.User{AccountType: test.account}, test.fetchErr)
+				}
+				server := &Server{users: service, allowAnonymousCustomTemplates: test.allow}
+				request := httptest.NewRequest(http.MethodPost, "/", nil)
+				if test.withID {
+					request = handlerRequestForContext(identifiers.UserIdentifier, userID)
+				}
+				code, next := runMiddleware(server.AnonymousCustomTemplateCreationContext, request)
+				if code != test.code || next != test.next {
+					t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+				}
+			})
+		}
+	})
+}
+
+func TestIdentifierContextCoverage(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		param      string
+		middleware func(*Server, http.Handler) http.Handler
+	}{
+		{"column", "column", (*Server).ColumnContext},
+		{"note", "note", (*Server).NoteContext},
+		{"reaction", "reaction", (*Server).ReactionContext},
+		{"voting", "voting", (*Server).VotingContext},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, value := range []string{uuid.New().String(), "invalid"} {
+				request := httptest.NewRequest(http.MethodGet, "/", nil)
+				routeContext := chi.NewRouteContext()
+				routeContext.URLParams.Add(test.param, value)
+				request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
+				code, next := runMiddleware(func(next http.Handler) http.Handler {
+					return test.middleware(&Server{}, next)
+				}, request)
+				if value == "invalid" && (code != http.StatusBadRequest || next) {
+					t.Fatalf("invalid id: status,next = %d,%t", code, next)
+				}
+				if value != "invalid" && (code != http.StatusNoContent || !next) {
+					t.Fatalf("valid id: status,next = %d,%t", code, next)
+				}
+			}
+		})
+	}
+}
+
+func TestRateLimitersCoverage(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		limit  func(*Server, http.Handler) http.Handler
+		server *Server
+	}{
+		{"join board", (*Server).JoinBoardRateLimiter, &Server{joinBoardRateLimit: 1}},
+		{"board templates", (*Server).BoardTemplateRateLimiter, &Server{templateRateLimit: 1}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := test.limit(test.server, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			for i, expected := range []int{http.StatusNoContent, http.StatusTooManyRequests} {
+				request := httptest.NewRequest(http.MethodGet, "/", nil)
+				request.RemoteAddr = "192.0.2.10:1234"
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, request)
+				if recorder.Code != expected {
+					t.Fatalf("request %d status = %d, want %d", i+1, recorder.Code, expected)
+				}
+			}
+		})
+	}
+}
+
+func handlerRequestForContext(contextValues ...any) *http.Request {
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request = logger.InitTestLoggerRequest(request)
+	ctx := request.Context()
+	for i := 0; i < len(contextValues); i += 2 {
+		ctx = context.WithValue(ctx, contextValues[i], contextValues[i+1])
+	}
+	return request.WithContext(ctx)
 }
