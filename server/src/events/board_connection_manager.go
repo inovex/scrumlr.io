@@ -173,6 +173,7 @@ func (manager *boardConnectionManager) listen(ctx context.Context, subscription 
 }
 
 func (manager *boardConnectionManager) broadcast(ctx context.Context, subscription *BoardSubscription, event *realtime.BoardEvent) {
+	log := logger.FromContext(ctx)
 	subscription.mux.RLock()
 	clients := make([]*boardClient, 0, len(subscription.clients))
 	for _, client := range subscription.clients {
@@ -186,6 +187,11 @@ func (manager *boardConnectionManager) broadcast(ctx context.Context, subscripti
 		}
 
 		filteredEvent := manager.filter.Filter(ctx, event, subscription.boardId, client.userId)
+
+		if filteredEvent == nil {
+			log.Warnw("failed to filter event", "boardId", subscription.boardId, "event", event)
+			continue
+		}
 
 		client.enqueue(filteredEvent)
 	}
