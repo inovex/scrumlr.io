@@ -1,6 +1,6 @@
 import {test, expect} from "@playwright/test";
 import { noteTest } from "@fixtures/notes";
-import {acceptCookies, createBoard, createNote, createNoteReaction, getBoardColumns, loginAnonymous, updateNote} from "@helpers/api";
+import { createNote, createNoteReaction, updateNote } from "@helpers/api";
 
 test.describe("testing notes", () => {
   test.describe.configure({mode: "parallel"});
