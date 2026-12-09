@@ -12,7 +12,6 @@ test.describe("testing board creation", () => {
     await acceptCookies(page);
 
     await page.goto("/boards/templates");
-    await page.on("dialog", (dialog) => dialog.accept());
   });
 
   test("should create board from lean coffe template", async ({page}) => {
@@ -311,7 +310,7 @@ test.describe("testing board interactions", () => {
     await page.goto(`/board/${board.boardId}`);
 
     const timer = page.getByRole("button", {name: "Timer", exact: true});
-    await expect(timer).not.toBeVisible();
+    await expect(timer).toBeVisible();
     await timer.click();
 
     const oneMinuteButton = page.getByRole("button", {name: "minute 1"});
