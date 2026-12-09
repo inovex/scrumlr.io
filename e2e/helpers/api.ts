@@ -10,6 +10,7 @@ import {
   UpdateNoteRequest,
   UpdateUserSessionRequest,
 } from "@helpers/requests";
+import { BoardTemplateResponse, ColumnResponse, ColumnTemplateResponse } from "@helpers/responses";
 
 const apiUrl = process.env.API_BASE_URL;
 
@@ -34,7 +35,7 @@ export async function acceptCookies(page: Page) {
 
 export async function createBoard(page: Page, board: CreateBoardRequest): Promise<string> {
   const response = await page.request.post(`${apiUrl}/boards`, {
-    data: JSON.stringify(board),
+    data: board,
   });
 
   await expect(response).toBeOK();
@@ -47,7 +48,7 @@ export async function createBoard(page: Page, board: CreateBoardRequest): Promis
 
 export async function joinBoard(page: Page, boardId: string, joinRequest: JoinRequest) {
   const response = await page.request.post(`${apiUrl}/boards/${boardId}/participants`, {
-    data: JSON.stringify(joinRequest),
+    data: joinRequest,
   });
 
   await expect(response).toBeOK();
@@ -56,7 +57,7 @@ export async function joinBoard(page: Page, boardId: string, joinRequest: JoinRe
 
 export async function updateUserSession(page: Page, boardId: string, userId: string, updateSession: UpdateUserSessionRequest) {
   const response = await page.request.put(`${apiUrl}/boards/${boardId}/participants/${userId}`, {
-    data: JSON.stringify(updateSession),
+    data: updateSession,
   });
 
   await expect(response).toBeOK();
@@ -65,7 +66,7 @@ export async function updateUserSession(page: Page, boardId: string, userId: str
 
 export async function createTimer(page: Page, boardId: string, timer: CreateTimerRequest) {
   const response = await page.request.post(`${apiUrl}/boards/${boardId}/timer`, {
-    data: JSON.stringify(timer),
+    data: timer,
   });
 
   await expect(response).toBeOK();
@@ -88,7 +89,7 @@ export async function deleteTimer(page: Page, boardId: string) {
 
 export async function createVoting(page: Page, boardId: string, votingRequest: CreateVotingRequest): Promise<string> {
   const response = await page.request.post(`${apiUrl}/boards/${boardId}/votings`, {
-    data: JSON.stringify(votingRequest),
+    data: votingRequest,
   });
 
   await expect(response).toBeOK();
@@ -101,7 +102,7 @@ export async function createVoting(page: Page, boardId: string, votingRequest: C
 
 export async function createBoardTemplate(page: Page, boardTemplate: CreateBoardTemplateRequest): Promise<string> {
   const response = await page.request.post(`${apiUrl}/templates`, {
-    data: JSON.stringify(boardTemplate),
+    data: boardTemplate,
   });
 
   await expect(response).toBeOK();
@@ -112,9 +113,31 @@ export async function createBoardTemplate(page: Page, boardTemplate: CreateBoard
   return boardTemplateResponse.id;
 }
 
+export async function getBoardTemplate(page: Page, templateId: string): Promise<BoardTemplateResponse> {
+  const response = await page.request.get(`${apiUrl}/templates/${templateId}`);
+
+  await expect(response).toBeOK();
+
+  const templateResponse = await response.json();
+
+  await response.dispose();
+  return templateResponse
+}
+
+export async function getTemplateColumns(page: Page, templateId: string): Promise<ColumnTemplateResponse[]> {
+  const response = await page.request.get(`${apiUrl}/templates/${templateId}/columns`);
+
+  await expect(response).toBeOK();
+
+  const templateResponse = await response.json();
+
+  await response.dispose();
+  return templateResponse
+}
+
 export async function createNote(page: Page, boardId: string, note: CreateNoteRequest): Promise<string> {
   const response = await page.request.post(`${apiUrl}/boards/${boardId}/notes`, {
-    data: JSON.stringify(note),
+    data: note,
   });
 
   await expect(response).toBeOK();
@@ -125,7 +148,7 @@ export async function createNote(page: Page, boardId: string, note: CreateNoteRe
   return noteResponse.id;
 }
 
-export async function getBoardColumns(page: Page, boardId: string): Promise<{id: string; name: string}[]> {
+export async function getBoardColumns(page: Page, boardId: string): Promise<ColumnResponse[]> {
   const response = await page.request.get(`${apiUrl}/boards/${boardId}/columns`);
 
   await expect(response).toBeOK();
@@ -136,9 +159,9 @@ export async function getBoardColumns(page: Page, boardId: string): Promise<{id:
   return columns;
 }
 
-export async function updateNote(page: Page, boardId: string, noteId: string, updateRequest: UpdateNoteRequest): Promise<void> {
+export async function updateNote(page: Page, boardId: string, noteId: string, updateRequest: UpdateNoteRequest) {
   const response = await page.request.put(`${apiUrl}/boards/${boardId}/notes/${noteId}`, {
-    data: JSON.stringify(updateRequest),
+    data: updateRequest,
   });
 
   await expect(response).toBeOK();
@@ -147,7 +170,7 @@ export async function updateNote(page: Page, boardId: string, noteId: string, up
 
 export async function createNoteReaction(page: Page, boardId: string, reaction: CreateReactionRequest): Promise<string> {
   const response = await page.request.post(`${apiUrl}/boards/${boardId}/reactions`, {
-    data: JSON.stringify(reaction),
+    data: reaction,
   });
 
   await expect(response).toBeOK();
