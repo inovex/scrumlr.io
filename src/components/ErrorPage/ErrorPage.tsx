@@ -8,7 +8,7 @@ export interface ErrorPageProps {
   originURL: string;
 }
 
-export const ErrorPage = ({ errorMessage, originURL }: ErrorPageProps) => {
+export const ErrorPage = ({ errorMessage }: ErrorPageProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
