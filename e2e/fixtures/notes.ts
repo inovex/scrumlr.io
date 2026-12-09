@@ -1,5 +1,5 @@
 import test from "@playwright/test";
-import { acceptCookies, createBoard, createNote, getBoardColumns, loginAnonymous } from "@helpers/api";
+import { acceptCookies, createBoard, getBoardColumns, loginAnonymous } from "@helpers/api";
 
 type NoteFixture = {
   note: {
