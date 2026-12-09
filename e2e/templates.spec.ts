@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { templateTest } from "@fixtures/template";
+import { getBoardTemplate, getTemplateColumns } from "@helpers/api";
 
 test.describe("testing templates", () => {
   test.describe.configure({mode: "parallel"});
@@ -76,6 +77,11 @@ test.describe("testing templates", () => {
     await saveButton.click();
 
     await expect(page).toHaveURL("/boards/templates");
+
+    await expect(templateSection).toBeVisible();
+
+    const editedTemplate = await getBoardTemplate(page, template.templateId);
+    await expect(editedTemplate.name).toBe(newTemplateName);
   });
 
   templateTest("should edit the color of a column on a custom template", async ({page, template}) => {
@@ -104,6 +110,8 @@ test.describe("testing templates", () => {
     await saveButton.click();
 
     await expect(page).toHaveURL("/boards/templates");
+    const editedColumns = await getTemplateColumns(page, template.templateId);
+    await expect(editedColumns[0].color).toBe("poker-purple");
   });
 
   templateTest("should edit the visibility of a column on a custom template", async ({page, template}) => {
@@ -129,6 +137,8 @@ test.describe("testing templates", () => {
     await saveButton.click();
 
     await expect(page).toHaveURL("/boards/templates");
+    const editedColumns = await getTemplateColumns(page, template.templateId);
+    await expect(editedColumns[0].visible).toBeFalsy();
   });
 
   templateTest("should drag and swap first and second columns on custom template", async ({page, template}) => {
@@ -156,5 +166,8 @@ test.describe("testing templates", () => {
     await saveButton.click();
 
     await expect(page).toHaveURL("/boards/templates");
+    const editedColumns = await getTemplateColumns(page, template.templateId);
+    await expect(editedColumns[0].name).toBe("That");
+    await expect(editedColumns[1].name).toBe("This");
   });
 });
