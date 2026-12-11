@@ -13,3 +13,9 @@ var websocketOpenedCounter, _ = meter.Int64Counter(
 	metric.WithDescription("Number of opened websockets"),
 	metric.WithUnit("websockets"),
 )
+
+var websocketAbortedCounter, _ = meter.Int64Counter(
+	"scrumlr.events.websocket.aborted.counter",
+	metric.WithDescription("Number of board websockets closed by the server to force a client resync"),
+	metric.WithUnit("websockets"),
+)
