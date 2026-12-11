@@ -47,12 +47,6 @@
   padding-bottom: 8px;
   margin: 0;
 }
-[data-theme="dark"] {
-  .dialog__header-text {
-    color: styles.$gray--000;
-  }
-}
-
 .dialog__close-button {
   position: absolute;
   top: 2px; // some space for the focus border
@@ -114,6 +108,10 @@
 }
 
 [data-theme="dark"] {
+  .dialog__header-text {
+    color: styles.$gray--000;
+  }
+
   .dialog__button {
     background-color: styles.$navy--500;
   }

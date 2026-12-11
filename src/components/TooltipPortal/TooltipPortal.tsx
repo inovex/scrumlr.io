@@ -3,7 +3,6 @@ import {ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {Tooltip} from "components/Tooltip";
 import {Color} from "constants/colors";
-import "./TooltipPortal.scss";
 
 interface TooltipPortalProps {
   anchorId: string;
