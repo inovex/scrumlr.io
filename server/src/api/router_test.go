@@ -92,6 +92,7 @@ func (suite *RouterTestSuite) TestAbsURL_DoesNotUseRequestHost() {
 	suite.NotContains(location, "evil.com", "Location header must not contain attacker-controlled Host header value")
 }
 
+// TestNewRegistersConfiguredRoutes verifies that New() initializes with different feature configurations without panicking.
 func TestNewRegistersConfiguredRoutes(t *testing.T) {
 	authService := auth.NewMockAuth(t)
 	passthrough := func(next http.Handler) http.Handler { return next }
