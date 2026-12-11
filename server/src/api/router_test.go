@@ -5,7 +5,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/markbates/goth/gothic"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"scrumlr.io/server/auth"
 )
 
 type RouterTestSuite struct {
@@ -86,4 +90,30 @@ func (suite *RouterTestSuite) TestAbsURL_DoesNotUseRequestHost() {
 	location := w.Result().Header.Get("Location")
 	suite.Equal("/api/", location)
 	suite.NotContains(location, "evil.com", "Location header must not contain attacker-controlled Host header value")
+}
+
+// TestNewRegistersConfiguredRoutes verifies that New() initializes with different feature configurations without panicking.
+func TestNewRegistersConfiguredRoutes(t *testing.T) {
+	authService := auth.NewMockAuth(t)
+	passthrough := func(next http.Handler) http.Handler { return next }
+	authService.EXPECT().Verifier().Return(passthrough).Twice()
+	authService.EXPECT().Authenticator().Return(passthrough).Twice()
+	newSubrouter := func() chi.Router { return chi.NewRouter() }
+	originalStore := gothic.Store
+	defer func() { gothic.Store = originalStore }()
+
+	router := New("/", nil, authService,
+		newSubrouter(), newSubrouter(), newSubrouter(), newSubrouter(),
+		newSubrouter(), newSubrouter(), newSubrouter(), newSubrouter(),
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		false, false, false, false, false, false, false, false, 1, 1)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/login/", nil))
+	require.Equal(t, http.StatusNoContent, recorder.Code)
+
+	New("/", nil, authService,
+		newSubrouter(), newSubrouter(), newSubrouter(), newSubrouter(),
+		newSubrouter(), newSubrouter(), newSubrouter(), newSubrouter(),
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		true, true, false, false, false, false, true, true, 1, 1)
 }
