@@ -13,9 +13,7 @@ exports[`Timer > should render correctly 1`] = `
       style="right: calc(72px - 0.6666666666666667 * 72px);"
     />
     <span>
-      02
-      :
-      00
+      02:00
     </span>
     <ul
       class="timer__short-actions"

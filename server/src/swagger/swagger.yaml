@@ -459,7 +459,7 @@ definitions:
         description: The passphrase of the board.
         type: string
       sharedNote:
-        description: Set the note id of the note to share with other users.
+        description: Set the note id of the note to share with other users. An explicit null stops sharing.
         type: string
       showAuthors:
         description: Set whether authors of notes should be shown to all users.

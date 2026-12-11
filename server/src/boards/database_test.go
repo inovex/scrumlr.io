@@ -412,6 +412,62 @@ func (suite *DatabaseBoardTestSuite) Test_Database_UpdateBoard_UsesProvidedLastM
 	assert.Equal(t, newLastModifiedAt, dbBoard.LastModifiedAt)
 }
 
+func (suite *DatabaseBoardTestSuite) insertBoardWithSharedNote(passphrase *string, salt *string, policy AccessPolicy) (uuid.UUID, uuid.UUID) {
+	t := suite.T()
+	boardID, columnID, noteID := uuid.New(), uuid.New(), uuid.New()
+
+	assert.Nil(t, testDbTemplates.InsertBoard(suite.db, boardID, "Shared", "Board with shared note", passphrase, salt, string(policy), false, false, false, false, true))
+	assert.Nil(t, testDbTemplates.InsertColumn(suite.db, columnID, boardID, "Column", "Description", "backlog-blue", true, 0))
+	assert.Nil(t, testDbTemplates.InsertNote(suite.db, noteID, suite.users["Stan"].id, boardID, columnID, "Shared note", nil, 0))
+	_, err := suite.database.UpdateBoard(context.Background(), DatabaseBoardUpdate{ID: boardID, SharedNote: &noteID})
+	assert.Nil(t, err)
+
+	return boardID, noteID
+}
+
+func (suite *DatabaseBoardTestSuite) Test_Database_UpdateBoard_WithoutFieldsKeepsBoardUnchanged() {
+	t := suite.T()
+	boardID, noteID := suite.insertBoardWithSharedNote(new("Password"), new("Salt"), ByPassphrase)
+	before, err := suite.database.GetBoard(context.Background(), boardID)
+	assert.Nil(t, err)
+
+	dbBoard, err := suite.database.UpdateBoard(context.Background(), DatabaseBoardUpdate{ID: boardID})
+
+	assert.Nil(t, err)
+	assert.Equal(t, before, dbBoard)
+	after, err := suite.database.GetBoard(context.Background(), boardID)
+	assert.Nil(t, err)
+	assert.Equal(t, before, after)
+	assert.Equal(t, &noteID, after.SharedNote)
+}
+
+func (suite *DatabaseBoardTestSuite) Test_Database_UpdateBoard_ClearsSharedNote() {
+	t := suite.T()
+	boardID, _ := suite.insertBoardWithSharedNote(new("Password"), new("Salt"), ByPassphrase)
+	before, err := suite.database.GetBoard(context.Background(), boardID)
+	assert.Nil(t, err)
+
+	dbBoard, err := suite.database.UpdateBoard(context.Background(), DatabaseBoardUpdate{ID: boardID, ClearSharedNote: true})
+
+	assert.Nil(t, err)
+	assert.Nil(t, dbBoard.SharedNote)
+	expected := before
+	expected.SharedNote = nil
+	assert.Equal(t, expected, dbBoard)
+}
+
+func (suite *DatabaseBoardTestSuite) Test_Database_UpdateBoard_ClearsSharedNoteAlongsideOtherFields() {
+	t := suite.T()
+	boardID, _ := suite.insertBoardWithSharedNote(nil, nil, Public)
+
+	dbBoard, err := suite.database.UpdateBoard(context.Background(), DatabaseBoardUpdate{ID: boardID, ClearSharedNote: true, ShowAuthors: new(true)})
+
+	assert.Nil(t, err)
+	assert.Nil(t, dbBoard.SharedNote)
+	assert.True(t, dbBoard.ShowAuthors)
+	assert.Equal(t, new("Shared"), dbBoard.Name)
+}
+
 func (suite *DatabaseBoardTestSuite) Test_Database_Delete() {
 	t := suite.T()
 

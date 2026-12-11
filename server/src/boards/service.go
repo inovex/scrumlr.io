@@ -450,6 +450,7 @@ func (service *Service) Update(ctx context.Context, body BoardUpdateRequest) (*B
 		TimerStart:            body.TimerStart,
 		TimerEnd:              body.TimerEnd,
 		SharedNote:            body.SharedNote,
+		ClearSharedNote:       body.ClearSharedNote,
 	}
 
 	if body.AccessPolicy != nil {

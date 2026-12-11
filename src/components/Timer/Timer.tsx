@@ -6,7 +6,7 @@ import {useTranslation} from "react-i18next";
 import {Toast} from "utils/Toast";
 import useSound from "use-sound";
 import {API} from "api";
-import {Timer as TimerUtils} from "utils/timer";
+import {Timer as TimerUtils, TimeLeft} from "utils/timer";
 import {TOAST_TIMER_DEFAULT} from "constants/misc";
 import {cancelTimer, incrementTimer, setUserReadyStatus} from "store/features";
 import {Tooltip} from "components/Tooltip";
@@ -41,7 +41,7 @@ export const Timer = (props: TimerProps) => {
   const me = useAppSelector((state) => state.participants?.self);
 
   const [playTimesUpSound, {sound: timesUpSoundObject}] = useSound(`${import.meta.env.BASE_URL}timer_finished.mp3`, {volume: 0.5, interrupt: true});
-  const [timeLeft, setTimeLeft] = useState<{h: number; m: number; s: number}>(TimerUtils.calculateTimeLeft(props.endTime));
+  const [timeLeft, setTimeLeft] = useState<TimeLeft>(TimerUtils.calculateTimeLeft(props.endTime));
   const [elapsedTimePercentage, setElapsedTimePercentage] = useState<number>(TimerUtils.calculateElapsedTimePercentage(props.startTime, props.endTime));
   const [timesUpShouldPlay, setTimesUpShouldPlay] = useState(false);
   const [playTimesUp, setPlayTimesUp] = useState(false);
@@ -80,7 +80,7 @@ export const Timer = (props: TimerProps) => {
   }, [playTimesUp]);
 
   useEffect(() => {
-    if (timeLeft.m === 0 && !playTimesUp) {
+    if (timeLeft.h === 0 && timeLeft.m === 0 && !playTimesUp) {
       if (timeLeft.s <= 0) {
         if (timesUpShouldPlay) {
           setPlayTimesUp(true);
@@ -100,11 +100,9 @@ export const Timer = (props: TimerProps) => {
 
   return (
     <div className="timer__container">
-      <div id="timer" className={classNames("timer", {"timer--expired": timeLeft.m === 0 && timeLeft.s === 0})}>
+      <div id="timer" className={classNames("timer", {"timer--expired": TimerUtils.isTimeUp(timeLeft)})}>
         <div className="timer__progress-bar" style={{right: `calc(72px - ${elapsedTimePercentage} * 72px)`}} />
-        <span>
-          {String(timeLeft!.m).padStart(2, "0")}:{String(timeLeft!.s).padStart(2, "0")}
-        </span>
+        <span>{TimerUtils.formatTimeLeft(timeLeft)}</span>
         <ul className="timer__short-actions">
           {isModerator && (
             <li className="short-actions__short-action">

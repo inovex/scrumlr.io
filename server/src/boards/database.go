@@ -53,42 +53,55 @@ func (d *DB) UpdateBoard(ctx context.Context, update DatabaseBoardUpdate) (Datab
 	query := d.db.NewUpdate().
 		Model(&update)
 
+	var columns []string
+
 	if !update.LastModifiedAt.IsZero() {
-		query.Column("last_modified_at")
+		columns = append(columns, "last_modified_at")
 	}
 
 	if update.TimerStart != nil {
-		query.Column("timer_start")
+		columns = append(columns, "timer_start")
 	}
 	if update.TimerEnd != nil {
-		query.Column("timer_end")
+		columns = append(columns, "timer_end")
 	}
 	if update.SharedNote != nil {
-		query.Column("shared_note")
+		columns = append(columns, "shared_note")
+	} else if update.ClearSharedNote {
+		query.Set("shared_note = NULL")
 	}
 	if update.Name != nil {
-		query.Column("name")
+		columns = append(columns, "name")
 	}
 	if update.Description != nil {
-		query.Column("description")
+		columns = append(columns, "description")
 	}
 	if update.AccessPolicy != nil {
-		query.Column("access_policy", "passphrase", "salt")
+		columns = append(columns, "access_policy", "passphrase", "salt")
 	}
 	if update.ShowAuthors != nil {
-		query.Column("show_authors")
+		columns = append(columns, "show_authors")
 	}
 	if update.ShowNotesOfOtherUsers != nil {
-		query.Column("show_notes_of_other_users")
+		columns = append(columns, "show_notes_of_other_users")
 	}
 	if update.ShowNoteReactions != nil {
-		query.Column("show_note_reactions")
+		columns = append(columns, "show_note_reactions")
 	}
 	if update.AllowStacking != nil {
-		query.Column("allow_stacking")
+		columns = append(columns, "allow_stacking")
 	}
 	if update.IsLocked != nil {
-		query.Column("is_locked")
+		columns = append(columns, "is_locked")
+	}
+
+	// Without any column or SET clause bun would write every field of the model and
+	// reset all board settings to their defaults, so an empty update is a no-op.
+	if len(columns) == 0 && !update.ClearSharedNote && update.ShowVoting == nil {
+		return d.GetBoard(ctx, update.ID)
+	}
+	if len(columns) > 0 {
+		query.Column(columns...)
 	}
 
 	var board DatabaseBoard
