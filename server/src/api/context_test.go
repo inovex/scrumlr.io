@@ -22,16 +22,6 @@ import (
 	"scrumlr.io/server/users"
 )
 
-func runMiddleware(middleware func(http.Handler) http.Handler, request *http.Request) (int, bool) {
-	recorder := httptest.NewRecorder()
-	nextCalled := false
-	middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		nextCalled = true
-		w.WriteHeader(http.StatusNoContent)
-	})).ServeHTTP(recorder, request)
-	return recorder.Code, nextCalled
-}
-
 func TestAnonymousBoardCreationContext(t *testing.T) {
 	userID := uuid.New()
 
@@ -307,9 +297,14 @@ func TestBoardCandidateContextCoverage(t *testing.T) {
 			routeContext.URLParams.Add("id", test.param)
 			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 
-			code, next := runMiddleware(server.BoardCandidateContext, request)
-			if code != test.code || next != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			recorder := httptest.NewRecorder()
+			nextCalled := false
+			server.BoardCandidateContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(recorder, request)
+			if recorder.Code != test.code || nextCalled != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 			}
 		})
 	}
@@ -347,9 +342,14 @@ func TestBoardParticipantContextCoverage(t *testing.T) {
 			routeContext := chi.NewRouteContext()
 			routeContext.URLParams.Add("id", test.param)
 			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-			code, next := runMiddleware(server.BoardParticipantContext, request)
-			if code != test.code || next != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			recorder := httptest.NewRecorder()
+			nextCalled := false
+			server.BoardParticipantContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(recorder, request)
+			if recorder.Code != test.code || nextCalled != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 			}
 		})
 	}
@@ -381,9 +381,14 @@ func TestBoardEditableContextCoverage(t *testing.T) {
 			}
 			server := &Server{sessions: sessionService, boards: boardService}
 			request := handlerRequestForContext(identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID)
-			code, next := runMiddleware(server.BoardEditableContext, request)
-			if code != test.code || next != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			recorder := httptest.NewRecorder()
+			nextCalled := false
+			server.BoardEditableContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(recorder, request)
+			if recorder.Code != test.code || nextCalled != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 			}
 		})
 	}
@@ -414,9 +419,14 @@ func TestBoardAuthenticatedContextCoverage(t *testing.T) {
 			routeContext := chi.NewRouteContext()
 			routeContext.URLParams.Add("id", test.param)
 			request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-			code, next := runMiddleware(server.BoardAuthenticatedContext, request)
-			if code != test.code || next != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			recorder := httptest.NewRecorder()
+			nextCalled := false
+			server.BoardAuthenticatedContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(recorder, request)
+			if recorder.Code != test.code || nextCalled != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 			}
 		})
 	}
@@ -431,9 +441,14 @@ func TestAnonymousContextCoverage(t *testing.T) {
 			next     bool
 		}{{false, http.StatusNoContent, true}, {true, http.StatusForbidden, false}} {
 			server := &Server{anonymousLoginDisabled: test.disabled}
-			code, next := runMiddleware(server.AnonymousLoginDisabledContext, handlerRequestForContext())
-			if code != test.code || next != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+			recorder := httptest.NewRecorder()
+			nextCalled := false
+			server.AnonymousLoginDisabledContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				nextCalled = true
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(recorder, handlerRequestForContext())
+			if recorder.Code != test.code || nextCalled != test.next {
+				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 			}
 		}
 	})
@@ -464,9 +479,14 @@ func TestAnonymousContextCoverage(t *testing.T) {
 				if test.withID {
 					request = handlerRequestForContext(identifiers.UserIdentifier, userID)
 				}
-				code, next := runMiddleware(server.AnonymousCustomTemplateCreationContext, request)
-				if code != test.code || next != test.next {
-					t.Fatalf("status,next = %d,%t; want %d,%t", code, next, test.code, test.next)
+				recorder := httptest.NewRecorder()
+				nextCalled := false
+				server.AnonymousCustomTemplateCreationContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					nextCalled = true
+					w.WriteHeader(http.StatusNoContent)
+				})).ServeHTTP(recorder, request)
+				if recorder.Code != test.code || nextCalled != test.next {
+					t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
 				}
 			})
 		}
@@ -490,14 +510,17 @@ func TestIdentifierContextCoverage(t *testing.T) {
 				routeContext := chi.NewRouteContext()
 				routeContext.URLParams.Add(test.param, value)
 				request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
-				code, next := runMiddleware(func(next http.Handler) http.Handler {
-					return test.middleware(&Server{}, next)
-				}, request)
-				if value == "invalid" && (code != http.StatusBadRequest || next) {
-					t.Fatalf("invalid id: status,next = %d,%t", code, next)
+				recorder := httptest.NewRecorder()
+				nextCalled := false
+				test.middleware(&Server{}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					nextCalled = true
+					w.WriteHeader(http.StatusNoContent)
+				})).ServeHTTP(recorder, request)
+				if value == "invalid" && (recorder.Code != http.StatusBadRequest || nextCalled) {
+					t.Fatalf("invalid id: status,next = %d,%t", recorder.Code, nextCalled)
 				}
-				if value != "invalid" && (code != http.StatusNoContent || !next) {
-					t.Fatalf("valid id: status,next = %d,%t", code, next)
+				if value != "invalid" && (recorder.Code != http.StatusNoContent || !nextCalled) {
+					t.Fatalf("valid id: status,next = %d,%t", recorder.Code, nextCalled)
 				}
 			}
 		})
