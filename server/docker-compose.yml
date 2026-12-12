@@ -50,7 +50,7 @@ services:
       SCRUMLR_ALLOW_ANONYMOUS_CUSTOM_TEMPLATES: true
       SCRUMLR_ALLOW_ANONYMOUS_BOARD_CREATION: true
       SCRUMLR_ALLOW_ANONYMOUS_HISTORY: true
-      SCRUMLR_JOIN_RATE_LIMIT: 20
+      SCRUMLR_JOIN_RATE_LIMIT: 40
     depends_on:
       database:
         condition: service_healthy
