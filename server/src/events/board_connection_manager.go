@@ -50,7 +50,6 @@ type BoardSubscription struct {
 // boardClient is a single connection to a board. Events are queued and written by a
 // dedicated goroutine, so a slow or stalled connection cannot delay other connections.
 type boardClient struct {
-	boardId    uuid.UUID
 	userId     uuid.UUID
 	connection websocket.Connection
 	queue      chan *realtime.BoardEvent
@@ -100,7 +99,6 @@ func (manager *boardConnectionManager) Register(ctx context.Context, connection 
 
 	clientCtx, cancel := context.WithCancelCause(context.Background())
 	client := &boardClient{
-		boardId:    boardId,
 		userId:     userId,
 		connection: connection,
 		queue:      make(chan *realtime.BoardEvent, ClientQueueSize),
@@ -242,14 +240,14 @@ func (client *boardClient) abort(cause error) {
 		reason = "queue full"
 	}
 
-	log.Warnw("aborting board websocket, client has to resync", "board", client.boardId, "user", client.userId, "reason", reason, "err", cause)
+	log.Warnw("aborting board websocket, client has to resync", "user", client.userId, "reason", reason, "err", cause)
 	websocketAbortedCounter.Add(context.Background(), 1, metric.WithAttributes(
 		attribute.String("scrumlr.events.websocket.aborted.reason", reason),
 	))
 
 	err := client.connection.Abort(reason)
 	if err != nil {
-		log.Debugw("failed to abort board websocket", "board", client.boardId, "user", client.userId, "err", err)
+		log.Debugw("failed to abort board websocket", "user", client.userId, "err", err)
 	}
 }
 
