@@ -12,7 +12,7 @@ require (
 	github.com/go-chi/render v1.0.3
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/gorilla/sessions v1.4.0
-	github.com/lestrrat-go/jwx/v3 v3.5.0
+	github.com/lestrrat-go/jwx/v3 v3.5.1
 	github.com/markbates/goth v1.82.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/peterldowns/pgtestdb v0.1.1
