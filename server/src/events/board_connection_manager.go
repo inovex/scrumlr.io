@@ -19,10 +19,10 @@ import (
 
 // ClientQueueSize is the number of events that can be pending for a single connection
 // before it is considered too slow and gets aborted.
-const ClientQueueSize = 256
+const ClientQueueSize = 64
 
 // ClientWriteTimeout is the maximum time a single event may take to be written to a connection.
-const ClientWriteTimeout = time.Second * 10
+const ClientWriteTimeout = time.Second * 2
 
 var (
 	errClientQueueFull = errors.New("client event queue is full")
