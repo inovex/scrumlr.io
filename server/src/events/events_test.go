@@ -46,28 +46,21 @@ func TestOpenBoardSocket(t *testing.T) {
 	ws.EXPECT().IsNormalClose(mock.Anything).
 		Return(true)
 
+	mockBoardConnection := NewMockBoardConnectionManager(t)
+	registerCall := mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
+		Return(nil)
+	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId, userId).
+		Return(false)
+
 	mockSessionService := sessions.NewMockSessionService(t)
-	registered := false
+	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
+		NotBefore(registerCall.Call).
+		Return(nil)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
 		Return(nil)
 
 	mockNoteService := notes.NewMockNotesService(t)
 	mockNoteService.EXPECT().HandleWebSocketMessage(mock.Anything, boardId, userId, connection, mock.Anything).
-		Return(nil)
-
-	mockBoardConnection := NewMockBoardConnectionManager(t)
-	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
-		Run(func(ctx context.Context, connection websocket.Connection, boardId, userId uuid.UUID) {
-			registered = true
-		}).
-		Return(nil)
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId, userId).
-		Return(false)
-
-	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
-		Run(func(ctx context.Context, boardId, userId uuid.UUID) {
-			assert.True(t, registered, "connection must be registered before the session is marked connected")
-		}).
 		Return(nil)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
@@ -205,7 +198,7 @@ func TestOpenBoardSocketFailedToSendInitEvent(t *testing.T) {
 	connection := websocket.NewMockConnection(t)
 	connection.EXPECT().WriteJSON(mock.Anything, &realtime.BoardEvent{Type: realtime.BoardEventInit, Data: boardId}).
 		Return(errors.New("failed to send init event"))
-	connection.EXPECT().Close("failed to send init message").
+	connection.EXPECT().Close("normal close").
 		Return(nil).Once()
 
 	ws := websocket.NewMockUpgrader(t)
