@@ -19,7 +19,14 @@ export const participantsReducer = createReducer(initialState, (builder) =>
     .addCase(initializeBoard, (_state, action) => mapParticipantsToState(action.payload.fullBoard.participants, action.payload.self.id))
     .addCase(setParticipants, (_state, action) => mapParticipantsToState(action.payload.participants, action.payload.self.id))
     .addCase(createdParticipant, (state, action) => {
-      state.others?.push(action.payload);
+      const existingParticipantIndex = state.others?.findIndex((participant) => participant.user.id === action.payload.user.id) ?? -1;
+      if (existingParticipantIndex >= 0) {
+        state.others![existingParticipantIndex] = action.payload;
+      } else if (state.self?.user.id === action.payload.user.id) {
+        state.self = action.payload;
+      } else {
+        (state.others ??= []).push(action.payload);
+      }
     })
     .addCase(updatedParticipant, (state, action) => {
       const isSelf = action.payload.participant.user.id === action.payload.self.id;
