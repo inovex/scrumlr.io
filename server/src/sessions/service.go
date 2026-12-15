@@ -483,15 +483,23 @@ func (service *BoardSessionService) updatedSession(ctx context.Context, board uu
 		return
 	}
 
+	boardsToNotify := make([]uuid.UUID, 0, len(connectedBoards)+1)
+	boardsToNotify = append(boardsToNotify, board)
 	for _, s := range connectedBoards {
-		userSession, err := service.database.Get(ctx, s.Board, s.User)
+		if s.Board != board {
+			boardsToNotify = append(boardsToNotify, s.Board)
+		}
+	}
+
+	for _, boardToNotify := range boardsToNotify {
+		userSession, err := service.database.Get(ctx, boardToNotify, userId)
 		if err != nil {
 			otel.RecordErrorSpan(span, err, new("failed to get board sessions of user"))
-			log.Errorw("unable to get board session of user", "board", s.Board, "user", s.User, "err", err)
+			log.Errorw("unable to get board session of user", "board", boardToNotify, "user", userId, "err", err)
 			continue
 		}
 
-		err = service.realtime.BroadcastToBoard(ctx, s.Board, realtime.BoardEvent{
+		err = service.realtime.BroadcastToBoard(ctx, boardToNotify, realtime.BoardEvent{
 			Type: realtime.BoardEventSessionUpdated,
 			Data: new(BoardSession).From(userSession),
 		})
