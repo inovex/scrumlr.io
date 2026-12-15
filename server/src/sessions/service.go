@@ -483,6 +483,8 @@ func (service *BoardSessionService) updatedSession(ctx context.Context, board uu
 		return
 	}
 
+	// always notify the updated board itself, so in the event of a disconnect, others are still notified
+	// despite not being part of connectedBoards anymore.
 	boardsToNotify := make([]uuid.UUID, 0, len(connectedBoards)+1)
 	boardsToNotify = append(boardsToNotify, board)
 	for _, s := range connectedBoards {
