@@ -31,7 +31,7 @@ func handlerRequest(method, target, body string, contextValues ...any) *http.Req
 	return request.WithContext(ctx)
 }
 
-func TestGetReaction200(t *testing.T) {
+func TestGetReactionStatus200(t *testing.T) {
 	reactionID := uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().Get(mock.Anything, reactionID).Return(&reactions.Reaction{ID: reactionID}, nil)
@@ -45,7 +45,7 @@ func TestGetReaction200(t *testing.T) {
 	}
 }
 
-func TestGetReaction500(t *testing.T) {
+func TestGetReactionStatus500(t *testing.T) {
 	reactionID := uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().Get(mock.Anything, reactionID).Return(nil, errors.New("failed"))
@@ -59,7 +59,7 @@ func TestGetReaction500(t *testing.T) {
 	}
 }
 
-func TestGetReactions200(t *testing.T) {
+func TestGetReactionsStatus200(t *testing.T) {
 	boardID := uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*reactions.Reaction{}, nil)
@@ -73,7 +73,7 @@ func TestGetReactions200(t *testing.T) {
 	}
 }
 
-func TestGetReactions500(t *testing.T) {
+func TestGetReactionsStatus500(t *testing.T) {
 	boardID := uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))
@@ -98,7 +98,7 @@ func TestCreateReactionInvalidBody(t *testing.T) {
 	}
 }
 
-func TestCreateReaction201(t *testing.T) {
+func TestCreateReactionStatus201(t *testing.T) {
 	boardID, userID, noteID := uuid.New(), uuid.New(), uuid.New()
 	reactionID := uuid.New()
 	service := reactions.NewMockReactionService(t)
@@ -116,7 +116,7 @@ func TestCreateReaction201(t *testing.T) {
 	}
 }
 
-func TestCreateReaction500(t *testing.T) {
+func TestCreateReactionStatus500(t *testing.T) {
 	boardID, userID, noteID := uuid.New(), uuid.New(), uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().Create(mock.Anything, reactions.ReactionCreateRequest{
@@ -133,7 +133,7 @@ func TestCreateReaction500(t *testing.T) {
 	}
 }
 
-func TestRemoveReaction204(t *testing.T) {
+func TestRemoveReactionStatus204(t *testing.T) {
 	boardID, userID, reactionID := uuid.New(), uuid.New(), uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().Delete(mock.Anything, boardID, userID, reactionID).Return(nil)
@@ -148,7 +148,7 @@ func TestRemoveReaction204(t *testing.T) {
 	}
 }
 
-func TestRemoveReaction500(t *testing.T) {
+func TestRemoveReactionStatus500(t *testing.T) {
 	boardID, userID, reactionID := uuid.New(), uuid.New(), uuid.New()
 	service := reactions.NewMockReactionService(t)
 	service.EXPECT().Delete(mock.Anything, boardID, userID, reactionID).Return(errors.New("failed"))
@@ -175,7 +175,7 @@ func TestUpdateReactionInvalidBody(t *testing.T) {
 	}
 }
 
-func TestUpdateReaction200(t *testing.T) {
+func TestUpdateReactionStatus200(t *testing.T) {
 	boardID, userID, reactionID := uuid.New(), uuid.New(), uuid.New()
 	service := reactions.NewMockReactionService(t)
 	body := reactions.ReactionUpdateTypeRequest{ReactionType: "HEART"}
@@ -192,7 +192,7 @@ func TestUpdateReaction200(t *testing.T) {
 	}
 }
 
-func TestUpdateReaction500(t *testing.T) {
+func TestUpdateReactionStatus500(t *testing.T) {
 	boardID, userID, reactionID := uuid.New(), uuid.New(), uuid.New()
 	service := reactions.NewMockReactionService(t)
 	body := reactions.ReactionUpdateTypeRequest{ReactionType: "HEART"}
@@ -209,7 +209,7 @@ func TestUpdateReaction500(t *testing.T) {
 	}
 }
 
-func TestCreateBoardReaction201(t *testing.T) {
+func TestCreateBoardReactionStatus201(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := &boardReactionRecorder{}
 	recorder := httptest.NewRecorder()
@@ -247,7 +247,7 @@ func (recorder *boardReactionRecorder) Create(_ context.Context, board uuid.UUID
 	recorder.body = body
 }
 
-func TestGetBoardSessionRequest200(t *testing.T) {
+func TestGetBoardSessionRequestStatus200(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().Get(mock.Anything, boardID, userID).
@@ -294,7 +294,7 @@ func TestGetBoardSessionRequestForbiddenForOtherUser(t *testing.T) {
 	}
 }
 
-func TestGetBoardSessionRequest500(t *testing.T) {
+func TestGetBoardSessionRequestStatus500(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().Get(mock.Anything, boardID, userID).
@@ -313,7 +313,7 @@ func TestGetBoardSessionRequest500(t *testing.T) {
 	}
 }
 
-func TestGetBoardSessionRequests200(t *testing.T) {
+func TestGetBoardSessionRequestsStatus200(t *testing.T) {
 	boardID := uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID, "PENDING").
@@ -328,7 +328,7 @@ func TestGetBoardSessionRequests200(t *testing.T) {
 	}
 }
 
-func TestGetBoardSessionRequests500(t *testing.T) {
+func TestGetBoardSessionRequestsStatus500(t *testing.T) {
 	boardID := uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID, "PENDING").
@@ -343,7 +343,7 @@ func TestGetBoardSessionRequests500(t *testing.T) {
 	}
 }
 
-func TestUpdateBoardSessionRequest200(t *testing.T) {
+func TestUpdateBoardSessionRequestStatus200(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().Update(mock.Anything, sessionrequests.BoardSessionRequestUpdate{
@@ -388,7 +388,7 @@ func TestUpdateBoardSessionRequestInvalidBody(t *testing.T) {
 	}
 }
 
-func TestUpdateBoardSessionRequest500(t *testing.T) {
+func TestUpdateBoardSessionRequestStatus500(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := sessionrequests.NewMockSessionRequestService(t)
 	service.EXPECT().Update(mock.Anything, sessionrequests.BoardSessionRequestUpdate{
@@ -407,7 +407,7 @@ func TestUpdateBoardSessionRequest500(t *testing.T) {
 	}
 }
 
-func TestGetNotes200(t *testing.T) {
+func TestGetNotesStatus200(t *testing.T) {
 	boardID := uuid.New()
 	service := notes.NewMockNotesService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*notes.Note{}, nil)
@@ -421,7 +421,7 @@ func TestGetNotes200(t *testing.T) {
 	}
 }
 
-func TestGetNotes500(t *testing.T) {
+func TestGetNotesStatus500(t *testing.T) {
 	boardID := uuid.New()
 	service := notes.NewMockNotesService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))
@@ -457,7 +457,7 @@ func TestGetVotesInvalidNoteFilter(t *testing.T) {
 	}
 }
 
-func TestGetVotes200(t *testing.T) {
+func TestGetVotesStatus200(t *testing.T) {
 	boardID, userID, votingID, noteID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	service := votings.NewMockVotingService(t)
 	service.EXPECT().GetVotes(mock.Anything, boardID, mock.MatchedBy(func(filter votings.VoteFilter) bool {
@@ -476,7 +476,7 @@ func TestGetVotes200(t *testing.T) {
 	}
 }
 
-func TestGetVotes500(t *testing.T) {
+func TestGetVotesStatus500(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := votings.NewMockVotingService(t)
 	service.EXPECT().GetVotes(mock.Anything, boardID, mock.MatchedBy(func(filter votings.VoteFilter) bool {
@@ -492,7 +492,7 @@ func TestGetVotes500(t *testing.T) {
 	}
 }
 
-func TestGetVotings200(t *testing.T) {
+func TestGetVotingsStatus200(t *testing.T) {
 	boardID := uuid.New()
 	service := votings.NewMockVotingService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*votings.Voting{}, nil)
@@ -506,7 +506,7 @@ func TestGetVotings200(t *testing.T) {
 	}
 }
 
-func TestGetVotings500(t *testing.T) {
+func TestGetVotingsStatus500(t *testing.T) {
 	boardID := uuid.New()
 	service := votings.NewMockVotingService(t)
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))

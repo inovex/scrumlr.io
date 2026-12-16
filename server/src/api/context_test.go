@@ -271,7 +271,7 @@ func TestBoardModeratorContext_DoesNotExists(t *testing.T) {
 	assert.False(t, nextCalled)
 }
 
-func TestBoardCandidateContextCoverage(t *testing.T) {
+func TestBoardCandidateContextMiddleware(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	for _, test := range []struct {
 		name   string
@@ -310,7 +310,7 @@ func TestBoardCandidateContextCoverage(t *testing.T) {
 	}
 }
 
-func TestBoardParticipantContextCoverage(t *testing.T) {
+func TestBoardParticipantContextAccess(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	for _, test := range []struct {
 		name   string
@@ -355,7 +355,7 @@ func TestBoardParticipantContextCoverage(t *testing.T) {
 	}
 }
 
-func TestBoardEditableContextCoverage(t *testing.T) {
+func TestBoardEditableContextPermissions(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	for _, test := range []struct {
 		name     string
@@ -394,7 +394,7 @@ func TestBoardEditableContextCoverage(t *testing.T) {
 	}
 }
 
-func TestBoardAuthenticatedContextCoverage(t *testing.T) {
+func TestBoardAuthenticatedContextRejectsAnonymous(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	for _, test := range []struct {
 		name    string
@@ -432,8 +432,7 @@ func TestBoardAuthenticatedContextCoverage(t *testing.T) {
 	}
 }
 
-func TestAnonymousContextCoverage(t *testing.T) {
-	userID := uuid.New()
+func TestAnonymousLoginDisabledContext(t *testing.T) {
 	t.Run("anonymous login disabled", func(t *testing.T) {
 		for _, test := range []struct {
 			disabled bool
@@ -452,7 +451,10 @@ func TestAnonymousContextCoverage(t *testing.T) {
 			}
 		}
 	})
+}
 
+func TestAnonymousCustomTemplatesCreationContext(t *testing.T) {
+  userID := uuid.New()
 	t.Run("custom template creation", func(t *testing.T) {
 		for _, test := range []struct {
 			name     string
@@ -493,7 +495,7 @@ func TestAnonymousContextCoverage(t *testing.T) {
 	})
 }
 
-func TestIdentifierContextCoverage(t *testing.T) {
+func TestIdentifierContexts(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		param      string
@@ -527,7 +529,7 @@ func TestIdentifierContextCoverage(t *testing.T) {
 	}
 }
 
-func TestRateLimitersCoverage(t *testing.T) {
+func TestRateLimiters(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		limit  func(*Server, http.Handler) http.Handler
