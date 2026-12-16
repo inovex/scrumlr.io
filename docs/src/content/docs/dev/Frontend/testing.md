@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Unit and component tests run on [Vitest](https://vitest.dev/) with `happy-dom` and Testing Library. End-to-end tests run
-on [Cypress](https://www.cypress.io/). New features are expected to come with tests (see
+on [Playwright](https://playwright.dev//). New features are expected to come with tests (see
 [Definition of Done](/dev/contributing#definition-of-done)).
 
 ## Running tests
@@ -122,7 +122,7 @@ getByLabelText(container, t("Appearance.showHotkeyNotifications"));
 
 Two attributes are in use, for historical reasons:
 
-- **`data-cy`** is derived from component props. Cypress uses it, and some unit tests query it with `container.querySelector("[data-cy=…]")`.
+- **`data-cy`** was historically used for Cypress. Now, we use Playwright instead, so these are more of an artifact, though still used in some unit tests for selection.
 - **`data-testid`** is hardcoded in JSX where a component needs a stable handle.
 
 For new code, prefer role- and label-based queries. Reach for a test id only when there is no accessible handle. If a component cannot be queried by role or label, fix its accessibility first rather than adding a new test ID. (see
@@ -149,11 +149,11 @@ Its limits are worth knowing, because a green run is easy to over-trust:
 So it catches whole missing sections, not incomplete ones. Manual verification is still needed (see
 [Contributing Translations](/dev/frontend/translating/)).
 
-## End-to-end tests (Cypress)
+## End-to-end tests (Playwright)
 
-E2E test suites live in `cypress/e2e/` and run against `http://localhost:5173`.
+E2E test suites live in `/e2e/` and run against `http://localhost:5173`.
 
-**There is no `cypress` package script.** To run them locally, start the backend and the dev server, then open Cypress:
+To run them locally, start the backend and the dev server, then open Playwright:
 
 ```bash
 docker compose --project-directory server/ --profile build up -d
@@ -161,8 +161,9 @@ yarn start
 ```
 
 ```bash
-yarn cypress open
+yarn playwright install # only have to do this once
+yarn playwright test # append --project=<browser-type> to test one specific browser
 ```
 
-In CI, Cypress runs in a pull-request-only job via `cypress-io/github-action`, which starts `yarn run start` itself and
-waits on `http://localhost:5173` before running the specs in Chrome. The job is skipped for dependabot pull requests.
+## CI/CD
+In CI, Playwright runs in a pull-request-only job `playwright-e2e-tests`.

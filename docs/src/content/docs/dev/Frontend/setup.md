@@ -28,7 +28,7 @@ modifies the lockfile, commit that change deliberately, otherwise CI will reject
 
 ## Scripts
 
-`package.json` defines six scripts. There is no `typecheck`, no `stylelint` and no `cypress` script.
+`package.json` defines six scripts.
 
 ### `yarn start`
 
@@ -48,7 +48,7 @@ Runs Vitest in **watch mode**. For a single run:
 yarn test --run
 ```
 
-See [Testing](/dev/frontend/testing/) for fixtures, render helpers and the Cypress setup.
+See [Testing](/dev/frontend/testing/) for fixtures, render helpers and the Playwright setup.
 
 ### `yarn lint` / `yarn lint:fix`
 
