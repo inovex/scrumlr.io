@@ -19,14 +19,13 @@ export default defineConfig([
     "docs/.astro/",
     "docs/dist/",
     "scripts/",
-    "cypress/screenshots/",
     "src/service-worker.js",
   ]),
 
   js.configs.recommended,
 
   {
-    files: ["src/**/*.{ts,tsx}", "cypress/**/*.{ts,tsx}", "*.config.{ts,js,mjs}"],
+    files: ["src/**/*.{ts,tsx}", "*.config.{ts,js,mjs}"],
 
     languageOptions: {
       parser: tsParser,
