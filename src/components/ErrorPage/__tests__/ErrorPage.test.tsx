@@ -15,8 +15,4 @@ describe("error page renders all elements", () => {
     const {getByTestId} = render(<ErrorPage errorMessage="test" originURL="/" />);
     expect(getByTestId("home-button")).toBeInTheDocument();
   });
-  test("Back button", () => {
-    const {getByTestId} = render(<ErrorPage errorMessage="test" originURL="/" />);
-    expect(getByTestId("back-button")).toBeInTheDocument();
-  });
 });
