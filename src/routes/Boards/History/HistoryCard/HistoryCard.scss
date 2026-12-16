@@ -189,11 +189,6 @@ $description-height: 3 * styles.$line-height--medium;
   color: styles.$gray--800;
 }
 
-.history-card__info-item-data-container {
-  display: flex;
-  flex-direction: column;
-}
-
 .history-card__locked-icon-container {
   grid-area: locked;
 

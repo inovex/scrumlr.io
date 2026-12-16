@@ -139,7 +139,7 @@ $note__text-line-height: styles.$line-height--medium;
   max-height: $note__text-lines * $note__text-line-height;
   overflow: hidden;
   position: relative;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .note__text-spacer {

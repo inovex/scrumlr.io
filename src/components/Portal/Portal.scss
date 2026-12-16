@@ -54,8 +54,6 @@
   overflow: hidden;
 }
 
-.portal__frame--align-here {
-}
 .portal__frame--align-center {
   width: 100vw;
   height: 100vh;
@@ -76,9 +74,6 @@
 
 .portal__frame--backdrop {
   transition: background 0.2s ease-out;
-
-  &-transparent {
-  }
 
   &-blur {
     background-color: rgba(var(--accent-color--light-rgb), $alpha: 0.1);

@@ -28,14 +28,10 @@
   animation-delay: -0.16s;
 }
 
-@-webkit-keyframes sk-bouncedelay {
-  0%,
-  80%,
-  100% {
-    -webkit-transform: scale(0);
-  }
-  40% {
-    -webkit-transform: scale(1);
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator > div {
+    -webkit-animation: none;
+    animation: none;
   }
 }
 

@@ -23,7 +23,6 @@ $timer__progress-bar-color: #6096ff;
   border-radius: styles.$rounded--full;
   height: 42px;
   width: 42px;
-  color: white;
   cursor: pointer;
   display: grid;
   place-content: center;
@@ -215,7 +214,7 @@ $timer__progress-bar-color: #6096ff;
   animation-iteration-count: 10;
 }
 @media (prefers-reduced-motion: reduce) {
-  .timer--expired > span {
+  .timer--expired {
     animation: none;
   }
 }

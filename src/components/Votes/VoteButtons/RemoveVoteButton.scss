@@ -58,6 +58,12 @@
   animation: bump 0.2s ease-out;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bump {
+    animation: none;
+  }
+}
+
 @keyframes bump {
   from {
     transform: scale(1);

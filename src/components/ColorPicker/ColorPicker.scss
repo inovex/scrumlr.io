@@ -66,25 +66,6 @@ $option-size--small: 18px;
   }
 }
 
-[data-theme="dark"] {
-  .color-picker {
-    background-color: styles.$navy--600;
-
-    &__item {
-      &__button {
-        &:focus-visible {
-          border-radius: styles.$rounded--full;
-          outline: none;
-        }
-      }
-    }
-  }
-
-  .color-picker__color-option {
-    background-color: var(--accent-color--400);
-  }
-}
-
 .color-picker__color-option {
   all: unset;
   width: $option-size--default;
@@ -117,7 +98,21 @@ $option-size--small: 18px;
 }
 
 [data-theme="dark"] {
+  .color-picker {
+    background-color: styles.$navy--600;
+
+    &__item {
+      &__button {
+        &:focus-visible {
+          border-radius: styles.$rounded--full;
+          outline: none;
+        }
+      }
+    }
+  }
+
   .color-picker__color-option {
+    background-color: var(--accent-color--400);
     border: 3px solid styles.$navy--600;
 
     &--selected {

@@ -67,6 +67,12 @@ $vote-display__progress-bar-color--depleted-dark: #4ae89f;
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .vote-display--votes-depleted {
+    animation: none;
+  }
+}
+
 .vote-display__short-actions {
   height: 100%;
   width: 100%;

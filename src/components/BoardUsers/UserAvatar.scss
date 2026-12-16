@@ -145,6 +145,14 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .user-avatar--ready-animated > .user-avatar__ready path,
+  .user-avatar__raised-hand,
+  .user-avatar__raised-hand .wave {
+    animation: none;
+  }
+}
+
 @keyframes draw {
   0% {
     stroke-dashoffset: var(--dasharray);

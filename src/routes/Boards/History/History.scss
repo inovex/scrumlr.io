@@ -100,14 +100,6 @@ $max-card-width: 680px;
   width: 100%;
 }
 
-[data-theme="dark"] {
-  .history__require-registered-user-title,
-  .history__require-registered-user-icon,
-  .history__require-registered-user-text {
-    color: styles.$blue--50;
-  }
-}
-
 @media screen and (max-width: styles.$breakpoint--desktop) {
   .history__stan-container {
     display: none;
@@ -122,6 +114,12 @@ $max-card-width: 680px;
 }
 
 [data-theme="dark"] {
+  .history__require-registered-user-title,
+  .history__require-registered-user-icon,
+  .history__require-registered-user-text {
+    color: styles.$blue--50;
+  }
+
   .history {
     background-color: styles.$navy--700;
   }
