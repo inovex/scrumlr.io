@@ -119,7 +119,7 @@ exports[`Column > should have correct style > show column with correct style 1`]
             class="emoji-suggestions__list"
           />
         </div>
-
+         
       </div>
       <form
         class="note-input"
@@ -1399,7 +1399,7 @@ exports[`Column > should render correctly > column has correct accent-color 1`] 
               class="emoji-suggestions__list"
             />
           </div>
-
+           
         </div>
         <form
           class="note-input"
@@ -2561,11 +2561,11 @@ exports[`Column > should render correctly > column has correct accent-color 1`] 
     id="DndDescribedBy-0"
     style="display: none;"
   >
-
+    
     To pick up a draggable item, press the space bar.
     While dragging, use the arrow keys to move the item.
     Press space again to drop the item in its new position, or press escape to cancel.
-
+  
   </div>
   <div
     aria-atomic="true"
