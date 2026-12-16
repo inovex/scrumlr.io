@@ -5561,9 +5561,6 @@ __metadata:
     vite: "npm:^8.4.1"
     vite-plugin-svgr: "npm:^5.2.0"
     vitest: "npm:5.1.2"
-  dependenciesMeta:
-    cypress:
-      built: true
   languageName: unknown
   linkType: soft
 
