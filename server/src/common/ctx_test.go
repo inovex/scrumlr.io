@@ -16,8 +16,10 @@ func TestContextWithValues(t *testing.T) {
 	assert.Nil(t, ctx.Value("first"))
 }
 
-func TestContextWithValuesPanicsOnOddKeyValuePairs(t *testing.T) {
-	assert.PanicsWithValue(t, "odd numbers of key-value pairs", func() {
-		ContextWithValues(context.Background(), "key") //nolint:staticcheck // testing odd kv panic
-	})
+func TestContextWithValuesWithNoValues(t *testing.T) {
+	ctx := context.Background()
+	got := ContextWithValues(ctx)
+
+	assert.Equal(t, ctx, got)
+	assert.Nil(t, got.Value("key"))
 }
