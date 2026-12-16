@@ -18,6 +18,6 @@ func TestContextWithValues(t *testing.T) {
 
 func TestContextWithValuesPanicsOnOddKeyValuePairs(t *testing.T) {
 	assert.PanicsWithValue(t, "odd numbers of key-value pairs", func() {
-		ContextWithValues(context.Background(), "key")
+		ContextWithValues(context.Background(), "key") //nolint:staticcheck // testing odd kv panic
 	})
 }
