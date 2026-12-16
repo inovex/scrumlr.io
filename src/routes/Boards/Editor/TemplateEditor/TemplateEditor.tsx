@@ -76,11 +76,16 @@ export const TemplateEditor = ({mode, debug}: TemplateEditorProps) => {
       const columnsToBeDeleted = payload.deletedColumns.filter((column) => column.mode === "delete"); // filter shouldn't filter anything out
 
       const editTemplateDispatch = dispatch(editTemplate({id: templateId, overwrite: {name: payload.name, description: payload.description}}));
-      const createColumnsDispatches = columnsToBeCreated.map((col) => dispatch(createTemplateColumn({templateId, templateColumn: {...col}})));
-      const editColumnsDispatches = columnsToBeEdited.map((col) => dispatch(editTemplateColumn({templateId, columnId: col.id, overwrite: {...col}})));
-      const deleteColumnsDispatches = columnsToBeDeleted.map((col) => dispatch(deleteTemplateColumn({templateId, columnId: col.id})));
 
-      Promise.all([editTemplateDispatch, ...createColumnsDispatches, ...editColumnsDispatches, ...deleteColumnsDispatches]).then(() => {
+      // chain all changes together; race conditions can cause unexpected behavior (see #6720)
+      const columnMutations: Array<() => Promise<void>> = [
+        ...columnsToBeCreated.map((col) => () => dispatch(createTemplateColumn({templateId, templateColumn: {...col}})).then(() => undefined)),
+        ...columnsToBeEdited.map((col) => () => dispatch(editTemplateColumn({templateId, columnId: col.id, overwrite: {...col}})).then(() => undefined)),
+        ...columnsToBeDeleted.map((col) => () => dispatch(deleteTemplateColumn({templateId, columnId: col.id})).then(() => undefined)),
+      ];
+      const columnMutationsChain = columnMutations.reduce((chain, run) => chain.then(run), Promise.resolve());
+
+      Promise.all([editTemplateDispatch, columnMutationsChain]).then(() => {
         navigate("/boards/templates", {state: {scrollToSaved: true} as TemplatesNavigationState});
       });
     }
