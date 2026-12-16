@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"scrumlr.io/server/boardreactions"
 	"scrumlr.io/server/identifiers"
@@ -37,12 +39,11 @@ func TestGetReactionStatus200(t *testing.T) {
 	service.EXPECT().Get(mock.Anything, reactionID).Return(&reactions.Reaction{ID: reactionID}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).getReaction(recorder,
+	server := &Server{reactions: service}
+	server.getReaction(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetReactionStatus500(t *testing.T) {
@@ -51,12 +52,11 @@ func TestGetReactionStatus500(t *testing.T) {
 	service.EXPECT().Get(mock.Anything, reactionID).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).getReaction(recorder,
+	server := &Server{reactions: service}
+	server.getReaction(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetReactionsStatus200(t *testing.T) {
@@ -65,12 +65,11 @@ func TestGetReactionsStatus200(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*reactions.Reaction{}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).getReactions(recorder,
+	server := &Server{reactions: service}
+	server.getReactions(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetReactionsStatus500(t *testing.T) {
@@ -79,12 +78,11 @@ func TestGetReactionsStatus500(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).getReactions(recorder,
+	server := &Server{reactions: service}
+	server.getReactions(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestCreateReactionInvalidBody(t *testing.T) {
@@ -93,9 +91,7 @@ func TestCreateReactionInvalidBody(t *testing.T) {
 	server.createReaction(recorder, handlerRequest(http.MethodPost, "/", "{",
 		identifiers.BoardIdentifier, uuid.New(), identifiers.UserIdentifier, uuid.New()))
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestCreateReactionStatus201(t *testing.T) {
@@ -106,14 +102,19 @@ func TestCreateReactionStatus201(t *testing.T) {
 		Board: boardID, User: userID, Note: noteID, ReactionType: "HEART",
 	}).Return(&reactions.Reaction{ID: reactionID}, nil)
 
+	body, err := json.Marshal(map[string]string{
+		"note":         noteID.String(),
+		"reactionType": "HEART",
+	})
+	assert.NoError(t, err)
+
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).createReaction(recorder, handlerRequest(http.MethodPost, "/",
-		`{"note":"`+noteID.String()+`","reactionType":"HEART"}`,
+	server := &Server{reactions: service}
+	server.createReaction(recorder, handlerRequest(http.MethodPost, "/",
+		string(body),
 		identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID))
 
-	if recorder.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusCreated)
-	}
+	assert.Equal(t, http.StatusCreated, recorder.Code)
 }
 
 func TestCreateReactionStatus500(t *testing.T) {
@@ -124,13 +125,12 @@ func TestCreateReactionStatus500(t *testing.T) {
 	}).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).createReaction(recorder, handlerRequest(http.MethodPost, "/",
+	server := &Server{reactions: service}
+	server.createReaction(recorder, handlerRequest(http.MethodPost, "/",
 		`{"note":"`+noteID.String()+`","reactionType":"HEART"}`,
 		identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestRemoveReactionStatus204(t *testing.T) {
@@ -139,13 +139,12 @@ func TestRemoveReactionStatus204(t *testing.T) {
 	service.EXPECT().Delete(mock.Anything, boardID, userID, reactionID).Return(nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).removeReaction(recorder,
+	server := &Server{reactions: service}
+	server.removeReaction(recorder,
 		handlerRequest(http.MethodDelete, "/", "", identifiers.BoardIdentifier, boardID,
 			identifiers.UserIdentifier, userID, identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusNoContent)
-	}
+	assert.Equal(t, http.StatusNoContent, recorder.Code)
 }
 
 func TestRemoveReactionStatus500(t *testing.T) {
@@ -154,13 +153,12 @@ func TestRemoveReactionStatus500(t *testing.T) {
 	service.EXPECT().Delete(mock.Anything, boardID, userID, reactionID).Return(errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).removeReaction(recorder,
+	server := &Server{reactions: service}
+	server.removeReaction(recorder,
 		handlerRequest(http.MethodDelete, "/", "", identifiers.BoardIdentifier, boardID,
 			identifiers.UserIdentifier, userID, identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestUpdateReactionInvalidBody(t *testing.T) {
@@ -170,9 +168,7 @@ func TestUpdateReactionInvalidBody(t *testing.T) {
 		identifiers.BoardIdentifier, uuid.New(), identifiers.UserIdentifier, uuid.New(),
 		identifiers.ReactionIdentifier, uuid.New()))
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestUpdateReactionStatus200(t *testing.T) {
@@ -183,13 +179,12 @@ func TestUpdateReactionStatus200(t *testing.T) {
 		Return(&reactions.Reaction{ID: reactionID}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).updateReaction(recorder, handlerRequest(http.MethodPut, "/",
+	server := &Server{reactions: service}
+	server.updateReaction(recorder, handlerRequest(http.MethodPut, "/",
 		`{"reactionType":"HEART"}`, identifiers.BoardIdentifier, boardID,
 		identifiers.UserIdentifier, userID, identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestUpdateReactionStatus500(t *testing.T) {
@@ -200,29 +195,26 @@ func TestUpdateReactionStatus500(t *testing.T) {
 		Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{reactions: service}).updateReaction(recorder, handlerRequest(http.MethodPut, "/",
+	server := &Server{reactions: service}
+	server.updateReaction(recorder, handlerRequest(http.MethodPut, "/",
 		`{"reactionType":"HEART"}`, identifiers.BoardIdentifier, boardID,
 		identifiers.UserIdentifier, userID, identifiers.ReactionIdentifier, reactionID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestCreateBoardReactionStatus201(t *testing.T) {
 	boardID, userID := uuid.New(), uuid.New()
 	service := &boardReactionRecorder{}
 	recorder := httptest.NewRecorder()
-	(&Server{boardReactions: service}).createBoardReaction(recorder,
+	server := &Server{boardReactions: service}
+	server.createBoardReaction(recorder,
 		handlerRequest(http.MethodPost, "/", `{"reactionType":"tada"}`,
 			identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID))
 
-	if recorder.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusCreated)
-	}
-	if service.board != boardID || service.body.User != userID {
-		t.Fatalf("unexpected create request: board=%s user=%s", service.board, service.body.User)
-	}
+	assert.Equal(t, http.StatusCreated, recorder.Code)
+	assert.Equal(t, boardID, service.board)
+	assert.Equal(t, userID, service.body.User)
 }
 
 func TestCreateBoardReactionInvalidBody(t *testing.T) {
@@ -232,9 +224,7 @@ func TestCreateBoardReactionInvalidBody(t *testing.T) {
 		handlerRequest(http.MethodPost, "/", "{",
 			identifiers.BoardIdentifier, uuid.New(), identifiers.UserIdentifier, uuid.New()))
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 type boardReactionRecorder struct {
@@ -259,11 +249,10 @@ func TestGetBoardSessionRequestStatus200(t *testing.T) {
 	routeContext.URLParams.Add("user", userID.String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).getBoardSessionRequest(recorder, request)
+	server := &Server{sessionRequests: service}
+	server.getBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetBoardSessionRequestInvalidUserID(t *testing.T) {
@@ -273,11 +262,10 @@ func TestGetBoardSessionRequestInvalidUserID(t *testing.T) {
 	routeContext.URLParams.Add("user", "invalid")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{}).getBoardSessionRequest(recorder, request)
+	server := &Server{}
+	server.getBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetBoardSessionRequestForbiddenForOtherUser(t *testing.T) {
@@ -287,11 +275,10 @@ func TestGetBoardSessionRequestForbiddenForOtherUser(t *testing.T) {
 	routeContext.URLParams.Add("user", uuid.New().String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{}).getBoardSessionRequest(recorder, request)
+	server := &Server{}
+	server.getBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusForbidden)
-	}
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
 }
 
 func TestGetBoardSessionRequestStatus500(t *testing.T) {
@@ -306,11 +293,10 @@ func TestGetBoardSessionRequestStatus500(t *testing.T) {
 	routeContext.URLParams.Add("user", userID.String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).getBoardSessionRequest(recorder, request)
+	server := &Server{sessionRequests: service}
+	server.getBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetBoardSessionRequestsStatus200(t *testing.T) {
@@ -320,12 +306,11 @@ func TestGetBoardSessionRequestsStatus200(t *testing.T) {
 		Return([]*sessionrequests.BoardSessionRequest{}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).getBoardSessionRequests(recorder,
+	server := &Server{sessionRequests: service}
+	server.getBoardSessionRequests(recorder,
 		handlerRequest(http.MethodGet, "/?status=PENDING", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetBoardSessionRequestsStatus500(t *testing.T) {
@@ -335,12 +320,11 @@ func TestGetBoardSessionRequestsStatus500(t *testing.T) {
 		Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).getBoardSessionRequests(recorder,
+	server := &Server{sessionRequests: service}
+	server.getBoardSessionRequests(recorder,
 		handlerRequest(http.MethodGet, "/?status=PENDING", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestUpdateBoardSessionRequestStatus200(t *testing.T) {
@@ -355,11 +339,10 @@ func TestUpdateBoardSessionRequestStatus200(t *testing.T) {
 	routeContext.URLParams.Add("user", userID.String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).updateBoardSessionRequest(recorder, request)
+	server := &Server{sessionRequests: service}
+	server.updateBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestUpdateBoardSessionRequestInvalidUserID(t *testing.T) {
@@ -368,11 +351,10 @@ func TestUpdateBoardSessionRequestInvalidUserID(t *testing.T) {
 	routeContext.URLParams.Add("user", "invalid")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{}).updateBoardSessionRequest(recorder, request)
+	server := &Server{}
+	server.updateBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestUpdateBoardSessionRequestInvalidBody(t *testing.T) {
@@ -381,11 +363,10 @@ func TestUpdateBoardSessionRequestInvalidBody(t *testing.T) {
 	routeContext.URLParams.Add("user", uuid.New().String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{}).updateBoardSessionRequest(recorder, request)
+	server := &Server{}
+	server.updateBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestUpdateBoardSessionRequestStatus500(t *testing.T) {
@@ -400,11 +381,10 @@ func TestUpdateBoardSessionRequestStatus500(t *testing.T) {
 	routeContext.URLParams.Add("user", userID.String())
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	recorder := httptest.NewRecorder()
-	(&Server{sessionRequests: service}).updateBoardSessionRequest(recorder, request)
+	server := &Server{sessionRequests: service}
+	server.updateBoardSessionRequest(recorder, request)
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetNotesStatus200(t *testing.T) {
@@ -413,12 +393,11 @@ func TestGetNotesStatus200(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*notes.Note{}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{notes: service}).getNotes(recorder,
+	server := &Server{notes: service}
+	server.getNotes(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetNotesStatus500(t *testing.T) {
@@ -427,12 +406,11 @@ func TestGetNotesStatus500(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{notes: service}).getNotes(recorder,
+	server := &Server{notes: service}
+	server.getNotes(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetVotesInvalidVotingFilter(t *testing.T) {
@@ -441,9 +419,7 @@ func TestGetVotesInvalidVotingFilter(t *testing.T) {
 	server.getVotes(recorder, handlerRequest(http.MethodGet, "/?voting=invalid", "",
 		identifiers.BoardIdentifier, uuid.New(), identifiers.UserIdentifier, uuid.New()))
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestGetVotesInvalidNoteFilter(t *testing.T) {
@@ -452,9 +428,7 @@ func TestGetVotesInvalidNoteFilter(t *testing.T) {
 	server.getVotes(recorder, handlerRequest(http.MethodGet, "/?note=invalid", "",
 		identifiers.BoardIdentifier, uuid.New(), identifiers.UserIdentifier, uuid.New()))
 
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusBadRequest)
-	}
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
 func TestGetVotesStatus200(t *testing.T) {
@@ -467,13 +441,12 @@ func TestGetVotesStatus200(t *testing.T) {
 	})).Return([]*votings.Vote{}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{votings: service}).getVotes(recorder,
+	server := &Server{votings: service}
+	server.getVotes(recorder,
 		handlerRequest(http.MethodGet, "/?voting="+votingID.String()+"&note="+noteID.String(), "",
 			identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetVotesStatus500(t *testing.T) {
@@ -484,12 +457,11 @@ func TestGetVotesStatus500(t *testing.T) {
 	})).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{votings: service}).getVotes(recorder,
+	server := &Server{votings: service}
+	server.getVotes(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID, identifiers.UserIdentifier, userID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
 
 func TestGetVotingsStatus200(t *testing.T) {
@@ -498,12 +470,11 @@ func TestGetVotingsStatus200(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return([]*votings.Voting{}, nil)
 
 	recorder := httptest.NewRecorder()
-	(&Server{votings: service}).getVotings(recorder,
+	server := &Server{votings: service}
+	server.getVotings(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
-	}
+	assert.Equal(t, http.StatusOK, recorder.Code)
 }
 
 func TestGetVotingsStatus500(t *testing.T) {
@@ -512,10 +483,9 @@ func TestGetVotingsStatus500(t *testing.T) {
 	service.EXPECT().GetAll(mock.Anything, boardID).Return(nil, errors.New("failed"))
 
 	recorder := httptest.NewRecorder()
-	(&Server{votings: service}).getVotings(recorder,
+	server := &Server{votings: service}
+	server.getVotings(recorder,
 		handlerRequest(http.MethodGet, "/", "", identifiers.BoardIdentifier, boardID))
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusInternalServerError)
-	}
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
 }
