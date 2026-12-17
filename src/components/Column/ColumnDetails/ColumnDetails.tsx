@@ -33,6 +33,8 @@ export const ColumnDetails = (props: ColumnDetailsProps) => {
 
   const isModerator = useAppSelector((state) => state.participants?.self?.role === "OWNER" || state.participants?.self?.role === "MODERATOR");
   const anyColumnHasDescription = useAppSelector((state) => state.columns.some((column) => column.description && column.description.trim().length > 0));
+  const hasDescription = !!props.column.description?.trim();
+  const collapseDescription = !isModerator && props.mode === "view" && !hasDescription && !anyColumnHasDescription;
 
   const inputRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -218,7 +220,7 @@ export const ColumnDetails = (props: ColumnDetailsProps) => {
 
   const viewableDescription = () => {
     // expandable content
-    if (props.column.description)
+    if (hasDescription)
       return (
         <>
           <TextArea
@@ -271,8 +273,7 @@ export const ColumnDetails = (props: ColumnDetailsProps) => {
         </div>
       );
     }
-    // empty placeholder space
-    return <div className="column-details__description--placeholder" />;
+    return null;
   };
 
   const editableDescription = () => (
@@ -342,16 +343,7 @@ export const ColumnDetails = (props: ColumnDetailsProps) => {
         <div className="column-details__name-wrapper">{renderName()}</div>
         {renderSettings()}
       </div>
-      <div
-        className={classNames("column-details__description-wrapper", `column-details__description-wrapper--${props.mode}`, {
-          // Apply --empty class (min-height: 0) only when
-          // Component is in view mode (not edit) AND No other column on the board has a description
-          // This ensures visual consistency - if any column has content, all columns maintain the same height
-          "column-details__description-wrapper--empty": props.mode === "view" && !anyColumnHasDescription,
-        })}
-      >
-        {renderDescription()}
-      </div>
+      {!collapseDescription && <div className={classNames("column-details__description-wrapper", `column-details__description-wrapper--${props.mode}`)}>{renderDescription()}</div>}
       <EmojiSuggestions positionRelative {...emoji.suggestionsProps} /> {/* suggestions for name input, as textarea has its own */}
     </div>
   );
