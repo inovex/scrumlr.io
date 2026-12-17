@@ -46,6 +46,57 @@ func (_m *MockConnection) EXPECT() *MockConnection_Expecter {
 	return &MockConnection_Expecter{mock: &_m.Mock}
 }
 
+// Abort provides a mock function for the type MockConnection
+func (_mock *MockConnection) Abort(reason string) error {
+	ret := _mock.Called(reason)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Abort")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(string) error); ok {
+		r0 = returnFunc(reason)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockConnection_Abort_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Abort'
+type MockConnection_Abort_Call struct {
+	*mock.Call
+}
+
+// Abort is a helper method to define mock.On call
+//   - reason string
+func (_e *MockConnection_Expecter) Abort(reason any) *MockConnection_Abort_Call {
+	return &MockConnection_Abort_Call{Call: _e.mock.On("Abort", reason)}
+}
+
+func (_c *MockConnection_Abort_Call) Run(run func(reason string)) *MockConnection_Abort_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockConnection_Abort_Call) Return(err error) *MockConnection_Abort_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockConnection_Abort_Call) RunAndReturn(run func(reason string) error) *MockConnection_Abort_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Close provides a mock function for the type MockConnection
 func (_mock *MockConnection) Close(reason string) error {
 	ret := _mock.Called(reason)

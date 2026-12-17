@@ -26,8 +26,11 @@ func TestBoardConnectionManagerRegister(t *testing.T) {
 		Data: boardId,
 	}
 
+	delivered := make(chan struct{}, 1)
+
 	connection := websocket.NewMockConnection(t)
 	connection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
 		Return(nil)
 
 	boardChannel := make(chan *realtime.BoardEvent)
@@ -51,6 +54,7 @@ func TestBoardConnectionManagerRegister(t *testing.T) {
 	assert.NoError(t, err)
 
 	boardChannel <- &event
+	<-delivered
 	close(boardChannel)
 }
 
@@ -66,11 +70,15 @@ func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
 		Data: boardId,
 	}
 
+	delivered := make(chan struct{}, 2)
+
 	firstUserConnection := websocket.NewMockConnection(t)
 	firstUserConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
 		Return(nil)
 	secondUserConnection := websocket.NewMockConnection(t)
 	secondUserConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
 		Return(nil)
 
 	boardChannel := make(chan *realtime.BoardEvent)
@@ -98,6 +106,8 @@ func TestBoardConnectionManagerRegisterMultipleClients(t *testing.T) {
 	assert.NoError(t, err)
 
 	boardChannel <- &event
+	<-delivered
+	<-delivered
 	close(boardChannel)
 }
 
@@ -410,4 +420,184 @@ func TestBoardConnectionManagerMultipleConnectionsOfSameUser(t *testing.T) {
 	<-delivered
 
 	assert.False(t, manager.Unregister(ctx, secondConnection, boardId, userId))
+}
+
+func newTestBoardSubscription(t *testing.T, filter eventfilter.EventFilter) (BoardConnectionManager, chan *realtime.BoardEvent) {
+	boardChannel := make(chan *realtime.BoardEvent)
+
+	mockBroker := realtime.NewMockClient(t)
+	mockBroker.EXPECT().SubscribeToBoardEvents(mock.Anything, mock.Anything).
+		Return(boardChannel, nil)
+	broker := new(realtime.Broker)
+	broker.Con = mockBroker
+
+	return NewBoardConnectionManager(broker, timeprovider.NewMockTimeProvider(t), filter), boardChannel
+}
+
+func TestBoardConnectionManagerStalledClientDoesNotBlockOtherClients(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	stalledUserId := uuid.New()
+	healthyUserId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventBoardTimerUpdated,
+		Data: boardId,
+	}
+
+	const events = 5
+	release := make(chan struct{})
+	delivered := make(chan struct{}, events)
+
+	stalledConnection := websocket.NewMockConnection(t)
+	stalledConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { <-release }).
+		Return(nil).
+		Maybe()
+	healthyConnection := websocket.NewMockConnection(t)
+	healthyConnection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { delivered <- struct{}{} }).
+		Return(nil).
+		Times(events)
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, mock.Anything).
+		Return(&event)
+
+	manager, boardChannel := newTestBoardSubscription(t, filter)
+
+	assert.NoError(t, manager.Register(ctx, stalledConnection, boardId, stalledUserId))
+	assert.NoError(t, manager.Register(ctx, healthyConnection, boardId, healthyUserId))
+
+	// the stalled connection never finishes its first write,
+	// the healthy connection still receives every event
+	for range events {
+		boardChannel <- &event
+	}
+	for range events {
+		<-delivered
+	}
+
+	close(release)
+	manager.Unregister(ctx, stalledConnection, boardId, stalledUserId)
+	manager.Unregister(ctx, healthyConnection, boardId, healthyUserId)
+}
+
+func TestBoardConnectionManagerAbortsClientWithFullQueue(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	userId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventBoardTimerUpdated,
+		Data: boardId,
+	}
+
+	release := make(chan struct{})
+	aborted := make(chan struct{})
+
+	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) { <-release }).
+		Return(nil).
+		Maybe()
+	connection.EXPECT().Abort("queue full").
+		Run(func(reason string) { close(aborted) }).
+		Return(nil).
+		Once()
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
+		Return(&event)
+
+	manager, boardChannel := newTestBoardSubscription(t, filter)
+
+	assert.NoError(t, manager.Register(ctx, connection, boardId, userId))
+
+	// one event is stuck in the write, the queue holds ClientQueueSize events
+	// and the next one does not fit anymore
+	for range ClientQueueSize + 2 {
+		boardChannel <- &event
+	}
+	// the manager keeps consuming events of the board
+	boardChannel <- &event
+
+	close(release)
+	<-aborted
+
+	manager.Unregister(ctx, connection, boardId, userId)
+}
+
+func TestBoardConnectionManagerAbortsClientOnWriteError(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	userId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventBoardTimerUpdated,
+		Data: boardId,
+	}
+
+	aborted := make(chan struct{})
+
+	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().WriteJSON(mock.Anything, &event).
+		Return(context.DeadlineExceeded).
+		Once()
+	connection.EXPECT().Abort("write failed").
+		Run(func(reason string) { close(aborted) }).
+		Return(nil).
+		Once()
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
+		Return(&event)
+
+	manager, boardChannel := newTestBoardSubscription(t, filter)
+
+	assert.NoError(t, manager.Register(ctx, connection, boardId, userId))
+
+	boardChannel <- &event
+	<-aborted
+
+	manager.Unregister(ctx, connection, boardId, userId)
+}
+
+func TestBoardConnectionManagerWritesWithTimeout(t *testing.T) {
+	ctx := t.Context()
+
+	boardId := uuid.New()
+	userId := uuid.New()
+
+	event := realtime.BoardEvent{
+		Type: realtime.BoardEventBoardTimerUpdated,
+		Data: boardId,
+	}
+
+	deadlines := make(chan bool, 1)
+
+	connection := websocket.NewMockConnection(t)
+	connection.EXPECT().WriteJSON(mock.Anything, &event).
+		Run(func(ctx context.Context, data any) {
+			_, hasDeadline := ctx.Deadline()
+			deadlines <- hasDeadline
+		}).
+		Return(nil).
+		Once()
+
+	filter := eventfilter.NewMockEventFilter(t)
+	filter.EXPECT().Filter(mock.Anything, &event, boardId, userId).
+		Return(&event)
+
+	manager, boardChannel := newTestBoardSubscription(t, filter)
+
+	assert.NoError(t, manager.Register(ctx, connection, boardId, userId))
+
+	boardChannel <- &event
+	assert.True(t, <-deadlines)
+
+	manager.Unregister(ctx, connection, boardId, userId)
 }
