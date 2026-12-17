@@ -492,10 +492,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource/raleway@npm:^5.3.0":
-  version: 5.3.0
-  resolution: "@fontsource/raleway@npm:5.3.0"
-  checksum: 10c0/7d4c9e82431b7c2421f5071bc089a69dc204366d5ec69c273b3bf5332f8015cb760311b768b2423befcc29313e9c5087c06fc45d6118d86a7f62b163eb63618f
+"@fontsource/raleway@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/raleway@npm:5.3.1"
+  checksum: 10c0/94a2a7d1332ea44682a88fcf4dd5c7cba435cf5a497e1dadea53edeb9ab1d7e28e41fdf9aa017e9dada48f8bf15c73974da8a6ca891e0b96e24b28a07f4a633a
   languageName: node
   linkType: hard
 
@@ -5471,7 +5471,7 @@ __metadata:
     "@eslint/compat": "npm:^2.1.1"
     "@eslint/eslintrc": "npm:^3.3.7"
     "@eslint/js": "npm:^10.0.1"
-    "@fontsource/raleway": "npm:^5.3.0"
+    "@fontsource/raleway": "npm:^5.3.1"
     "@gamepark/avataaars": "npm:^3.0.0"
     "@microsoft/clarity": "npm:^1.0.2"
     "@playwright/test": "npm:^1.66.0"
