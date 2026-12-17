@@ -270,6 +270,9 @@ export const permittedBoardAccess = createAsyncThunk<
                 self: getState().auth.user!,
               })
             );
+          } else {
+            const user = await API.getUserById(message.data.id);
+            dispatch(createdParticipant(mapSingleParticipant(message.data, user)));
           }
           break;
         }
