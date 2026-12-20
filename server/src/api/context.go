@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"time"
 
+	"uuid"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/httprate"
-	"uuid"
 
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
@@ -196,7 +198,7 @@ func (s *Server) BoardAuthenticatedContext(next http.Handler) http.Handler {
 			return
 		}
 
-		if user.AccountType == common.Anonymous {
+		if user.AccountType == account.Anonymous {
 			log.Errorw("Not authorized to perform this action", "accountType", user.AccountType)
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized")))
 			return
@@ -204,20 +206,6 @@ func (s *Server) BoardAuthenticatedContext(next http.Handler) http.Handler {
 
 		boardContext := context.WithValue(r.Context(), identifiers.BoardIdentifier, board)
 		next.ServeHTTP(w, r.WithContext(boardContext))
-	})
-}
-
-func (s *Server) AnonymousLoginDisabledContext(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log := logger.FromRequest(r)
-
-		if s.anonymousLoginDisabled {
-			log.Errorw("not allowed to login anonymously")
-			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to login anonymously")))
-			return
-		}
-
-		next.ServeHTTP(w, r)
 	})
 }
 
@@ -240,7 +228,7 @@ func (s *Server) AnonymousBoardCreationContext(next http.Handler) http.Handler {
 			return
 		}
 
-		if user.AccountType == common.Anonymous && !s.allowAnonymousBoardCreation {
+		if user.AccountType == account.Anonymous && !s.allowAnonymousBoardCreation {
 			log.Errorw("anonymous board creation not allowed")
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to create boards anonymously")))
 			return
@@ -269,7 +257,7 @@ func (s *Server) AnonymousCustomTemplateCreationContext(next http.Handler) http.
 			return
 		}
 
-		if user.AccountType == common.Anonymous && !s.allowAnonymousCustomTemplates {
+		if user.AccountType == account.Anonymous && !s.allowAnonymousCustomTemplates {
 			log.Errorw("anonymous custom template creation not allowed")
 			common.Throw(w, r, common.ForbiddenError(errors.New("not authorized to create custom templates anonymously")))
 			return

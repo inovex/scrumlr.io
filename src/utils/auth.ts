@@ -34,8 +34,13 @@ const signInAnonymously = async (displayName: string) => {
  * @param originURL origin URL
  */
 const signInWithAuthProvider = async (authProvider: string, originURL: string) => {
-  window.location.href = `${SERVER_HTTP_URL}/login/${authProvider}?state=${encodeURIComponent(originURL)}`;
+  window.location.href = `${SERVER_HTTP_URL}/login/${authProvider}?state=${encodeURIComponent(getRelativePath(originURL))}`;
 };
+
+function getRelativePath(urlString: string): string {
+  const url = new URL(urlString, "https://scrumlr.io")
+  return url.pathname + url.search
+}
 
 export const Auth = {
   signInAnonymously,

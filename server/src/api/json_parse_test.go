@@ -11,6 +11,7 @@ import (
 	"scrumlr.io/server/technical_helper"
 
 	"uuid"
+
 	"github.com/stretchr/testify/suite"
 )
 
@@ -43,10 +44,6 @@ func (suite *JSONErrTestSuite) TestJSONErrs() {
 		{
 			name:    "notes.updateNote",
 			handler: func(s *Server) func(w http.ResponseWriter, r *http.Request) { return s.updateNote },
-		},
-		{
-			name:    "users.signInAnonymously",
-			handler: func(s *Server) func(w http.ResponseWriter, r *http.Request) { return s.signInAnonymously },
 		},
 		{
 			name:    "columns.createColumn",

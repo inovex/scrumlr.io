@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/notes"
 	"scrumlr.io/server/otel"
 	"scrumlr.io/server/sessions"
@@ -36,6 +37,7 @@ type UserDatabase interface {
 	GetUser(ctx context.Context, id uuid.UUID) (DatabaseUser, error)
 	GetUsersByBoardID(ctx context.Context, boardID uuid.UUID) ([]DatabaseUser, error)
 	GetExistingUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	ExternalUserExists(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error)
 
 	IsUserAnonymous(ctx context.Context, id uuid.UUID) (bool, error)
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)
@@ -59,7 +61,7 @@ func NewUserService(db UserDatabase, rt *realtime.Broker, sessionService session
 	return service
 }
 
-func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, accountType common.AccountType) (*User, error) {
+func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, accountType account.Type) (*User, error) {
 	ctx, span := tracer.Start(ctx, "scrumlr.users.service.create")
 	defer span.End()
 
@@ -78,25 +80,25 @@ func (service *Service) Create(ctx context.Context, id, name, avatarUrl string, 
 	var specificCounter metric.Int64Counter
 
 	switch accountType {
-	case common.Anonymous:
+	case account.Anonymous:
 		specificCounter = anonymousUserCreatedCounter
 		user, err = service.database.CreateAnonymousUser(ctx, name)
-	case common.Apple:
+	case account.Apple:
 		specificCounter = appleUserCreatedCounter
 		user, err = service.database.CreateAppleUser(ctx, id, name, avatarUrl)
-	case common.AzureAd:
+	case account.AzureAd:
 		specificCounter = azureAdUserCreatedCounter
 		user, err = service.database.CreateAzureAdUser(ctx, id, name, avatarUrl)
-	case common.GitHub:
+	case account.GitHub:
 		specificCounter = githubUserCreatedCounter
 		user, err = service.database.CreateGitHubUser(ctx, id, name, avatarUrl)
-	case common.Google:
+	case account.Google:
 		specificCounter = googleUserCreatedCounter
 		user, err = service.database.CreateGoogleUser(ctx, id, name, avatarUrl)
-	case common.Microsoft:
+	case account.Microsoft:
 		specificCounter = microsoftUserCreatedCounter
 		user, err = service.database.CreateMicrosoftUser(ctx, id, name, avatarUrl)
-	case common.TypeOIDC:
+	case account.OIDC:
 		specificCounter = oicdUserCreatedCounter
 		user, err = service.database.CreateOIDCUser(ctx, id, name, avatarUrl)
 	default:
@@ -165,6 +167,21 @@ func (service *Service) GetBoardUsers(ctx context.Context, boardID uuid.UUID) ([
 	}
 
 	return UserSlice(users), nil
+}
+
+func (service *Service) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (*User, bool, error) {
+	log := logger.FromContext(ctx)
+	ctx, span := tracer.Start(ctx, "scrumlr.users.service.external_user_exists")
+	defer span.End()
+
+	user, exists, err := service.database.ExternalUserExists(ctx, id, accountType)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to check if external user exist"))
+		log.Errorw("unable to check if external user exists", "id", id, "err", err)
+		return nil, false, CreateUserError(Internal, "failed to check if external user exist", err)
+	}
+
+	return new(User).From(user), exists, nil
 }
 
 func (service *Service) Update(ctx context.Context, body UserUpdateRequest) (*User, error) {

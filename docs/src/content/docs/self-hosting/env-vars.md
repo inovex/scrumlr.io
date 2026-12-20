@@ -112,6 +112,17 @@ Defaults is an empty string, meaning all available IP addresses.
 SCRUMLR_SERVER_LISTEN_ADDRESS=''
 ```
 
+### Frontend Address
+
+If the backend and the frontend are deployed on different addresses an you have configured some OAuth Provider
+the frontend url must be configured to redirect after a successful login to the frontend.
+The frontend only sends a relative path to redirect. With the frontend url set, a redirect url with the relative
+path is created.
+
+```ini
+SCRUMLR_FRONTEND_URL=''
+```
+
 ### NATS URL
 
 The URL of the NATS server.
@@ -227,17 +238,6 @@ Default is `false`.
 SCRUMLR_ALLOW_ANONYMOUS_HISTORY=false
 ```
 
-### Enable Experimental File System Store
-
-Enables an experimental file store for session cookies, which is used during OAuth authentication to store session info
-while on the provider page.
-Required for some OIDC providers, since their session cookies exceed the size limit of 4KB.
-Default is `false`.
-
-```ini
-SCRUMLR_ENABLE_EXPERIMENTAL_AUTH_FILE_SYSTEM_STORE=false
-```
-
 ### Auth Callback Host
 
 The host to which the OAuth callback should redirect.
@@ -294,7 +294,9 @@ Only configure if you wish to use Apple OAuth.
 
 ```ini
 SCRUMLR_AUTH_APPLE_CLIENT_ID=''
-SCRUMLR_AUTH_APPLE_CLIENT_SECRET=''
+SCRUMLR_AUTH_APPLE_KEY_ID=''
+SCRUMLR_AUTH_APPLE_TEAM_ID=''
+SCRUMLR_AUTH_APPLE_PRIVATE_KEY=''
 ```
 
 ### OpenID Connect OAuth
@@ -311,15 +313,6 @@ SCRUMLR_AUTH_OIDC_USER_NAME_SCOPE=''
 ```
 
 Note: Might require larger session store to be active, see [SCRUMLR_ENABLE_EXPERIMENTAL_AUTH_FILE_SYSTEM_STORE](#enable-experimental-file-system-store)
-
-### Session Secret
-
-The secret for the session. This secret is used by gothic.
-This needs to be configured if you are using an authentication provider.
-
-```ini
-SESSION_SECRET=''
-```
 
 ### Feedback Webhook URL
 

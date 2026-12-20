@@ -9,7 +9,7 @@ import (
 	"uuid"
 
 	mock "github.com/stretchr/testify/mock"
-	"scrumlr.io/server/common"
+	"scrumlr.io/server/account"
 )
 
 // NewMockUserService creates a new instance of MockUserService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -49,7 +49,7 @@ func (_m *MockUserService) EXPECT() *MockUserService_Expecter {
 }
 
 // Create provides a mock function for the type MockUserService
-func (_mock *MockUserService) Create(ctx context.Context, id string, name string, avatarUrl string, accountType common.AccountType) (*User, error) {
+func (_mock *MockUserService) Create(ctx context.Context, id string, name string, avatarUrl string, accountType account.Type) (*User, error) {
 	ret := _mock.Called(ctx, id, name, avatarUrl, accountType)
 
 	if len(ret) == 0 {
@@ -58,17 +58,17 @@ func (_mock *MockUserService) Create(ctx context.Context, id string, name string
 
 	var r0 *User
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, common.AccountType) (*User, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, account.Type) (*User, error)); ok {
 		return returnFunc(ctx, id, name, avatarUrl, accountType)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, common.AccountType) *User); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, account.Type) *User); ok {
 		r0 = returnFunc(ctx, id, name, avatarUrl, accountType)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*User)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, common.AccountType) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, account.Type) error); ok {
 		r1 = returnFunc(ctx, id, name, avatarUrl, accountType)
 	} else {
 		r1 = ret.Error(1)
@@ -86,12 +86,12 @@ type MockUserService_Create_Call struct {
 //   - id string
 //   - name string
 //   - avatarUrl string
-//   - accountType common.AccountType
+//   - accountType account.Type
 func (_e *MockUserService_Expecter) Create(ctx any, id any, name any, avatarUrl any, accountType any) *MockUserService_Create_Call {
 	return &MockUserService_Create_Call{Call: _e.mock.On("Create", ctx, id, name, avatarUrl, accountType)}
 }
 
-func (_c *MockUserService_Create_Call) Run(run func(ctx context.Context, id string, name string, avatarUrl string, accountType common.AccountType)) *MockUserService_Create_Call {
+func (_c *MockUserService_Create_Call) Run(run func(ctx context.Context, id string, name string, avatarUrl string, accountType account.Type)) *MockUserService_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -109,9 +109,9 @@ func (_c *MockUserService_Create_Call) Run(run func(ctx context.Context, id stri
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
-		var arg4 common.AccountType
+		var arg4 account.Type
 		if args[4] != nil {
-			arg4 = args[4].(common.AccountType)
+			arg4 = args[4].(account.Type)
 		}
 		run(
 			arg0,
@@ -129,7 +129,7 @@ func (_c *MockUserService_Create_Call) Return(user *User, err error) *MockUserSe
 	return _c
 }
 
-func (_c *MockUserService_Create_Call) RunAndReturn(run func(ctx context.Context, id string, name string, avatarUrl string, accountType common.AccountType) (*User, error)) *MockUserService_Create_Call {
+func (_c *MockUserService_Create_Call) RunAndReturn(run func(ctx context.Context, id string, name string, avatarUrl string, accountType account.Type) (*User, error)) *MockUserService_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -187,6 +187,86 @@ func (_c *MockUserService_Delete_Call) Return(err error) *MockUserService_Delete
 }
 
 func (_c *MockUserService_Delete_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockUserService_Delete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ExternalUserExists provides a mock function for the type MockUserService
+func (_mock *MockUserService) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (*User, bool, error) {
+	ret := _mock.Called(ctx, id, accountType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ExternalUserExists")
+	}
+
+	var r0 *User
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, account.Type) (*User, bool, error)); ok {
+		return returnFunc(ctx, id, accountType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, account.Type) *User); ok {
+		r0 = returnFunc(ctx, id, accountType)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*User)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, account.Type) bool); ok {
+		r1 = returnFunc(ctx, id, accountType)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, account.Type) error); ok {
+		r2 = returnFunc(ctx, id, accountType)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockUserService_ExternalUserExists_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExternalUserExists'
+type MockUserService_ExternalUserExists_Call struct {
+	*mock.Call
+}
+
+// ExternalUserExists is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - accountType account.Type
+func (_e *MockUserService_Expecter) ExternalUserExists(ctx any, id any, accountType any) *MockUserService_ExternalUserExists_Call {
+	return &MockUserService_ExternalUserExists_Call{Call: _e.mock.On("ExternalUserExists", ctx, id, accountType)}
+}
+
+func (_c *MockUserService_ExternalUserExists_Call) Run(run func(ctx context.Context, id string, accountType account.Type)) *MockUserService_ExternalUserExists_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 account.Type
+		if args[2] != nil {
+			arg2 = args[2].(account.Type)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_ExternalUserExists_Call) Return(user *User, b bool, err error) *MockUserService_ExternalUserExists_Call {
+	_c.Call.Return(user, b, err)
+	return _c
+}
+
+func (_c *MockUserService_ExternalUserExists_Call) RunAndReturn(run func(ctx context.Context, id string, accountType account.Type) (*User, bool, error)) *MockUserService_ExternalUserExists_Call {
 	_c.Call.Return(run)
 	return _c
 }
