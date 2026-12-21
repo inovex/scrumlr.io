@@ -48,7 +48,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/crypto v0.60.0
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.85.1
 )
 
 require (
