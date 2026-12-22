@@ -110,34 +110,34 @@ func TestNewRegistersConfiguredRoutes(t *testing.T) {
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/login/", nil))
 	require.Equal(t, http.StatusNoContent, recorder.Code)
 
-  preflight := httptest.NewRequest(http.MethodOptions, "/login/", nil)
-  preflight.Header.Set("Origin", "https://example.com")
-  preflight.Header.Set("Access-Control-Request-Method", http.MethodDelete)
-  preflightRecorder := httptest.NewRecorder()
+	preflight := httptest.NewRequest(http.MethodOptions, "/login/", nil)
+	preflight.Header.Set("Origin", "https://example.com")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodDelete)
+	preflightRecorder := httptest.NewRecorder()
 
-  router.ServeHTTP(preflightRecorder, preflight)
-  require.Equal(t, "https://example.com", preflightRecorder.Header().Get("Access-Control-Allow-Origin"))
+	router.ServeHTTP(preflightRecorder, preflight)
+	require.Equal(t, "https://example.com", preflightRecorder.Header().Get("Access-Control-Allow-Origin"))
 
-  swaggerRoutes := chi.NewRouter()
-  swaggerRoutes.Get("/sentinel", func(w http.ResponseWriter, _ *http.Request) {
-    w.WriteHeader(http.StatusNoContent)
-  })
+	swaggerRoutes := chi.NewRouter()
+	swaggerRoutes.Get("/sentinel", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
 
-  strictRouter := New("/", nil, authService,
-    chi.NewRouter(), chi.NewRouter(), chi.NewRouter(), chi.NewRouter(),
-    chi.NewRouter(), swaggerRoutes, chi.NewRouter(), chi.NewRouter(),
-    nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-    true, true, false, false, false, false, true, true, 1, 1)
+	strictRouter := New("/", nil, authService,
+		chi.NewRouter(), chi.NewRouter(), chi.NewRouter(), chi.NewRouter(),
+		chi.NewRouter(), swaggerRoutes, chi.NewRouter(), chi.NewRouter(),
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		true, true, false, false, false, false, true, true, 1, 1)
 
-  swaggerRecorder := httptest.NewRecorder()
-  strictRouter.ServeHTTP(swaggerRecorder, httptest.NewRequest(http.MethodGet, "/swagger/sentinel", nil))
-  require.Equal(t, http.StatusNoContent, swaggerRecorder.Code)
+	swaggerRecorder := httptest.NewRecorder()
+	strictRouter.ServeHTTP(swaggerRecorder, httptest.NewRequest(http.MethodGet, "/swagger/sentinel", nil))
+	require.Equal(t, http.StatusNoContent, swaggerRecorder.Code)
 
-  strictPreflight := httptest.NewRequest(http.MethodOptions, "/swagger/sentinel", nil)
-  strictPreflight.Header.Set("Origin", "https://example.com")
-  strictPreflight.Header.Set("Access-Control-Request-Method", http.MethodGet)
-  strictPreflightRecorder := httptest.NewRecorder()
+	strictPreflight := httptest.NewRequest(http.MethodOptions, "/swagger/sentinel", nil)
+	strictPreflight.Header.Set("Origin", "https://example.com")
+	strictPreflight.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	strictPreflightRecorder := httptest.NewRecorder()
 
-  strictRouter.ServeHTTP(strictPreflightRecorder, strictPreflight)
-  require.Empty(t, strictPreflightRecorder.Header().Get("Access-Control-Allow-Origin"))
+	strictRouter.ServeHTTP(strictPreflightRecorder, strictPreflight)
+	require.Empty(t, strictPreflightRecorder.Header().Get("Access-Control-Allow-Origin"))
 }
