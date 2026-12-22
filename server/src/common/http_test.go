@@ -2,6 +2,7 @@ package common
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,6 +50,28 @@ func TestGetHostnameWithoutPortWithoutPort(t *testing.T) {
 	r := http.Request{Host: "beta.scrumlr.io"}
 	assert.Equal(t, "beta.scrumlr.io", GetHostWithoutPort(&r))
 }
+
+func TestGetProtocolWithHTTPSOrigin(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Origin", "https://scrumlr.io")
+
+	assert.Equal(t, "https", GetProtocol(r))
+}
+
+func TestSealCookieWithHTTPSOrigin(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Host = "beta.scrumlr.io"
+	r.Header.Set("Origin", "https://scrumlr.io")
+	cookie := http.Cookie{}
+
+	SealCookie(r, &cookie)
+
+	assert.True(t, cookie.Secure)
+	assert.Equal(t, http.SameSiteStrictMode, cookie.SameSite)
+	assert.True(t, cookie.HttpOnly)
+	assert.Equal(t, "scrumlr.io", cookie.Domain)
+}
+
 func TestGetTopLevelHostnameWithPublicSuffix(t *testing.T) {
 	r := http.Request{Host: "example.stackit.rocks"}
 	assert.Equal(t, "example.stackit.rocks", GetTopLevelHost(&r))
