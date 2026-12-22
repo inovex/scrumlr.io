@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"scrumlr.io/server/boards"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
@@ -303,9 +304,8 @@ func TestBoardCandidateContextMiddleware(t *testing.T) {
 				nextCalled = true
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(recorder, request)
-			if recorder.Code != test.code || nextCalled != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-			}
+			require.Equal(t, test.code, recorder.Code)
+			require.Equal(t, test.next, nextCalled)
 		})
 	}
 }
@@ -348,9 +348,8 @@ func TestBoardParticipantContextAccess(t *testing.T) {
 				nextCalled = true
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(recorder, request)
-			if recorder.Code != test.code || nextCalled != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-			}
+			require.Equal(t, test.code, recorder.Code)
+			require.Equal(t, test.next, nextCalled)
 		})
 	}
 }
@@ -387,9 +386,8 @@ func TestBoardEditableContextPermissions(t *testing.T) {
 				nextCalled = true
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(recorder, request)
-			if recorder.Code != test.code || nextCalled != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-			}
+			require.Equal(t, test.code, recorder.Code)
+			require.Equal(t, test.next, nextCalled)
 		})
 	}
 }
@@ -425,9 +423,8 @@ func TestBoardAuthenticatedContextRejectsAnonymous(t *testing.T) {
 				nextCalled = true
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(recorder, request)
-			if recorder.Code != test.code || nextCalled != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-			}
+			require.Equal(t, test.code, recorder.Code)
+			require.Equal(t, test.next, nextCalled)
 		})
 	}
 }
@@ -446,15 +443,14 @@ func TestAnonymousLoginDisabledContext(t *testing.T) {
 				nextCalled = true
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(recorder, handlerRequestForContext())
-			if recorder.Code != test.code || nextCalled != test.next {
-				t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-			}
+			require.Equal(t, test.code, recorder.Code)
+			require.Equal(t, test.next, nextCalled)
 		}
 	})
 }
 
 func TestAnonymousCustomTemplatesCreationContext(t *testing.T) {
-  userID := uuid.New()
+	userID := uuid.New()
 	t.Run("custom template creation", func(t *testing.T) {
 		for _, test := range []struct {
 			name     string
@@ -487,9 +483,8 @@ func TestAnonymousCustomTemplatesCreationContext(t *testing.T) {
 					nextCalled = true
 					w.WriteHeader(http.StatusNoContent)
 				})).ServeHTTP(recorder, request)
-				if recorder.Code != test.code || nextCalled != test.next {
-					t.Fatalf("status,next = %d,%t; want %d,%t", recorder.Code, nextCalled, test.code, test.next)
-				}
+				require.Equal(t, test.code, recorder.Code)
+				require.Equal(t, test.next, nextCalled)
 			})
 		}
 	})
@@ -518,11 +513,12 @@ func TestIdentifierContexts(t *testing.T) {
 					nextCalled = true
 					w.WriteHeader(http.StatusNoContent)
 				})).ServeHTTP(recorder, request)
-				if value == "invalid" && (recorder.Code != http.StatusBadRequest || nextCalled) {
-					t.Fatalf("invalid id: status,next = %d,%t", recorder.Code, nextCalled)
-				}
-				if value != "invalid" && (recorder.Code != http.StatusNoContent || !nextCalled) {
-					t.Fatalf("valid id: status,next = %d,%t", recorder.Code, nextCalled)
+				if value == "invalid" {
+					require.Equal(t, http.StatusBadRequest, recorder.Code, "invalid id")
+					require.Equal(t, false, nextCalled, "invalid id")
+				} else {
+					require.Equal(t, http.StatusNoContent, recorder.Code, "valid id")
+					require.Equal(t, true, nextCalled, "valid id")
 				}
 			}
 		})
@@ -547,9 +543,7 @@ func TestRateLimiters(t *testing.T) {
 				request.RemoteAddr = "192.0.2.10:1234"
 				recorder := httptest.NewRecorder()
 				handler.ServeHTTP(recorder, request)
-				if recorder.Code != expected {
-					t.Fatalf("request %d status = %d, want %d", i+1, recorder.Code, expected)
-				}
+				require.Equal(t, expected, recorder.Code, "unexpected status code for request %d", i+1)
 			}
 		})
 	}
