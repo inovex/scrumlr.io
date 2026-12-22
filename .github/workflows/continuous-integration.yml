@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  BASE_URL: https://${{ github.event.pull_request.number || 'main' }}.development.scrumlr.fra.ics.inovex.io
+  BASE_URL: https://${{ github.event.pull_request.number || 'main' }}.scrumlr-dev.fra.ics.inovex.io
 
 concurrency:
   group: ${{ github.ref }}

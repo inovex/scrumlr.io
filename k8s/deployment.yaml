@@ -48,11 +48,11 @@ spec:
             - name: SCRUMLR_LOG_LEVEL
               value: "INFO"
             - name: SCRUMLR_API_HOST
-              value: "https://PR_NUMBER.development.scrumlr.fra.ics.inovex.io"
+              value: "https://PR_NUMBER.scrumlr-dev.fra.ics.inovex.io"
             - name: SCRUMLR_SERVER_NATS_URL
               value: nats://nats-PR_NUMBER:4222
             - name: SCRUMLR_AUTH_CALLBACK_HOST
-              value: "https://PR_NUMBER.development.scrumlr.fra.ics.inovex.io"
+              value: "https://PR_NUMBER.scrumlr-dev.fra.ics.inovex.io"
             - name: SCRUMLR_PRIVATE_KEY
               valueFrom:
                 secretKeyRef:
@@ -211,23 +211,23 @@ kind: IngressRoute
 metadata:
   name: scrumlr-ingressroute-PR_NUMBER
   annotations:
-    external-dns.alpha.kubernetes.io/target: ingress.dev.scrumlr.fra.ics.inovex.io.
+    external-dns.alpha.kubernetes.io/target: scrumlr-dev.fra.ics.inovex.io.
     kubernetes.io/ingress.class: traefik
 spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`PR_NUMBER.development.scrumlr.fra.ics.inovex.io`) && PathPrefix(`/api`)
+    - match: Host(`PR_NUMBER.scrumlr-dev.fra.ics.inovex.io`) && PathPrefix(`/api`)
       kind: Rule
       services:
         - name: scrumlr-backend-PR_NUMBER
           port: 8080
-    - match: Host(`PR_NUMBER.development.scrumlr.fra.ics.inovex.io`) && (PathPrefix(`/static`) || PathPrefix(`/locales`) || PathPrefix(`/login`) || PathPrefix(`/board`) || PathPrefix(`/new`) || PathPrefix(`/legal`) || PathPrefix(`/emoji-data`) || Path(`/timer_finished.mp3`) || Path(`/hotkeys.pdf`))
+    - match: Host(`PR_NUMBER.scrumlr-dev.fra.ics.inovex.io`) && (PathPrefix(`/static`) || PathPrefix(`/locales`) || PathPrefix(`/login`) || PathPrefix(`/board`) || PathPrefix(`/new`) || PathPrefix(`/legal`) || PathPrefix(`/emoji-data`) || Path(`/timer_finished.mp3`) || Path(`/hotkeys.pdf`))
       kind: Rule
       services:
         - name: scrumlr-frontend-PR_NUMBER
           port: 80
-    - match: Host(`PR_NUMBER.development.scrumlr.fra.ics.inovex.io`)
+    - match: Host(`PR_NUMBER.scrumlr-dev.fra.ics.inovex.io`)
       kind: Rule
       services:
         - name: scrumlr-landing-page-PR_NUMBER
@@ -245,9 +245,9 @@ spec:
   issuerRef:
     name: letsencrypt-staging
     kind: ClusterIssuer
-  commonName: PR_NUMBER.development.scrumlr.fra.ics.inovex.io
+  commonName: PR_NUMBER.scrumlr-dev.fra.ics.inovex.io
   dnsNames:
-    - PR_NUMBER.development.scrumlr.fra.ics.inovex.io
+    - PR_NUMBER.scrumlr-dev.fra.ics.inovex.io
 ---
 # Database for the deployment
 apiVersion: postgresql.cnpg.io/v1
