@@ -380,6 +380,30 @@ export default function e2e() {
 
         boardId = board?.id;
       });
+
+      group("POST /boards returns 201 and created passphrase-protected board", () => {
+        const [board, boardResponse] = boardClient.createBoard(
+          {
+            name: `E2E-Protected-Board-Test-${Date.now()}`,
+            accessPolicy: "BY_PASSPHRASE",
+            passphrase: "secret123",
+            columns: [{name: "Ideas", color: "backlog-blue", visible: true, index: 0}],
+          },
+          ownerContext,
+        );
+
+        check(boardResponse, {
+          "verify passphrase board created status is 201": (r) => r.status === 201,
+          "verify created board access policy is BY_PASSPHRASE": () => board?.accessPolicy === "BY_PASSPHRASE",
+        });
+
+        if (board && board.id) {
+          const deleteResponse = boardClient.deleteBoard(board.id, ownerContext);
+          check(deleteResponse, {
+            "verify passphrase board deletion status is 204": (r) => r.status === 204,
+          });
+        }
+      });
     });
 
     if (!boardId) {
@@ -480,6 +504,13 @@ export default function e2e() {
           "verify participant join board status is 201": (r) => r.status === 201,
         });
 
+        const [joinedBoard, joinedBoardResponse] = boardClient.getBoard(boardId!, participantContext);
+
+        check(joinedBoardResponse, {
+          "verify participant get board after joining status is 200": (r) => r.status === 200,
+          "verify participant get board after joining id matches": () => joinedBoard?.id === boardId,
+        });
+
         const [boardUsers, boardUsersResponse] = boardClient.getBoardUsers(boardId!, ownerContext);
 
         check(boardUsersResponse, {
@@ -511,6 +542,8 @@ export default function e2e() {
           "verify owner set timer status is 200": (r) => r.status === 200,
           "verify timer start is defined": () => board?.timerStart !== undefined && board?.timerStart !== null,
           "verify timer end is defined": () => board?.timerEnd !== undefined && board?.timerEnd !== null,
+          "verify timer duration is 3 minutes": () =>
+            Date.parse(board?.timerEnd ?? "") - Date.parse(board?.timerStart ?? "") === 3 * 60 * 1000,
         });
 
         timerBoard = board;
@@ -532,7 +565,8 @@ export default function e2e() {
         check(boardTimerResponse, {
           "verify owner increment timer status is 200": (r) => r.status === 200,
           "verify increment timer timer start matches": () => board?.timerStart === timerBoard?.timerStart,
-          "verify increment timer timer end is updated": () => board?.timerEnd !== timerBoard?.timerEnd,
+          "verify increment timer adds one minute": () =>
+            Date.parse(board?.timerEnd ?? "") - Date.parse(timerBoard?.timerEnd ?? "") === 60 * 1000,
         });
       });
     });
@@ -587,6 +621,7 @@ export default function e2e() {
       const updatedName = `E2E-Board-Test-Updated-${Date.now()}`;
       const boardUpdateRequest: UpdateBoardRequest = {
         name: updatedName,
+        description: "Updated board description",
         isLocked: true,
       };
 
@@ -604,8 +639,18 @@ export default function e2e() {
         check(updateResponse, {
           "verify owner update board status is 200": (r) => r.status === 200,
           "verify updated board name matches": () => board?.name === updatedName,
+          "verify updated board description matches": () => board?.description === boardUpdateRequest.description,
           "verify updated board is locked": () => board?.isLocked === true,
         });
+      });
+    });
+
+    group("PUT /boards/{id} unlocks a locked board", () => {
+      const [board, updateResponse] = boardClient.updateBoard(boardId!, { isLocked: false }, ownerContext);
+
+      check(updateResponse, {
+        "verify owner unlock board status is 200": (r) => r.status === 200,
+        "verify board is unlocked": () => board?.isLocked === false,
       });
     });
 
