@@ -204,7 +204,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
       >
         <button
           aria-checked="true"
-          aria-label="Allow note repositioning"
+          aria-label="Allow moving notes"
           class="settings-option-button board-settings__allow-note-repositioning-button"
           data-testid="note-repositioning"
           role="switch"
@@ -213,7 +213,7 @@ exports[`BoardSettings > should match snapshot 1`] = `
           <span
             class="settings-option-button__label"
           >
-            Allow note repositioning
+            Allow moving notes
           </span>
           <div
             class="board-settings__allow-note-repositioning-value"

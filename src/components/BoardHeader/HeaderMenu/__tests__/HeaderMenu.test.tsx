@@ -46,6 +46,24 @@ describe("<HeaderMenu/>", () => {
       expect(container).toMatchSnapshot();
     });
 
+    describe("BoardOption.AllowNoteRepositioningOption", () => {
+      test("Allow moving notes has correct label", () => {
+        render(createHeaderMenu(true), {container: global.document.querySelector("#portal")!});
+        expect(screen.getByTestId("moving")).not.toBeNull();
+
+        const label = screen.getByTestId("moving")!.querySelector("span")!;
+        expect(label).toHaveClass("board-option-button__label");
+        expect(label.innerHTML).toEqual("Allow moving notes");
+      });
+
+      test("is shown before show authors for moderators", () => {
+        render(createHeaderMenu(true), {container: global.document.querySelector("#portal")!});
+        const moving = screen.getByTestId("moving");
+        const author = screen.getByTestId("author");
+        expect(moving.compareDocumentPosition(author)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+    });
+
     describe("BoardOption.ShowAuthorOption", () => {
       test("Hide authors has correct label", () => {
         render(createHeaderMenu(true), {container: global.document.querySelector("#portal")!});
