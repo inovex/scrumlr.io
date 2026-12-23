@@ -15,7 +15,7 @@ yarn install
 You can also install the k6 extensions either for [VS Code](https://marketplace.visualstudio.com/items?itemName=k6.k6)
 or [IntelliJ](https://plugins.jetbrains.com/plugin/16141-k6).
 
-For more information how to setup k6 go tothe [k6 setup documentation](https://grafana.com/docs/k6/latest/set-up/).
+For more information how to setup k6 go to the [k6 setup documentation](https://grafana.com/docs/k6/latest/set-up/).
 
 ## Run k6 tests
 
