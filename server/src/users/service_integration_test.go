@@ -37,6 +37,7 @@ type UserServiceIntegrationTestsuite struct {
 	testUserName         string
 
 	// Additional test-specific data
+	googleUser   testDbTemplates.TestUser
 	updateUser   testDbTemplates.TestUser
 	deleteUser   testDbTemplates.TestUser
 	updateBoard  testDbTemplates.TestBoard
@@ -61,6 +62,11 @@ func (suite *UserServiceIntegrationTestsuite) TeardownSuite() {
 }
 
 func (suite *UserServiceIntegrationTestsuite) SetupTest() {
+	suite.googleUser = testDbTemplates.TestUser{
+		ID:          uuid.MustParse("8f7167cd-3689-41ec-ae3d-9533d1793d4c"),
+		Name:        "Google User",
+		AccountType: account.Google,
+	}
 	suite.updateUser = testDbTemplates.TestUser{
 		Name:        "UpdateMe",
 		ID:          uuid.MustParse("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
@@ -302,6 +308,25 @@ func (suite *UserServiceIntegrationTestsuite) Test_GetBoardUsers() {
 	suite.ElementsMatch(userIds, ids)
 }
 
+func (suite *UserServiceIntegrationTestsuite) TestExternalUserExists() {
+	ctx := suite.T().Context()
+
+	user, exists, err := suite.userService.ExternalUserExists(ctx, "google-user", account.Google)
+
+	suite.Nil(err)
+	suite.True(exists)
+	suite.Equal(suite.googleUser.ID, user.ID)
+}
+
+func (suite *UserServiceIntegrationTestsuite) TestExternalUserExistsUserDoesNotExist() {
+	ctx := suite.T().Context()
+
+	_, exists, err := suite.userService.ExternalUserExists(ctx, "apple-user", account.Apple)
+
+	suite.Nil(err)
+	suite.False(exists)
+}
+
 func (suite *UserServiceIntegrationTestsuite) Test_AvailableForKeyMigration() {
 	ctx := context.Background()
 	userId := suite.baseData.Users["Santa"].ID
@@ -330,6 +355,13 @@ func (suite *UserServiceIntegrationTestsuite) seedUsersTestData(db *bun.DB) {
 	}
 	if err := testDbTemplates.InsertUser(db, suite.deleteUser.ID, suite.deleteUser.Name, string(suite.deleteUser.AccountType), nil); err != nil {
 		log.Fatalf("Failed to insert delete user: %s", err)
+	}
+
+	if err := testDbTemplates.InsertUser(db, suite.googleUser.ID, suite.googleUser.Name, string(suite.googleUser.AccountType), nil); err != nil {
+		log.Fatalf("Failed to insert delete user: %s", err)
+	}
+	if err := testDbTemplates.InsertGoogleUser(db, suite.googleUser.ID, "google-user", "google user", ""); err != nil {
+		log.Fatalf("Failed to insert google user: %s", err)
 	}
 
 	if err := testDbTemplates.InsertBoard(db, suite.updateBoard.ID, suite.updateBoard.Name, "", nil, nil, "PUBLIC", true, true, true, true, false); err != nil {

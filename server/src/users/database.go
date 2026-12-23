@@ -119,7 +119,7 @@ func (db *DB) GetExistingUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.U
 func (db *DB) ExternalUserExists(ctx context.Context, id string, accountType account.Type) (DatabaseUser, bool, error) {
 	table := mapAccountTypeToTable(accountType)
 	if table == "" {
-		return DatabaseUser{}, false, errors.New("")
+		return DatabaseUser{}, false, errors.New("no valid account type")
 	}
 
 	var user DatabaseUser

@@ -129,6 +129,65 @@ func (suite *UserServiceTestSuite) TestGetBoardUsers() {
 	suite.NotNil(user)
 }
 
+func (suite *UserServiceTestSuite) TestExternalUserExists() {
+	ctx := suite.T().Context()
+
+	externalUserId := "apple-id"
+	suite.mockUserDatabase.EXPECT().ExternalUserExists(mock.Anything, externalUserId, account.Apple).
+		Return(DatabaseUser{ID: uuid.New(), AccountType: account.Apple}, true, nil)
+
+	mockSessionService := sessions.NewMockSessionService(suite.T())
+	mockNotesService := notes.NewMockNotesService(suite.T())
+	userService := NewUserService(suite.mockUserDatabase, suite.broker, mockSessionService, mockNotesService)
+
+	user, exists, err := userService.ExternalUserExists(ctx, externalUserId, account.Apple)
+
+	suite.Nil(err)
+	suite.True(exists)
+	suite.NotNil(user)
+	suite.Equal(account.Apple, user.AccountType)
+}
+
+func (suite *UserServiceTestSuite) TestExternalUserExistsUserDoesNotExist() {
+	ctx := suite.T().Context()
+
+	externalUserId := "apple-id"
+	suite.mockUserDatabase.EXPECT().ExternalUserExists(mock.Anything, externalUserId, account.Apple).
+		Return(DatabaseUser{}, false, nil)
+
+	mockSessionService := sessions.NewMockSessionService(suite.T())
+	mockNotesService := notes.NewMockNotesService(suite.T())
+	userService := NewUserService(suite.mockUserDatabase, suite.broker, mockSessionService, mockNotesService)
+
+	user, exists, err := userService.ExternalUserExists(ctx, externalUserId, account.Apple)
+
+	suite.Nil(err)
+	suite.False(exists)
+	suite.NotNil(user)
+}
+
+func (suite *UserServiceTestSuite) TestExternalUserExistsDatabaseError() {
+	ctx := suite.T().Context()
+
+	externalUserId := "apple-id"
+	suite.mockUserDatabase.EXPECT().ExternalUserExists(mock.Anything, externalUserId, account.Apple).
+		Return(DatabaseUser{}, false, errors.New("database error"))
+
+	mockSessionService := sessions.NewMockSessionService(suite.T())
+	mockNotesService := notes.NewMockNotesService(suite.T())
+	userService := NewUserService(suite.mockUserDatabase, suite.broker, mockSessionService, mockNotesService)
+
+	user, exists, err := userService.ExternalUserExists(ctx, externalUserId, account.Apple)
+
+	suite.NotNil(err)
+	var userErr UserError
+	suite.ErrorAs(err, &userErr)
+	suite.Equal(userErr.Category, Internal)
+
+	suite.False(exists)
+	suite.Nil(user)
+}
+
 func (suite *UserServiceTestSuite) TestCreateAnonymusUser() {
 	name := "Stan"
 	suite.mockUserDatabase.EXPECT().CreateAnonymousUser(mock.Anything, name).Return(DatabaseUser{ID: uuid.New(), Name: name}, nil)

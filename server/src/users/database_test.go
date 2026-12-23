@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"testing"
 
@@ -375,6 +376,44 @@ func (suite *DatabaseUserTestSuite) TestGetExistingUserIDsDuplicateUser() {
 		suite.users["Friend"].ID,
 	}
 	assert.ElementsMatch(t, expected, dbUsers)
+}
+
+func (suite *DatabaseUserTestSuite) TestExternalUserExists() {
+	t := suite.T()
+	ctx := t.Context()
+
+	database := NewUserDatabase(suite.db)
+
+	dbUser, exists, err := database.ExternalUserExists(ctx, "existingGoogleId", account.Google)
+
+	assert.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, suite.users["ExistingGoogleUser"].ID, dbUser.ID)
+}
+
+func (suite *DatabaseUserTestSuite) TestExternalUserExistsUserDoesNotExist() {
+	t := suite.T()
+	ctx := t.Context()
+
+	database := NewUserDatabase(suite.db)
+
+	_, exists, err := database.ExternalUserExists(ctx, "apple-user", account.Apple)
+
+	assert.NoError(t, err)
+	assert.False(t, exists)
+}
+
+func (suite *DatabaseUserTestSuite) TestExternalUserExistsNoValidAccountType() {
+	t := suite.T()
+	ctx := t.Context()
+
+	database := NewUserDatabase(suite.db)
+
+	_, exists, err := database.ExternalUserExists(ctx, "existingGoogleId", "Slack")
+
+	assert.Error(t, err)
+	assert.Equal(t, errors.New("no valid account type"), err)
+	assert.False(t, exists)
 }
 
 func (suite *DatabaseUserTestSuite) TestDatabaseGetUserNotFound() {
