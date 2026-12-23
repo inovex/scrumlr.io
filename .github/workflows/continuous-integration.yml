@@ -219,27 +219,6 @@ jobs:
         with:
           HEALTH_URL: ${{ env.BASE_URL }}/api/health
 
-  e2e_tests:
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' }}
-    needs: deployment_health_check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "^1.27"
-          cache: true
-          cache-dependency-path: server/e2e-tests/go.sum
-
-      - name: Run E2E tests
-        working-directory: ./server/e2e-tests
-        env:
-          E2E_BASE_URL: ${{ env.BASE_URL }}/api
-          E2E_INSECURE_SKIP_VERIFY: "true"
-        run: go test ./...
-
   k6_e2e_tests:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: deployment_health_check
