@@ -30,7 +30,7 @@ require (
 	github.com/uptrace/bun/extra/bundebug v1.3.0
 	github.com/uptrace/bun/extra/bunotel v1.3.0
 	github.com/urfave/cli-altsrc/v3 v3.1.0
-	github.com/urfave/cli/v3 v3.15.0
+	github.com/urfave/cli/v3 v3.15.2
 	github.com/weppos/publicsuffix-go v0.50.4
 	go.opentelemetry.io/contrib/bridges/otelzap v0.21.1
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
