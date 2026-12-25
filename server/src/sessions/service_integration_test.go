@@ -267,8 +267,14 @@ func (suite *SessionServiceIntegrationTestSuite) Test_Disconnect() {
 	// then
 	suite.Nil(err)
 
+	msgSession := <-events
 	msgColumn := <-events
 	msgNote := <-events
+	suite.Equal(realtime.BoardEventSessionUpdated, msgSession.Type)
+	sessionData, err := technical_helper.Unmarshal[BoardSession](msgSession.Data)
+	suite.Nil(err)
+	suite.Equal(userId, sessionData.UserID)
+	suite.False(sessionData.Connected)
 	suite.Equal(realtime.BoardEventColumnsUpdated, msgColumn.Type)
 	suite.Equal(realtime.BoardEventNotesSync, msgNote.Type)
 }

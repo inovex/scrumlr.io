@@ -46,8 +46,15 @@ func TestOpenBoardSocket(t *testing.T) {
 	ws.EXPECT().IsNormalClose(mock.Anything).
 		Return(true)
 
+	mockBoardConnection := NewMockBoardConnectionManager(t)
+	registerCall := mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
+		Return(nil)
+	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId, userId).
+		Return(false)
+
 	mockSessionService := sessions.NewMockSessionService(t)
 	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
+		NotBefore(registerCall.Call).
 		Return(nil)
 	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
 		Return(nil)
@@ -55,12 +62,6 @@ func TestOpenBoardSocket(t *testing.T) {
 	mockNoteService := notes.NewMockNotesService(t)
 	mockNoteService.EXPECT().HandleWebSocketMessage(mock.Anything, boardId, userId, connection, mock.Anything).
 		Return(nil)
-
-	mockBoardConnection := NewMockBoardConnectionManager(t)
-	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
-		Return(nil)
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId, userId).
-		Return(false)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
 
@@ -160,7 +161,7 @@ func TestOpenBoardSocketFailedToRegister(t *testing.T) {
 	recorder := httptest.NewRecorder()
 
 	connection := websocket.NewMockConnection(t)
-	connection.EXPECT().Close("normal close").
+	connection.EXPECT().Close("not registered").
 		Return(nil)
 
 	ws := websocket.NewMockUpgrader(t)
@@ -168,18 +169,12 @@ func TestOpenBoardSocketFailedToRegister(t *testing.T) {
 		Return(connection, nil)
 
 	mockSessionService := sessions.NewMockSessionService(t)
-	mockSessionService.EXPECT().Connect(mock.Anything, boardId, userId).
-		Return(nil)
-	mockSessionService.EXPECT().Disconnect(mock.Anything, boardId, userId).
-		Return(nil)
 
 	mockNoteService := notes.NewMockNotesService(t)
 
 	mockBoardConnection := NewMockBoardConnectionManager(t)
 	mockBoardConnection.EXPECT().Register(mock.Anything, connection, boardId, userId).
 		Return(errors.New("failed to register client"))
-	mockBoardConnection.EXPECT().Unregister(mock.Anything, connection, boardId, userId).
-		Return(false)
 
 	mockSessionRequestConnection := NewMockSessionRequestConnectionManager(t)
 
@@ -203,8 +198,6 @@ func TestOpenBoardSocketFailedToSendInitEvent(t *testing.T) {
 	connection := websocket.NewMockConnection(t)
 	connection.EXPECT().WriteJSON(mock.Anything, &realtime.BoardEvent{Type: realtime.BoardEventInit, Data: boardId}).
 		Return(errors.New("failed to send init event"))
-	connection.EXPECT().Close("failed to send init message").
-		Return(nil).Once()
 	connection.EXPECT().Close("normal close").
 		Return(nil).Once()
 

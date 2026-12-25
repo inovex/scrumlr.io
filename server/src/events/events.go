@@ -86,22 +86,32 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	registered := false
 	defer func() {
+		if !registered {
+			listener.closeSocket(ctx, connection, "not registered", &boardId, &userId, false)
+			return
+		}
+
 		// the session stays connected as long as the user has another connection to the board
 		stillConnected := listener.boardConnection.Unregister(ctx, connection, boardId, userId)
 		listener.closeSocket(ctx, connection, "normal close", &boardId, &userId, !stillConnected)
 	}()
 
-	err = listener.sessionService.Connect(ctx, boardId, userId)
-	if err != nil {
-		otel.RecordErrorSpan(span, err, new("failed to connect session"))
-		log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", err)
-	}
-
 	err = listener.boardConnection.Register(ctx, connection, boardId, userId)
 	if err != nil {
 		log.Errorw("failed to register client connection", "boardId", boardId, "userId", userId, "err", err)
 		return
+	}
+	registered = true
+
+	// register the connection before marking the session connected. Otherwise a stale
+	// connection can unregister between Connect and Register and incorrectly mark the
+	// user offline while this replacement connection is already active.
+	err = listener.sessionService.Connect(ctx, boardId, userId)
+	if err != nil {
+		otel.RecordErrorSpan(span, err, new("failed to connect session"))
+		log.Warnw("failed to connect session", "board", boardId, "user", userId, "err", err)
 	}
 
 	initEvent := &realtime.BoardEvent{
@@ -114,7 +124,6 @@ func (listener *eventListener) OpenBoardSocket(w http.ResponseWriter, r *http.Re
 		reason := "failed to send init message"
 		otel.RecordErrorSpan(span, err, &reason)
 		log.Errorw(reason, "board", boardId, "user", userId, "err", err)
-		listener.closeSocket(ctx, connection, reason, &boardId, &userId, true)
 		return
 	}
 
