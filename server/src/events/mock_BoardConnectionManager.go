@@ -118,9 +118,20 @@ func (_c *MockBoardConnectionManager_Register_Call) RunAndReturn(run func(ctx co
 }
 
 // Unregister provides a mock function for the type MockBoardConnectionManager
-func (_mock *MockBoardConnectionManager) Unregister(ctx context.Context, boardId uuid.UUID, userId uuid.UUID) {
-	_mock.Called(ctx, boardId, userId)
-	return
+func (_mock *MockBoardConnectionManager) Unregister(ctx context.Context, connection websocket.Connection, boardId uuid.UUID, userId uuid.UUID) bool {
+	ret := _mock.Called(ctx, connection, boardId, userId)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Unregister")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func(context.Context, websocket.Connection, uuid.UUID, uuid.UUID) bool); ok {
+		r0 = returnFunc(ctx, connection, boardId, userId)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
 }
 
 // MockBoardConnectionManager_Unregister_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Unregister'
@@ -130,41 +141,47 @@ type MockBoardConnectionManager_Unregister_Call struct {
 
 // Unregister is a helper method to define mock.On call
 //   - ctx context.Context
+//   - connection websocket.Connection
 //   - boardId uuid.UUID
 //   - userId uuid.UUID
-func (_e *MockBoardConnectionManager_Expecter) Unregister(ctx any, boardId any, userId any) *MockBoardConnectionManager_Unregister_Call {
-	return &MockBoardConnectionManager_Unregister_Call{Call: _e.mock.On("Unregister", ctx, boardId, userId)}
+func (_e *MockBoardConnectionManager_Expecter) Unregister(ctx any, connection any, boardId any, userId any) *MockBoardConnectionManager_Unregister_Call {
+	return &MockBoardConnectionManager_Unregister_Call{Call: _e.mock.On("Unregister", ctx, connection, boardId, userId)}
 }
 
-func (_c *MockBoardConnectionManager_Unregister_Call) Run(run func(ctx context.Context, boardId uuid.UUID, userId uuid.UUID)) *MockBoardConnectionManager_Unregister_Call {
+func (_c *MockBoardConnectionManager_Unregister_Call) Run(run func(ctx context.Context, connection websocket.Connection, boardId uuid.UUID, userId uuid.UUID)) *MockBoardConnectionManager_Unregister_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 uuid.UUID
+		var arg1 websocket.Connection
 		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
+			arg1 = args[1].(websocket.Connection)
 		}
 		var arg2 uuid.UUID
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
+		var arg3 uuid.UUID
+		if args[3] != nil {
+			arg3 = args[3].(uuid.UUID)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockBoardConnectionManager_Unregister_Call) Return() *MockBoardConnectionManager_Unregister_Call {
-	_c.Call.Return()
+func (_c *MockBoardConnectionManager_Unregister_Call) Return(b bool) *MockBoardConnectionManager_Unregister_Call {
+	_c.Call.Return(b)
 	return _c
 }
 
-func (_c *MockBoardConnectionManager_Unregister_Call) RunAndReturn(run func(ctx context.Context, boardId uuid.UUID, userId uuid.UUID)) *MockBoardConnectionManager_Unregister_Call {
-	_c.Run(run)
+func (_c *MockBoardConnectionManager_Unregister_Call) RunAndReturn(run func(ctx context.Context, connection websocket.Connection, boardId uuid.UUID, userId uuid.UUID) bool) *MockBoardConnectionManager_Unregister_Call {
+	_c.Call.Return(run)
 	return _c
 }
