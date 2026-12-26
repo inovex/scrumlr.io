@@ -70,17 +70,28 @@ export const TemplateEditor = ({mode, debug}: TemplateEditorProps) => {
         .unwrap()
         .then(() => navigate("/boards/templates", {state: {scrollToSaved: true} as TemplatesNavigationState}));
     } else if (mode === "edit") {
-      // collect which columns to create/edit/delete by comparing to current (store)
-      const columnsToBeCreated = payload.columns.filter((column) => column.mode === "create");
-      const columnsToBeEdited = payload.columns.filter((column) => column.mode === "edit");
-      const columnsToBeDeleted = payload.deletedColumns.filter((column) => column.mode === "delete"); // filter shouldn't filter anything out
+      // collect which columns to create/edit/delete
+      const columnsToBeDeleted = payload.deletedColumns.filter((column) => column.mode === "delete");
+      const columnsToBeUpserted = payload.columns.filter((column) => column.mode === "create" || column.mode === "edit");
 
       const editTemplateDispatch = dispatch(editTemplate({id: templateId, overwrite: {name: payload.name, description: payload.description}}));
-      const createColumnsDispatches = columnsToBeCreated.map((col) => dispatch(createTemplateColumn({templateId, templateColumn: {...col}})));
-      const editColumnsDispatches = columnsToBeEdited.map((col) => dispatch(editTemplateColumn({templateId, columnId: col.id, overwrite: {...col}})));
-      const deleteColumnsDispatches = columnsToBeDeleted.map((col) => dispatch(deleteTemplateColumn({templateId, columnId: col.id})));
 
-      Promise.all([editTemplateDispatch, ...createColumnsDispatches, ...editColumnsDispatches, ...deleteColumnsDispatches]).then(() => {
+      // chain all changes together; race conditions can cause unexpected behavior (see #6720)
+      // deletes first, then creates/edits in ascending index order (columns are already sorted by index),
+      // that guarantees to end up in the exact intended column order.
+      const columnMutations: Array<() => Promise<void>> = [
+        ...columnsToBeDeleted.map((col) => () => dispatch(deleteTemplateColumn({templateId, columnId: col.id})).then(() => undefined)),
+        ...columnsToBeUpserted.map(
+          (col) => () =>
+            (col.mode === "create"
+              ? dispatch(createTemplateColumn({templateId, templateColumn: {...col}}))
+              : dispatch(editTemplateColumn({templateId, columnId: col.id, overwrite: {...col}}))
+            ).then(() => undefined)
+        ),
+      ];
+      const columnMutationsChain = columnMutations.reduce((chain, run) => chain.then(run), Promise.resolve());
+
+      Promise.all([editTemplateDispatch, columnMutationsChain]).then(() => {
         navigate("/boards/templates", {state: {scrollToSaved: true} as TemplatesNavigationState});
       });
     }
