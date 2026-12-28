@@ -5157,16 +5157,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-tooltip@npm:^6.0.13":
-  version: 6.0.13
-  resolution: "react-tooltip@npm:6.0.13"
+"react-tooltip@npm:^6.0.14":
+  version: 6.0.14
+  resolution: "react-tooltip@npm:6.0.14"
   dependencies:
     "@floating-ui/dom": "npm:^1.7.6"
     clsx: "npm:2.1.1"
   peerDependencies:
     react: ">=16.14.0"
     react-dom: ">=16.14.0"
-  checksum: 10c0/dc2beae60b83d9f68da6e576f12050ce8be10b7ba9e6742dc0dbe5ed5ed5f078137b5273ab25350c90dc10bddc7bb73bbb6cafa5255f0dc5ab32af3ea5732f06
+  checksum: 10c0/6071aa79d87061a2f285472f9afa970f6d8ab20c2a75b1573d9233d7396b78dd6431299850b727b165116df7a257d6a04ee7e7448c8126b49cc34c3d9297e2bf
   languageName: node
   linkType: hard
 
@@ -5543,7 +5543,7 @@ __metadata:
     react-textarea-autosize: "npm:^8.5.9"
     react-to-print: "npm:^3.3.0"
     react-toastify: "npm:^11.2.0"
-    react-tooltip: "npm:^6.0.13"
+    react-tooltip: "npm:^6.0.14"
     redux-mock-store: "npm:^1.5.4"
     resize-observer-polyfill: "npm:^1.5.1"
     sass: "npm:^1.109.0"
