@@ -5,11 +5,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"scrumlr.io/server/auth"
+	"scrumlr.io/server/serviceinitialize"
+	"scrumlr.io/server/swagger"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/markbates/goth/gothic"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
-	"scrumlr.io/server/auth"
 )
 
 type RouterTestSuite struct {
@@ -93,51 +97,102 @@ func (suite *RouterTestSuite) TestAbsURL_DoesNotUseRequestHost() {
 }
 
 // TestNewRegistersConfiguredRoutes verifies that New() initializes with different feature configurations and validates strict routing and CORS behavior.
-func TestNewRegistersConfiguredRoutes(t *testing.T) {
-	authService := auth.NewMockAuth(t)
-	passthrough := func(next http.Handler) http.Handler { return next }
-	authService.EXPECT().Verifier().Return(passthrough).Twice()
-	authService.EXPECT().Authenticator().Return(passthrough).Twice()
-	originalStore := gothic.Store
-	defer func() { gothic.Store = originalStore }()
+func TestNewRegistersConfiguredRoutesWithCheckOrigin(t *testing.T) {
+	init := serviceinitialize.NewRoutesInitializer()
 
-	router := New("/", nil, authService,
-		chi.NewRouter(), chi.NewRouter(), chi.NewRouter(), chi.NewRouter(),
-		chi.NewRouter(), chi.NewRouter(), chi.NewRouter(), chi.NewRouter(),
+	handler := func(next http.Handler) http.Handler {
+		return next
+	}
+
+	authApi := auth.NewMockAuthApi(t)
+	authApi.EXPECT().Verifier().
+		Return(handler)
+	authApi.EXPECT().Authenticator().
+		Return(handler)
+	authApi.EXPECT().AnonymousLoginDisabledContext(mock.Anything).
+		Return(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	authApi.EXPECT().Logout(mock.Anything, mock.Anything).
+		RunAndReturn(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+
+	authRoutes := init.InitializeAuthRoutes(authApi)
+
+	router := New("/",
+		nil,
+		authApi,
+		authRoutes,
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		false, false, false, false, false, false, false, false, 1, 1)
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/login/", nil))
-	require.Equal(t, http.StatusNoContent, recorder.Code)
+		false, false, false, false, false, false, false, 1, 1)
 
-	preflight := httptest.NewRequest(http.MethodOptions, "/login/", nil)
-	preflight.Header.Set("Origin", "https://example.com")
-	preflight.Header.Set("Access-Control-Request-Method", http.MethodDelete)
-	preflightRecorder := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodDelete, "/login/", nil)
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusNoContent, rr.Code)
 
-	router.ServeHTTP(preflightRecorder, preflight)
-	require.Equal(t, "https://example.com", preflightRecorder.Header().Get("Access-Control-Allow-Origin"))
+	req = httptest.NewRequest(http.MethodOptions, "/login/", nil)
+	req.Header.Set("Origin", "https://example.com")
+	req.Header.Set("Access-Control-Request-Method", http.MethodDelete)
+	rr = httptest.NewRecorder()
 
-	swaggerRoutes := chi.NewRouter()
-	swaggerRoutes.Get("/sentinel", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
+	router.ServeHTTP(rr, req)
+	require.Equal(t, "https://example.com", rr.Header().Get("Access-Control-Allow-Origin"))
+}
 
-	strictRouter := New("/", nil, authService,
-		chi.NewRouter(), chi.NewRouter(), chi.NewRouter(), chi.NewRouter(),
-		chi.NewRouter(), swaggerRoutes, chi.NewRouter(), chi.NewRouter(),
+func TestNewRegistersConfiguredRoutesWithSwaggerEnabled(t *testing.T) {
+	init := serviceinitialize.NewRoutesInitializer()
+
+	handler := func(next http.Handler) http.Handler {
+		return next
+	}
+
+	authApi := auth.NewMockAuthApi(t)
+	authApi.EXPECT().Verifier().
+		Return(handler)
+	authApi.EXPECT().Authenticator().
+		Return(handler)
+	authApi.EXPECT().AnonymousLoginDisabledContext(mock.Anything).
+		Return(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	authRoutes := init.InitializeAuthRoutes(authApi)
+
+	swaggerRoutes := swagger.InitializeSwagger("/").
+		RegisterRoutes()
+
+	router := New("/",
+		nil,
+		authApi,
+		authRoutes,
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		chi.NewRouter(),
+		swaggerRoutes,
+		chi.NewRouter(),
+		chi.NewRouter(),
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		true, true, false, false, false, false, true, true, 1, 1)
+		true, true, false, false, false, false, true, 1, 1)
 
-	swaggerRecorder := httptest.NewRecorder()
-	strictRouter.ServeHTTP(swaggerRecorder, httptest.NewRequest(http.MethodGet, "/swagger/sentinel", nil))
-	require.Equal(t, http.StatusNoContent, swaggerRecorder.Code)
+	req := httptest.NewRequest(http.MethodGet, "/swagger/doc.json", nil)
+	rr := httptest.NewRecorder()
 
-	strictPreflight := httptest.NewRequest(http.MethodOptions, "/swagger/sentinel", nil)
-	strictPreflight.Header.Set("Origin", "https://example.com")
-	strictPreflight.Header.Set("Access-Control-Request-Method", http.MethodGet)
-	strictPreflightRecorder := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	assert.Equal(t, http.StatusOK, rr.Code)
 
-	strictRouter.ServeHTTP(strictPreflightRecorder, strictPreflight)
-	require.Empty(t, strictPreflightRecorder.Header().Get("Access-Control-Allow-Origin"))
+	req = httptest.NewRequest(http.MethodOptions, "/swagger/doc.json", nil)
+	req.Header.Set("Origin", "https://example.com")
+	req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	rr = httptest.NewRecorder()
+
+	router.ServeHTTP(rr, req)
+	assert.Empty(t, rr.Header().Get("Access-Control-Allow-Origin"))
 }

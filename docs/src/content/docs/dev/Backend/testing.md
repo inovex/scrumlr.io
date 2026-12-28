@@ -178,3 +178,103 @@ or run
 ```bash
 newman run api.postman_collection.json --env-var "base_url=localhost:8080" --verbose
 ```
+
+## Local OIDC setup
+
+For some of the auth provider you need to configure scrumlr or your maschine in a different way.
+If your frontend is deployed on a different address than your backend, set the `SCRUMLR_FRONTEND_URL`.
+
+This also applies for local development. If the backend is running on `loclahost:8080` and the frontend on `loclahost:5173`
+then set `SCRUMLR_FRONTEND_URL=http://localhost:5173`
+
+For all providers you need to set the `SCRUMLR_AUTH_CALLBACK_HOST` to the address of your deployed backend.
+For local development this is `http://localhost:8080`.
+
+### Google
+
+For google you need to create a client id and a client secret and set the authorized redirect url to the backend address.
+Google allows to redirect to `http://localhost`.
+
+Once the client id and client secret are created set them either using the environment variables or the command line arguments.
+and start the backend. If everything is configured correctly, you should be able to login using your google account.
+
+### Microsoft
+
+For microsoft you need to create a client id and client secret and set the authorized redirect url to the backend address.
+Microsoft allows to redirect to `http://localhost`.
+
+Once the client id and client secret are created set them either using the environment variables or the command line arguments.
+and start the backend. If everything is configured correctly, you should be able to login using your microsoft account.
+
+### Azure
+
+For azure you need to create a client id and client secret. You also need the tenat id of your azure tenant.
+Set the authorized redirect url to the backend address.
+Azure allows to redirect to `http://localhost`.
+
+Once the client id and client secret are created set them and the tenant id either using the environment variables or the command line arguments.
+and start the backend. If everything is configured correctly, you should be able to login using your microsoft account that is in the configured tenant.
+
+### Apple
+
+Apple requires a apple developer account to register auth clients.
+You need a client id, a key id, a team id and a private key from apple.
+Set them by using the environment variables or using the command line arguments.
+
+Apple does not let you redirect to `localhost` or an connection without a certificate.
+This means that we need a certificate and a address on your local machine.
+The problem with redirecting to an address can be mitigated by adding an entry like
+
+```ini
+127.0.0.1 local.test
+```
+
+to your `hosts` file. This file can be found at
+
+- Linux: `/etc/hosts`
+- Mac: `/etc/hosts`
+- Windows: `C:\Windows\System32\drivers\etc\hosts`
+
+Add `local.test:8443/login/apple/callback` to the `Return URLs` on the apple configuration site.
+
+To get a certificate you can start a wiremock docker container with
+
+```bash
+docker run -it --rm -p 8443:8443 \
+  --add-host host.docker.internal:host-gateway \
+  --name wiremock wiremock/wiremock:3.13.2 \
+  --https-port 8443 \
+  --port 8081 \
+  --proxy-all http://host.docker.internal:8080 \
+  --verbose
+```
+
+Wiremock will create a self signed certificate for you and redirects all trafic through wiremock to `localhost:8080`.
+
+Then you need to change some configuration.
+First add
+
+```js
+  server: {
+    allowedHosts: ["local.test"]
+  }
+```
+
+to the `vite.config.ts` file. This will allow you to go to `local.test:5713`.
+
+Then we also change the callback address in our environment variables. Set
+
+```ini
+SCRUMLR_AUTH_CALLBACK_HOST="https://local.test:8443"
+```
+
+After these configurations you should be able to start the services and go to `http://local.test:5173` and then login with your apple id.
+
+### Generic OIDC
+
+For a generic OIDC you need to start something like keycloak, citadel or authentik.
+Create a client id and a client secret for the OIDC provider and set the authorized redirect url to the backend address.
+
+Once the client id and client secret are created set them and the oidc discovery url for your OIDC provider
+either using the environment variables or the command line arguments and start the backend.
+If everything is configured correctly, you should be able to login using your OIDC account.

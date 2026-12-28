@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
@@ -20,10 +21,11 @@ const fetchUserFailureMessage = "could not fetch user"
 const improperUserIDMessage = "invalid or missing user identifier in context"
 
 type UserService interface {
-	Create(ctx context.Context, id, name, avatarUrl string, accountType common.AccountType) (*User, error)
+	Create(ctx context.Context, id, name, avatarUrl string, accountType account.Type) (*User, error)
 	Get(ctx context.Context, id uuid.UUID) (*User, error)
 	GetBoardUsers(ctx context.Context, boardID uuid.UUID) ([]*User, error)
 	GetExistingUserIDs(ctx context.Context, userIDs []uuid.UUID) ([]uuid.UUID, error)
+	ExternalUserExists(ctx context.Context, id string, accountType account.Type) (*User, bool, error)
 	Update(ctx context.Context, body UserUpdateRequest) (*User, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	IsUserAvailableForKeyMigration(ctx context.Context, id uuid.UUID) (bool, error)

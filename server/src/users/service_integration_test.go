@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/testcontainers/testcontainers-go/modules/nats"
 	"github.com/uptrace/bun"
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/cache"
 	"scrumlr.io/server/columns"
 	"scrumlr.io/server/common"
@@ -36,6 +37,7 @@ type UserServiceIntegrationTestsuite struct {
 	testUserName         string
 
 	// Additional test-specific data
+	googleUser   testDbTemplates.TestUser
 	updateUser   testDbTemplates.TestUser
 	deleteUser   testDbTemplates.TestUser
 	updateBoard  testDbTemplates.TestBoard
@@ -60,15 +62,20 @@ func (suite *UserServiceIntegrationTestsuite) TeardownSuite() {
 }
 
 func (suite *UserServiceIntegrationTestsuite) SetupTest() {
+	suite.googleUser = testDbTemplates.TestUser{
+		ID:          uuid.MustParse("8f7167cd-3689-41ec-ae3d-9533d1793d4c"),
+		Name:        "Google User",
+		AccountType: account.Google,
+	}
 	suite.updateUser = testDbTemplates.TestUser{
 		Name:        "UpdateMe",
 		ID:          uuid.MustParse("a1b2c3d4-e5f6-7890-abcd-ef1234567890"),
-		AccountType: common.Anonymous,
+		AccountType: account.Anonymous,
 	}
 	suite.deleteUser = testDbTemplates.TestUser{
 		Name:        "DeleteMe",
 		ID:          uuid.MustParse("b2c3d4e5-f6a7-8901-bcde-f12345678901"),
-		AccountType: common.GitHub,
+		AccountType: account.GitHub,
 	}
 	suite.updateBoard = testDbTemplates.TestBoard{
 		Name: "UsersTestUpdate",
@@ -122,71 +129,71 @@ func (suite *UserServiceIntegrationTestsuite) SetupTest() {
 func (suite *UserServiceIntegrationTestsuite) Test_CreateAnonymous() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "", suite.testUserName, "", common.Anonymous)
+	user, err := suite.userService.Create(ctx, "", suite.testUserName, "", account.Anonymous)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.Anonymous, user.AccountType)
+	suite.Equal(account.Anonymous, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateAppleUser() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "appleId", suite.testUserName, "", common.Apple)
+	user, err := suite.userService.Create(ctx, "appleId", suite.testUserName, "", account.Apple)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.Apple, user.AccountType)
+	suite.Equal(account.Apple, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateAzureAdUser() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "azureId", suite.testUserName, "", common.AzureAd)
+	user, err := suite.userService.Create(ctx, "azureId", suite.testUserName, "", account.AzureAd)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.AzureAd, user.AccountType)
+	suite.Equal(account.AzureAd, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateGitHubUser() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "githubId", suite.testUserName, "", common.GitHub)
+	user, err := suite.userService.Create(ctx, "githubId", suite.testUserName, "", account.GitHub)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.GitHub, user.AccountType)
+	suite.Equal(account.GitHub, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateGoogleUser() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "googleId", suite.testUserName, "", common.Google)
+	user, err := suite.userService.Create(ctx, "googleId", suite.testUserName, "", account.Google)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.Google, user.AccountType)
+	suite.Equal(account.Google, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateMicrosoft() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "microsoftId", suite.testUserName, "", common.Microsoft)
+	user, err := suite.userService.Create(ctx, "microsoftId", suite.testUserName, "", account.Microsoft)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.Microsoft, user.AccountType)
+	suite.Equal(account.Microsoft, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_CreateOIDCUser() {
 	ctx := context.Background()
 
-	user, err := suite.userService.Create(ctx, "oidcId", suite.testUserName, "", common.TypeOIDC)
+	user, err := suite.userService.Create(ctx, "oidcId", suite.testUserName, "", account.OIDC)
 
 	suite.Nil(err)
 	suite.Equal(suite.testUserName, user.Name)
-	suite.Equal(common.TypeOIDC, user.AccountType)
+	suite.Equal(account.OIDC, user.AccountType)
 }
 
 func (suite *UserServiceIntegrationTestsuite) Test_Update() {
@@ -301,6 +308,25 @@ func (suite *UserServiceIntegrationTestsuite) Test_GetBoardUsers() {
 	suite.ElementsMatch(userIds, ids)
 }
 
+func (suite *UserServiceIntegrationTestsuite) TestExternalUserExists() {
+	ctx := suite.T().Context()
+
+	user, exists, err := suite.userService.ExternalUserExists(ctx, "google-user", account.Google)
+
+	suite.Nil(err)
+	suite.True(exists)
+	suite.Equal(suite.googleUser.ID, user.ID)
+}
+
+func (suite *UserServiceIntegrationTestsuite) TestExternalUserExistsUserDoesNotExist() {
+	ctx := suite.T().Context()
+
+	_, exists, err := suite.userService.ExternalUserExists(ctx, "apple-user", account.Apple)
+
+	suite.Nil(err)
+	suite.False(exists)
+}
+
 func (suite *UserServiceIntegrationTestsuite) Test_AvailableForKeyMigration() {
 	ctx := context.Background()
 	userId := suite.baseData.Users["Santa"].ID
@@ -329,6 +355,13 @@ func (suite *UserServiceIntegrationTestsuite) seedUsersTestData(db *bun.DB) {
 	}
 	if err := testDbTemplates.InsertUser(db, suite.deleteUser.ID, suite.deleteUser.Name, string(suite.deleteUser.AccountType), nil); err != nil {
 		log.Fatalf("Failed to insert delete user: %s", err)
+	}
+
+	if err := testDbTemplates.InsertUser(db, suite.googleUser.ID, suite.googleUser.Name, string(suite.googleUser.AccountType), nil); err != nil {
+		log.Fatalf("Failed to insert delete user: %s", err)
+	}
+	if err := testDbTemplates.InsertGoogleUser(db, suite.googleUser.ID, "google-user", "google user", ""); err != nil {
+		log.Fatalf("Failed to insert google user: %s", err)
 	}
 
 	if err := testDbTemplates.InsertBoard(db, suite.updateBoard.ID, suite.updateBoard.Name, "", nil, nil, "PUBLIC", true, true, true, true, false); err != nil {

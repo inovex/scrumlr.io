@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"scrumlr.io/server/account"
 	"scrumlr.io/server/boards"
-	"scrumlr.io/server/common"
 	"scrumlr.io/server/identifiers"
 	"scrumlr.io/server/logger"
 	"scrumlr.io/server/sessionrequests"
@@ -29,35 +29,35 @@ func TestAnonymousBoardCreationContext(t *testing.T) {
 	tests := []struct {
 		name                        string
 		allowAnonymousBoardCreation bool
-		userAccountType             common.AccountType
+		userAccountType             account.Type
 		expectedStatus              int
 		expectedToCallNext          bool
 	}{
 		{
 			name:                        "authenticated user can create boards when flag is disabled",
 			allowAnonymousBoardCreation: false,
-			userAccountType:             common.Google,
+			userAccountType:             account.Google,
 			expectedStatus:              http.StatusOK,
 			expectedToCallNext:          true,
 		},
 		{
 			name:                        "authenticated user can create boards when flag is enabled",
 			allowAnonymousBoardCreation: true,
-			userAccountType:             common.Google,
+			userAccountType:             account.Google,
 			expectedStatus:              http.StatusOK,
 			expectedToCallNext:          true,
 		},
 		{
 			name:                        "anonymous user can create boards when flag is enabled",
 			allowAnonymousBoardCreation: true,
-			userAccountType:             common.Anonymous,
+			userAccountType:             account.Anonymous,
 			expectedStatus:              http.StatusOK,
 			expectedToCallNext:          true,
 		},
 		{
 			name:                        "anonymous user receives 403 forbidden when allowAnonymousBoardCreation is false",
 			allowAnonymousBoardCreation: false,
-			userAccountType:             common.Anonymous,
+			userAccountType:             account.Anonymous,
 			expectedStatus:              http.StatusForbidden,
 			expectedToCallNext:          false,
 		},
@@ -397,15 +397,15 @@ func TestBoardAuthenticatedContextRejectsAnonymous(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		param   string
-		account common.AccountType
+		account account.Type
 		err     error
 		code    int
 		next    bool
 	}{
-		{"invalid board", "invalid", common.Google, nil, http.StatusBadRequest, false},
-		{"user lookup error", boardID.String(), common.Google, errors.New("failed"), http.StatusInternalServerError, false},
-		{"anonymous user denied", boardID.String(), common.Anonymous, nil, http.StatusForbidden, false},
-		{"authenticated user allowed", boardID.String(), common.Google, nil, http.StatusNoContent, true},
+		{"invalid board", "invalid", account.Google, nil, http.StatusBadRequest, false},
+		{"user lookup error", boardID.String(), account.Google, errors.New("failed"), http.StatusInternalServerError, false},
+		{"anonymous user denied", boardID.String(), account.Anonymous, nil, http.StatusForbidden, false},
+		{"authenticated user allowed", boardID.String(), account.Google, nil, http.StatusNoContent, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service := users.NewMockUserService(t)
@@ -429,43 +429,23 @@ func TestBoardAuthenticatedContextRejectsAnonymous(t *testing.T) {
 	}
 }
 
-func TestAnonymousLoginDisabledContext(t *testing.T) {
-	t.Run("anonymous login disabled", func(t *testing.T) {
-		for _, test := range []struct {
-			disabled bool
-			code     int
-			next     bool
-		}{{false, http.StatusNoContent, true}, {true, http.StatusForbidden, false}} {
-			server := &Server{anonymousLoginDisabled: test.disabled}
-			recorder := httptest.NewRecorder()
-			nextCalled := false
-			server.AnonymousLoginDisabledContext(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				nextCalled = true
-				w.WriteHeader(http.StatusNoContent)
-			})).ServeHTTP(recorder, handlerRequestForContext())
-			require.Equal(t, test.code, recorder.Code)
-			require.Equal(t, test.next, nextCalled)
-		}
-	})
-}
-
 func TestAnonymousCustomTemplatesCreationContext(t *testing.T) {
 	userID := uuid.New()
 	t.Run("custom template creation", func(t *testing.T) {
 		for _, test := range []struct {
 			name     string
-			account  common.AccountType
+			account  account.Type
 			allow    bool
 			fetchErr error
 			withID   bool
 			code     int
 			next     bool
 		}{
-			{"missing user", common.Anonymous, false, nil, false, http.StatusInternalServerError, false},
-			{"lookup error", common.Anonymous, true, errors.New("failed"), true, http.StatusInternalServerError, false},
-			{"anonymous denied", common.Anonymous, false, nil, true, http.StatusForbidden, false},
-			{"anonymous allowed", common.Anonymous, true, nil, true, http.StatusNoContent, true},
-			{"registered user allowed", common.Google, false, nil, true, http.StatusNoContent, true},
+			{"missing user", account.Anonymous, false, nil, false, http.StatusInternalServerError, false},
+			{"lookup error", account.Anonymous, true, errors.New("failed"), true, http.StatusInternalServerError, false},
+			{"anonymous denied", account.Anonymous, false, nil, true, http.StatusForbidden, false},
+			{"anonymous allowed", account.Anonymous, true, nil, true, http.StatusNoContent, true},
+			{"registered user allowed", account.Google, false, nil, true, http.StatusNoContent, true},
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				service := users.NewMockUserService(t)
