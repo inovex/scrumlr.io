@@ -1,5 +1,5 @@
 import {useRef, useState} from "react";
-import {AddImageIcon, LockClosedIcon, PlusIcon, StarIcon, GifIcon} from "components/Icon";
+import {AddImageIcon, LockClosedIcon, PlusIcon, StarIcon} from "components/Icon";
 import {useTranslation} from "react-i18next";
 import {useHotkeys} from "react-hotkeys-hook";
 import {Toast} from "utils/Toast";
@@ -13,13 +13,12 @@ import {MAX_NOTE_LENGTH} from "constants/misc";
 import {useAppDispatch, useAppSelector} from "store";
 import {addNote, Column, editColumn} from "store/features";
 import {isParticipantModerator} from "utils/participant";
+import {GifPicker} from "./GifPicker";
 import "./NoteInput.scss";
 
 export interface NoteInputProps {
   column: Column;
 }
-
-const KLIPY_API_KEY = import.meta.env.VITE_KLIPY_API_KEY ?? "";
 
 export const NoteInput = ({column}: NoteInputProps) => {
   const dispatch = useAppDispatch();
@@ -121,6 +120,13 @@ export const NoteInput = ({column}: NoteInputProps) => {
           <StarIcon className="note-input__icon--star star-3" />
         </div>
       )}
+      <GifPicker
+        disabled={!isModerator && boardLocked}
+        onSelect={(url) => {
+          setNoteValue(url);
+          noteInputRef.current?.focus();
+        }}
+      />
       <button
         disabled={!isModerator && boardLocked}
         type="submit"
