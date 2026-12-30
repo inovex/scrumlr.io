@@ -29,7 +29,7 @@ export const Note = (props: NoteProps) => {
   const {t} = useTranslation();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const noteRef = useRef<HTMLDivElement>(null);
+  const noteRef = useRef<HTMLButtonElement>(null);
 
   const note = useAppSelector((state) => state.notes.find((n) => n.id === props.noteId));
   const isStack = useAppSelector((state) => state.notes.some((n) => n.position.stack === props.noteId));
