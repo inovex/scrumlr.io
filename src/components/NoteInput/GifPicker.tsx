@@ -131,11 +131,11 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
         type="button"
         className="note-input__gif-button"
         disabled={disabled}
-        aria-label={t("NoteInput.openGifPicker")}
+        aria-label={t("NoteInput.gifPickerTitle")}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={pickerId}
-        title={t("NoteInput.openGifPicker")}
+        title={t("NoteInput.gifPickerTitle")}
         onClick={() => (isOpen ? closePicker() : setIsOpen(true))}
       >
         <GifIcon className="note-input__icon--gif" />

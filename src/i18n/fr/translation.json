@@ -301,7 +301,19 @@
   "NoteInput": {
     "placeholder": "Ajoute ta note...",
     "imageInfo": "Ce lien sera ajouté en tant qu'image !",
-    "create": "Créer une note"
+    "create": "Créer une note",
+    "closeGifPicker": "Fermer le sélecteur de GIF",
+    "gifPickerTitle": "Choisir un GIF",
+    "gifTrending": "GIF tendance",
+    "gifSearchResults": "Résultats de recherche",
+    "gifAttribution": "Powered by KLIPY",
+    "searchGifs": "Rechercher des GIF",
+    "clearGifSearch": "Effacer la recherche de GIF",
+    "gifLoading": "Chargement des GIF...",
+    "gifNoResults": "Aucun GIF trouvé. Essayez une autre recherche.",
+    "gifLoadError": "Impossible de charger les GIF. Veuillez réessayer.",
+    "gifMissingApiKey": "Ajoutez VITE_KLIPY_API_KEY à .env.local puis redémarrez le serveur de développement.",
+    "gifLoadMore": "Charger plus"
   },
   "PassphraseDialog": {
     "showPassword": "Afficher le mot de passe",

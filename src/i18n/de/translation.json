@@ -301,7 +301,19 @@
   "NoteInput": {
     "placeholder": "Füge ein Kärtchen hinzu...",
     "imageInfo": "Dieser Link wird als Bild eingefügt!",
-    "create": "Kärtchen erstellen"
+    "create": "Kärtchen erstellen",
+    "closeGifPicker": "GIF-Auswahl schließen",
+    "gifPickerTitle": "GIF auswählen",
+    "gifTrending": "Angesagte GIFs",
+    "gifSearchResults": "Suchergebnisse",
+    "gifAttribution": "Powered by KLIPY",
+    "searchGifs": "GIFs suchen",
+    "clearGifSearch": "GIF-Suche leeren",
+    "gifLoading": "GIFs werden geladen...",
+    "gifNoResults": "Keine GIFs gefunden. Probiere eine andere Suche.",
+    "gifLoadError": "GIFs konnten nicht geladen werden. Bitte versuche es erneut.",
+    "gifMissingApiKey": "Füge VITE_KLIPY_API_KEY zu .env.local hinzu und starte den Entwicklungsserver neu.",
+    "gifLoadMore": "Mehr laden"
   },
   "PassphraseDialog": {
     "showPassword": "Zeige das Passwort",

@@ -297,7 +297,19 @@
   "NoteInput": {
     "placeholder": "Add your note...",
     "imageInfo": "This link will be added as an image!",
-    "create": "Create note"
+    "create": "Create note",
+    "closeGifPicker": "Close GIF picker",
+    "gifPickerTitle": "Choose a GIF",
+    "gifTrending": "Trending GIFs",
+    "gifSearchResults": "Search results",
+    "gifAttribution": "Powered by KLIPY",
+    "searchGifs": "Search GIFs",
+    "clearGifSearch": "Clear GIF search",
+    "gifLoading": "Loading GIFs...",
+    "gifNoResults": "No GIFs found. Try another search.",
+    "gifLoadError": "GIFs could not be loaded. Please try again.",
+    "gifMissingApiKey": "Add VITE_KLIPY_API_KEY to .env.local and restart the development server.",
+    "gifLoadMore": "Load more"
   },
   "PassphraseDialog": {
     "showPassword": "Show password",
