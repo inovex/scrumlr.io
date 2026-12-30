@@ -219,7 +219,7 @@ jobs:
         with:
           HEALTH_URL: ${{ env.BASE_URL }}/api/health
 
-  k6_e2e_tests:
+  e2e_tests:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     needs: deployment_health_check
     runs-on: ubuntu-latest
