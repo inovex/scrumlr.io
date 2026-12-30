@@ -31,6 +31,7 @@ const HeaderMenu = (props: HeaderMenuProps) => {
         <BoardSettings activeEditMode={activeEditMode} userRole={props.userRole} setActiveEditMode={setActiveEditMode} />
         {isParticipantModerator(props.userRole) && (
           <>
+            <BoardOption.AllowMovingCardsOption />
             <BoardOption.ShowAuthorOption />
             <BoardOption.ShowOtherUsersNotesOption />
             <BoardOption.ShowHiddenColumnsOption />

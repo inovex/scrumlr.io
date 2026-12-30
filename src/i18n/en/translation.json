@@ -526,7 +526,7 @@
     "ShowHiddenColumnsOption": "Show hidden columns for me",
     "ShowOtherUsersNotesOption": "Show notes of other users",
     "ShowNoteReactionsOptions": "Show note reactions",
-    "AllowNoteRepositioningOption": "Allow note repositioning",
+    "AllowNoteRepositioningOption": "Allow moving notes",
     "IsLocked": "Lock Board",
     "save": "save",
     "edit": "edit",
