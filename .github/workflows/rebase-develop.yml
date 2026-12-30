@@ -25,8 +25,42 @@ jobs:
           ref: develop
           fetch-depth: 0
 
+      - name: Setup git
+        run: |
+          git config user.name "Scrumlr Rebase Bot[bot]"
+          git config user.email \<\>
+
       - name: Rebase develop onto main
+        id: rebase
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git fetch origin main develop
+          if git rebase origin/main; then
+            git push --force-with-lease origin HEAD:develop
+          else
+            echo "Conflict detected during rebase — aborting."
+            git rebase --abort
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open issue on rebase conflict
+        if: steps.rebase.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "Manual rebase needed: develop onto main" \
+            --body "Automated rebase of \`develop\` onto \`main\` failed due to merge conflicts (triggered by commit ${{ github.sha }}).
+
+          Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          To resolve locally:
+          \`\`\`bash
+          git fetch origin
+          git checkout develop
           git rebase origin/main
-          git push --force-with-lease origin HEAD:develop
+          # resolve conflicts, then:
+          git rebase --continue
+          git push --force-with-lease origin develop
+          \`\`\`"
