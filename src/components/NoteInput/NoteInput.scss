@@ -74,6 +74,183 @@ $note-input__border-width: 2px;
   }
 }
 
+.note-input__gif-picker {
+  position: relative;
+  display: flex;
+  align-self: flex-start;
+}
+
+.note-input__gif-button {
+  all: unset;
+  display: flex;
+  align-self: center;
+  padding: styles.$spacing--xxs 0;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:hover:not(:disabled) > .note-input__icon--gif {
+    filter: styles.$brighten--slightly;
+  }
+}
+
+.note-input__icon--gif {
+  width: styles.$icon--large;
+  height: styles.$icon--large;
+  color: var(--accent-color--600);
+  transition: all 0.08s ease-out;
+}
+
+.note-input__gif-panel {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  bottom: calc(100% + styles.$spacing--xs);
+  display: flex;
+  flex-direction: column;
+  gap: styles.$spacing--xs;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(440px, calc(100vh - 32px));
+  padding: styles.$spacing--base;
+  color: styles.$navy--900;
+  background: styles.$gray--000;
+  border: 1px solid styles.$gray--500;
+  border-radius: styles.$rounded--medium;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+
+.note-input__gif-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: styles.$spacing--xs;
+
+  h2 {
+    margin: 0;
+    font-size: styles.$text-size--medium;
+    line-height: 1.25;
+  }
+
+  span {
+    display: block;
+    margin-top: 2px;
+    color: styles.$gray--700;
+    font-size: styles.$text--xs;
+  }
+}
+
+.note-input__gif-close,
+.note-input__gif-search button {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: styles.$rounded--small;
+  cursor: pointer;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover {
+    background: styles.$gray--300;
+  }
+}
+
+.note-input__gif-search {
+  display: flex;
+  align-items: center;
+  gap: styles.$spacing--xxs;
+  min-height: 36px;
+  padding: 0 styles.$spacing--xs;
+  background: styles.$gray--300;
+  border: 1px solid transparent;
+  border-radius: styles.$rounded--small;
+
+  &:focus-within {
+    border-color: var(--accent-color--light);
+  }
+
+  input {
+    min-width: 0;
+    flex: 1;
+    padding: styles.$spacing--xxs 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    font: inherit;
+    font-size: styles.$text--xs;
+  }
+}
+
+.note-input__gif-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: styles.$spacing--xxs;
+  min-height: 80px;
+  max-height: 264px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.note-input__gif-result {
+  all: unset;
+  position: relative;
+  aspect-ratio: 1.25;
+  overflow: hidden;
+  background: styles.$gray--300;
+  border-radius: styles.$rounded--small;
+  cursor: pointer;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-color--600);
+    outline-offset: 1px;
+  }
+}
+
+.note-input__gif-message {
+  grid-column: 1 / -1;
+  align-self: center;
+  justify-self: center;
+  margin: 0;
+  padding: styles.$spacing--base;
+  color: styles.$gray--700;
+  font-size: styles.$text--xs;
+  text-align: center;
+}
+
+.note-input__gif-message--error {
+  color: #b42318;
+}
+
+.note-input__gif-more {
+  align-self: center;
+  padding: styles.$spacing--xxs styles.$spacing--base;
+  color: var(--accent-color--600);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: styles.$text--xs;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: wait;
+  }
+}
+
 .note-input__image-indicator,
 .note-input__add-button {
   all: unset;
@@ -145,6 +322,21 @@ $note-input__border-width: 2px;
 
   .note-input__icon--add {
     color: var(--accent-color--400);
+  }
+
+  .note-input__gif-panel {
+    color: styles.$gray--000;
+    background: styles.$navy--400;
+    border-color: styles.$navy--300;
+  }
+
+  .note-input__gif-search {
+    background: styles.$navy--300;
+  }
+
+  .note-input__gif-close:hover,
+  .note-input__gif-search button:hover {
+    background: styles.$navy--200;
   }
 }
 
