@@ -8,6 +8,14 @@ import getTestApplicationState from "utils/test/getTestApplicationState";
 import i18nTest from "i18nTest";
 import i18n from "i18next";
 
+const {getKlipyGifsMock} = vi.hoisted(() => ({getKlipyGifsMock: vi.fn()}));
+
+vi.mock("api/klipy", () => ({
+  getKlipyGifs: getKlipyGifsMock,
+  isKlipyConfigured: () => true,
+  KLIPY_PAGE_SIZE: 24,
+}));
+
 vi.mock("utils/hooks/useImageChecker.ts", () => ({
   useImageChecker: () => false,
 }));
@@ -75,6 +83,25 @@ describe("Note Input", () => {
     fireEvent.change(container.querySelector(".note-input__input")!, {target: {value: "a".repeat(1536)}});
 
     expect(container.querySelector(".character-count-indicator")).toHaveTextContent("1536/2048");
+  });
+
+  test("selecting a GIF puts its full media URL in the note input", async () => {
+    getKlipyGifsMock.mockResolvedValueOnce([
+      {
+        id: "gif-1",
+        title: "Hello there",
+        previewUrl: "https://static.klipy.com/hello.webp",
+        url: "https://static.klipy.com/hello.gif",
+      },
+    ]);
+
+    const {container} = createNoteInput("test-columns-id-1");
+    fireEvent.click(screen.getByRole("button", {name: i18nTest.t("NoteInput.gifPickerTitle")}));
+
+    fireEvent.click(await screen.findByRole("button", {name: "Hello there"}));
+
+    expect((container.querySelector(".note-input__input") as HTMLTextAreaElement).value).toBe("https://static.klipy.com/hello.gif");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   // why is this so over-complicated and weird?? TODO fix this mess

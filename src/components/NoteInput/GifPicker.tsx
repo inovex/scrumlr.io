@@ -24,6 +24,7 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const [hasMoreError, setHasMoreError] = useState(false);
 
   const closePicker = () => {
     setIsOpen(false);
@@ -41,7 +42,7 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
 
     const controller = new AbortController();
     moreRequestRef.current?.abort();
-
+    setHasMoreError(false);
     setGifs([]);
     setPage(1);
     setHasMore(false);
@@ -50,7 +51,10 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
     if (!isKlipyConfigured()) {
       setIsLoading(false);
       setHasError(true);
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        moreRequestRef.current?.abort();
+      };
     }
 
     setIsLoading(true);
@@ -102,9 +106,8 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
 
     const controller = new AbortController();
     moreRequestRef.current = controller;
-
     setIsLoadingMore(true);
-    setHasError(false);
+    setHasMoreError(false);
 
     try {
       const nextPage = page + 1;
@@ -114,7 +117,7 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
       setPage(nextPage);
       setHasMore(results.length === KLIPY_PAGE_SIZE);
     } catch {
-      if (!controller.signal.aborted) setHasError(true);
+      if (!controller.signal.aborted) setHasMoreError(true);
     } finally {
       if (!controller.signal.aborted) setIsLoadingMore(false);
     }
@@ -158,6 +161,7 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
               value={query}
               placeholder="Search KLIPY"
               aria-label={t("NoteInput.searchGifs")}
+              autoFocus
               onChange={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.preventDefault();
@@ -191,6 +195,7 @@ export const GifPicker = ({disabled, onSelect}: GifPickerProps) => {
                   </button>
                 ))}
               </div>
+              {hasMoreError && <p className="note-input__gif-message note-input__gif-message--error">{t("NoteInput.gifLoadError")}</p>}
               {hasMore && (
                 <button type="button" className="note-input__gif-more" disabled={isLoadingMore} onClick={loadMore}>
                   {isLoadingMore ? t("NoteInput.gifLoading") : t("NoteInput.gifLoadMore")}
