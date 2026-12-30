@@ -1,5 +1,5 @@
 import {useRef, useState} from "react";
-import {AddImageIcon, LockClosedIcon, PlusIcon, StarIcon} from "components/Icon";
+import {AddImageIcon, LockClosedIcon, PlusIcon, StarIcon, GifIcon} from "components/Icon";
 import {useTranslation} from "react-i18next";
 import {useHotkeys} from "react-hotkeys-hook";
 import {Toast} from "utils/Toast";
@@ -18,6 +18,8 @@ import "./NoteInput.scss";
 export interface NoteInputProps {
   column: Column;
 }
+
+const KLIPY_API_KEY = import.meta.env.VITE_KLIPY_API_KEY ?? "";
 
 export const NoteInput = ({column}: NoteInputProps) => {
   const dispatch = useAppDispatch();

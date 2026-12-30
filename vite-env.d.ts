@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_SERVER_HTTP_URL: string;
   readonly VITE_SERVER_WEBSOCKET_URL: string;
   readonly VITE_VERSION: string;
+  readonly VITE_KLIPY_API_KEY: string;
   // Add other env variables here if needed
 }
 

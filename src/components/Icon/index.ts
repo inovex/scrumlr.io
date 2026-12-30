@@ -31,6 +31,7 @@ export {default as FilePdfIcon} from "assets/icons/file-pdf.svg?react";
 export {default as FilterIcon} from "assets/icons/filter.svg?react";
 export {default as FlagFinishIcon} from "assets/icons/flag-finish.svg?react";
 export {default as GeneralSettingsIcon} from "assets/icons/general-settings.svg?react";
+export {default as GifIcon} from "assets/icons/gif.svg?react";
 export {default as GoogleIcon} from "assets/icons/google.svg?react";
 export {default as HiddenIcon} from "assets/icons/hidden.svg?react";
 export {default as InfoIcon} from "assets/icons/info.svg?react";
