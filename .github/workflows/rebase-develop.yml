@@ -1,0 +1,32 @@
+name: Rebase develop onto main
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebase-develop
+  cancel-in-progress: false
+
+jobs:
+  rebase:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Rebase develop onto main
+        run: |
+          git fetch origin main develop
+          git rebase origin/main
+          git push --force-with-lease origin HEAD:develop
